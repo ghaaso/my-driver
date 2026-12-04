@@ -1,0 +1,6 @@
+.claude/logs/
+.claude/settings.local.json
+.harness/lane/
+.harness/lane-measure/
+target/
+docs/orchestration/work/
