@@ -1,0 +1,21 @@
+{
+  "version": "my-driver-2",
+  "date": "2026-12-05",
+  "source": "docs/orchestration/ORCHESTRATION.md section 3 (routing as applied) and section 16 A1-A11; finalised by session 06 (enforce-wire). Shape copied from harness-engineering .claude/hooks/tier-routes.json; efforts are data only, the JavaScript hook does not check them. Departure kept on purpose: Sonnet allowed for run and build (A11: sessions 04 and 06). The tester session starts as kind run on Sonnet (section 2 and section 3 run (judged)); test is Haiku only. No design route until UI work starts (A2).",
+  "kinds": {
+    "orchestrate": { "models": ["opus"], "efforts": ["high"], "for": "a session or helper that coordinates helpers" },
+    "orchestrate-deep": { "models": ["opus"], "efforts": ["high"], "for": "coordinates children that have children (A1: Opus here, not Fable)" },
+    "analyse": { "models": ["opus"], "efforts": ["high"], "for": "deep analysis and design" },
+    "refute": { "models": ["opus"], "efforts": ["high"], "for": "refuting a claim or a design in a fresh context" },
+    "build": { "models": ["sonnet"], "efforts": ["medium", "high"], "for": "straightforward implementation" },
+    "build-invariant": { "models": ["sonnet"], "efforts": ["high"], "for": "invariant-sensitive implementation (A3: an Opus reviewer judges the result)" },
+    "read": { "models": ["sonnet"], "efforts": ["medium", "high"], "for": "reading with light reasoning across files" },
+    "collect": { "models": ["sonnet"], "efforts": ["medium", "high"], "for": "collecting published sources and quoting them" },
+    "locate": { "models": ["haiku", "sonnet"], "efforts": ["low", "medium"], "for": "where is X: paths and lines, no judgment" },
+    "extract": { "models": ["haiku", "sonnet"], "efforts": ["low", "medium"], "for": "extraction from one file into a fixed schema, no inference" },
+    "run": { "models": ["haiku", "sonnet"], "efforts": ["low", "medium", "high"], "for": "running commands or checks and reporting what happened" },
+    "test": { "models": ["haiku"], "efforts": ["low"], "for": "a dummy session or helper that only tests something" },
+    "large-context": { "models": ["fable"], "efforts": ["high"], "for": "work that needs about 600k tokens or more of context in one window" }
+  },
+  "never": ["mythos"]
+}

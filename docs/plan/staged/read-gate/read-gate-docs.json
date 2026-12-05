@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "note": "Documents every session and helper must read in full before any other tool call. One entry per document: add an entry to require another; no change to read-gate.mjs. path: absolute, or relative to the project root (the folder that holds .claude). Source of the first entry: CLAUDE.md 'Read first', docs/orchestration/ORCHESTRATION.md line 3. exemptAgentTypes: helper types that are never gated because they have no Read tool and could never open the gate (web-fetch has only WebFetch); helpers only, never a main session; the type is the hook input's agent_type, else agentType in the helper's subagents/agent-<id>.meta.json; a type that cannot be found is gated.",
+  "exemptAgentTypes": ["web-fetch"],
+  "documents": [
+    {
+      "path": "docs/orchestration/ORCHESTRATION.md",
+      "reason": "the project's orchestration document: every session and helper reads it in full before it starts work (CLAUDE.md, ORCHESTRATION.md line 3)"
+    }
+  ]
+}

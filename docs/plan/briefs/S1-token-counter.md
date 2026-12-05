@@ -12,15 +12,15 @@ If you are blocked or need a decision, end your turn with a closing message that
 
 **User decisions settled on 2026-12-05** (they hold for you without any confirmation):
 - C20: the user approved this counter ("Approve the counter"). That is the person's word for new code under RULES.md K18. It covers this one counting script and nothing else.
-- C11: the job cap is 77 M tokens for sessions 01-10 together ("Raise to 77M").
+- C11: the job cap is 93 M tokens for sessions 01-10 together ("Raise to 93M", 2026-12-05; it was 77 M).
 - C2: no session commits anything until the user says so.
 - C3: `.claude\settings.json` is placed only by the orchestrator.
 
-First run: token limit 2.6 M (expected about 1.4 M, basis hc1-0110: run helpers, median; limit from research-tree ORCHESTRATION.md §3). Re-run: token limit 0.5 M (expected about 0.15 M, basis hc1-0104: a fresh session's fixed load of 56-60 K plus one command). Your own spend counts against the 77 M cap (harness-kit ORCHESTRATION.md §3, "Price every step", t7-0602). When the orchestrator gives your own session id, count it as row `S1`.
+First run: token limit 2.6 M (expected about 1.4 M, basis hc1-0110: run helpers, median; limit from research-tree ORCHESTRATION.md §3). Re-run: token limit 0.5 M (expected about 0.15 M, basis hc1-0104: a fresh session's fixed load of 56-60 K plus one command). Your own spend counts against the 93 M cap (harness-kit ORCHESTRATION.md §3, "Price every step", t7-0602). When the orchestrator gives your own session id, count it as row `S1`.
 
 ## 1. Goal and context
 
-You are a fresh session with no other context. `My Driver` (`C:\Users\User\OneDrive\Documents\My Driver`) is a Rust project whose setup runs as single-task Claude Code sessions under an orchestrator, with a job cap of 77 M tokens.
+You are a fresh session with no other context. `My Driver` (`C:\Users\User\OneDrive\Documents\My Driver`) is a Rust project whose setup runs as single-task Claude Code sessions under an orchestrator, with a job cap of 93 M tokens.
 
 The orchestrator can see plan-window percentages but not tokens spent. The project's rule for counting is harness-kit ORCHESTRATION.md §3, line 67: "Count tokens as input + cache creation + cache read + output, once per message id, from the transcripts". The harness tools that count this way are not installed here.
 
@@ -71,7 +71,7 @@ Before writing the script, check this on one real file with a short read. If the
 
 **Call:**
 ```
-node tools\count-tokens.mjs --sessions <list file> --out docs\harness\TOKEN-COUNT.md --cap 77
+node tools\count-tokens.mjs --sessions <list file> --out docs\harness\TOKEN-COUNT.md --cap 93
 ```
 The list file is the start message's list, saved by you as `tools\sessions.txt` and overwritten on each run.
 
@@ -85,7 +85,7 @@ The list file is the start message's list, saved by you as `tools\sessions.txt` 
 - first line: `Generated <date time copied from the clock>`;
 - a table `| Row | Ids | Files counted | Tokens spent (M, 2 decimals) |`;
 - a **Not counted** list, each item with its reason;
-- the lines `Total counted: <n> M`, `Cap: 77 M`, `Remaining: <cap - total> M`;
+- the lines `Total counted: <n> M`, `Cap: 93 M`, `Remaining: <cap - total> M`;
 - the line `Not counted rows are not in the total`.
 
 **Tests** (`tools\count-tokens.test.mjs`) use small fixture files the test writes into a temporary folder, never real transcripts. They cover:
@@ -140,7 +140,7 @@ If the script fails, end with `BLOCKED:` and the error. Do not repair it in a re
 Under 2 K tokens. The first 400 characters:
 - outcome (DONE / BLOCKED);
 - `docs\harness\TOKEN-COUNT.md`;
-- `Total counted <n> M of cap 77 M, remaining <n> M`;
+- `Total counted <n> M of cap 93 M, remaining <n> M`;
 - the count of rows not counted;
 - any blocker.
 

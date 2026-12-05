@@ -39,7 +39,7 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | H1-15 | L26-26 | row: orchestrate | adapted | HE table kept in the ledger; models applied under binding decision 6; each disagreement open | §3, §16 A1-A10 |
 | H1-16 | L27-27 | row: orchestrate-deep | adapted | HE table kept in the ledger; models applied under binding decision 6; each disagreement open | §3, §16 A1-A10 |
 | H1-17 | L28-28 | row: design | adapted | HE table kept in the ledger; models applied under binding decision 6; each disagreement open | §3, §16 A1-A10 |
-| H1-18 | L29-29 | row: test | adapted | HE table kept in the ledger; models applied under binding decision 6; each disagreement open | §3, §16 A1-A10 |
+| H1-18 | L29-29 | row: test | adapted | HE table kept in the ledger; models applied under binding decision 6; `test` narrowed from "Haiku or Sonnet" to Haiku by binding decision 6 (no §16 row: the user's rule decides it); other disagreements open in §16 | §3, §16 A1-A10 |
 | H1-19 | L31-31 | para: Never mythos. Source: `.claude/hooks/tier-routes.json` [observed, r57-0005, r57-0035 | adapted | "never mythos" kept; tier-routes.json not imported (A10) | §3 |
 | H1-20 | L33-33 | item: - Per fresh token on the weekly meter, | adapted | restated with record ids; lean types: only lean-read installed (C14) | §3 |
 | H1-21 | L34-34 | item: - Whether Sonnet or Haiku gives the same | adapted | restated with record ids; lean types: only lean-read installed (C14) | §3 |
@@ -84,7 +84,7 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | H1-60 | L84-84 | item: - Every call re-reads your whole window: a | adapted | restated; `.harness\` re-pointed; commit authority is C2 | §7 |
 | H1-61 | L85-85 | item: - Hand over through a state file at | adapted | restated; `.harness\` re-pointed; commit authority is C2 | §7 |
 | H1-62 | L86-86 | item: - A helper that is not a coordinator | adapted | restated; `.harness\` re-pointed; commit authority is C2 | §7 |
-| H1-63 | L87-87 | item: - A successor session starts only on a | adapted | restated; `.harness\` re-pointed; commit authority is C2 | §7 |
+| H1-63 | L87-87 | item: - A successor session starts only on a | adapted | restated; clause "or on the turn after one of its own sessions ends" added from HI L1158 (r57-0109, r57-0126, PROVEN) | §7 |
 | H1-64 | L88-88 | item: - Helpers hand back through a file whose | adapted | restated; `.harness\` re-pointed; commit authority is C2 | §7 |
 | H1-65 | L89-89 | item: - The session that finishes work records its | adapted | `tools/journal.mjs` and commit-msg hook not in this project; results recorded in output files | §7 |
 | H1-66 | L90-90 | item: - A done claim is not evidence: 7 | kept verbatim | kept with record ids | §7 |
@@ -297,7 +297,7 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | H4-114 | L332-332 | row: Research content, code analogue: P1, P2, P3/P20, P13, P15, F1, C, N10 (v2), N11, | adapted | blind refuter, tests decide, pass criteria fixed beforehand | §8 |
 | H4-115 | L333-333 | row: Two writers, torn or half-done files: P6, P10, N5 (v2)/C9/O5, N13, FF1/D4a/M6, H | adapted | own copy per writer, one lander | §9 |
 | H4-116 | L334-334 | row: Duplicate starts, stale coordinators, claims, identity: FF2/D4b/RC, FF4/D3, N1, | adapted | a unit started once; agent id in state | §4 |
-| H4-117 | L335-335 | row: Wakes, watchers, alarms, silent stalls: P9, P19, N2 (v2)/M5, N3 (v2)/FF5/M2/D6, | adapted | notifications, stuck child at 3x Q3, no polling | §10 |
+| H4-117 | L335-335 | row: Wakes, watchers, alarms, silent stalls: P9, P19, N2 (v2)/M5, N3 (v2)/FF5/M2/D6, | adapted | notifications, stuck child at 3x Q3, reading a silent child's transcript tail at wakes, keep-awake before each wave, no polling; the probe-based L1 parts and RT-specific alarms omitted | §10 |
 | H4-118 | L336-336 | row: Fan-out, slots, cost, windows: P8, P12, P14, FF3/D4c/M4, G1, G4 (v2), G5, G6 (v2 | adapted | widths and caps | §4, §5 |
 | H4-119 | L337-337 | row: Context windows, hand-over: P4, P11/G8, Coordinator window | adapted | state file fields, checkpoint | §7 |
 | H4-120 | L338-338 | row: Hooks and enforcement reach: G10, F-P2, F-P3, F-P6/O5, F-P9, F-P10c, F-P11, F-P1 | omitted | the HE build's hooks (record guard etc.): C7 | — |
@@ -464,7 +464,7 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | E44 | L78-78 | row §2.1: H18 Nothing detects a silent kill: no telemetry says | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
 | E45 | L80-82 | item §2.1: O-01 must rank H1, H2, H3, H9, H10, H11, H16, H17 | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
 | E46 | L86-86 | heading §3: ## 3. Tier guide for this repository | adapted | raise effort before tier; one-command jobs inline (consistent with HK) | §3, §11 |
-| E47 | L88-91 | item §3: Routing rule: raise effort on the current tier before moving up | adapted | raise effort before tier; one-command jobs inline (consistent with HK) | §3, §11 |
+| E47 | L88-91 | item §3: Routing rule: raise effort on the current tier before moving up | adapted | raise effort before tier; one-command jobs inline (consistent with HK); "claims are batched per verifier" not kept: the verifier stages it serves are superseded (B2) | §3, §11 |
 | E48 | L95-95 | row §3: Haiku (low for literal dumps, medium when names vary) | adapted | Haiku fixed-schema rule kept | §3 |
 | E49 | L96-96 | row §3: Sonnet (medium; high for cross-referencing) | adapted | "Sonnet never for invariant-sensitive code": open decision A3 | §3, §16 A3 |
 | E50 | L97-97 | row §3: Opus (high; xhigh for the geofence analyst and P0 skeptics) | adapted | Opus uses kept as kinds analyse/refute | §3 |
@@ -478,10 +478,10 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | E58 | L109-109 | item §4: diagram W2 fixflow-deep-dive Opus analysts → Sonnet citation check | omitted | EMS stage diagram (W0-G2) | — |
 | E59 | L110-110 | item §4: diagram G2 Fable: verified register + three decisions | omitted | EMS stage diagram (W0-G2) | — |
 | E60 | L111-111 | item §4: diagram S3 not designed yet (phase plan + Opus critics | omitted | EMS stage diagram (W0-G2) | — |
-| E61 | L115-117 | item §4: Discovery is judgement-free: Stage-1 agents return constants | adapted | discovery is judgement-free | §6 |
+| E61 | L114-117 | item §4: Discovery is judgement-free: Stage-1 agents return constants | adapted | discovery is judgement-free | §6 |
 | E62 | L119-119 | heading §4.0: ### 4.0 W0 — owner pre-flight (before any agent spends a token) | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
-| E63 | L121-126 | item §4.0 item 1: Fleet data-preservation procedure (today). Technicians: do not open | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
-| E64 | L127-134 | item §4.0 item 2: Old hostname control. In the Railway dashboard: does the project/service | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
+| E63 | L121-125 | item §4.0 item 1: Fleet data-preservation procedure (today). Technicians: do not open | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
+| E64 | L126-134 | item §4.0 item 2: Old hostname control. In the Railway dashboard: does the project/service | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
 | E65 | L135-141 | item §4.0 item 3: APK update compatibility. From EAS: the keystore fingerprint | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
 | E66 | L142-144 | item §4.0 item 4: Supabase: project status, the pause date, and the restore | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
 | E67 | L145-147 | item §4.0 item 5: Cloudflare R2: list backups/db/ in the job-media bucket | omitted | EMS program content (FixFlow product, fleet, drain, Odoo, self-host, machine or PR history); not a process rule for My Driver (B13) | — |
@@ -525,7 +525,7 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | E105 | L205-210 | item §4.3 bullet 3: Readers run in slices of five with a circuit breaker | superseded by harness-engineering (B9) | Workflow-script fan-out (labels, slices, breaker, resume) not taken | §4 |
 | E106 | L211-212 | item §4.3 bullet 4: Every run() resolves to a value or null | superseded by harness-engineering (B9) | Workflow-script fan-out (labels, slices, breaker, resume) not taken | §4 |
 | E107 | L213-216 | item §4.3 bullet 5: Return contract: { results: {id → object}, missing | adapted | absent result never "nothing found"; missing ids re-run or waived | §4 |
-| E108 | L217-219 | item §4.3 bullet 6: Output discipline: command agents redirect npm/pytest/docker output | adapted | no silent caps; dropped counts stated; scratchpad logs | §4 |
+| E108 | L217-219 | item §4.3 bullet 6: Output discipline: command agents redirect npm/pytest/docker output | adapted | no silent caps; dropped counts stated; command output to a log, tail and exit code returned; the 40-fact and 200-character mapper limits and the slicing to 12 are Workflow/schema mechanics (B5, B9) | §4 |
 | E109 | L221-252 | item §4.3 code: W1 skeleton (JS, not TS) code block | superseded by harness-engineering (B9) | Workflow script skeleton not taken | §4 |
 | E110 | L222-228 | item §4.3 code 1: TASKS/args header, LONG/SHORT/known, run helper | superseded by harness-engineering (B9) | Workflow script skeleton not taken | §4 |
 | E111 | L229-230 | item §4.3 code 2: Pass 1 — identical call order; phase('Gates') longP | superseded by harness-engineering (B9) | Workflow script skeleton not taken | §4 |
@@ -598,7 +598,7 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | E178 | L531-534 | item §5.3 bullet 2(a): (a) start from the files named in the brief | adapted | reading rules (a)-(e); (e) "no npm, docker or git" becomes per brief | §6 |
 | E179 | L534-535 | item §5.3 bullet 2(b): (b) never read a file over 300 lines whole | adapted | reading rules (a)-(e); (e) "no npm, docker or git" becomes per brief | §6 |
 | E180 | L535-538 | item §5.3 bullet 2(c): (c) a map fact with source_kind: code and a path:line | adapted | reading rules (a)-(e); (e) "no npm, docker or git" becomes per brief | §6 |
-| E181 | L538-539 | item §5.3 bullet 2(d): (d) take args.settled as given, but a settled fact | adapted | reading rules (a)-(e); (e) "no npm, docker or git" becomes per brief | §6 |
+| E181 | L537-539 | item §5.3 bullet 2(d): (d) take args.settled as given, but a settled fact | adapted | reading rules (a)-(e); (e) "no npm, docker or git" becomes per brief | §6 |
 | E182 | L539-539 | item §5.3 bullet 2(e): (e) no npm, docker or git commands. | adapted | reading rules (a)-(e); (e) "no npm, docker or git" becomes per brief | §6 |
 | E183 | L540-542 | item §5.3 bullet 3: Code on main yields candidates; device evidence yields conclusions. | adapted | code yields candidates, device evidence yields conclusions | §6 |
 | E184 | L543-543 | item §5.3 bullet 4: Skeptics get the claim, its evidence and its failing condition | adapted | reviewer gets the claim, evidence and failing condition only | §8 |
@@ -698,7 +698,7 @@ Source silent / not placed: none of the sources states a role-naming scheme, a k
 | E278 | L784-786 | item §11 v3 accepted 4: Script bookkeeping: not_started on HALT; .catch | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
 | E279 | L787-789 | item §11 v3 accepted 5: Gate recipe: per-gate logs, a FAIL flag | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
 | E280 | L790-792 | item §11 v3 accepted 6: Dump inspection: a separate Postgres 17 restore stack | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
-| E281 | L793-796 | item §11 v3 accepted 7: Evidence rules: one-hop dependency reads allowed | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
+| E281 | L792-796 | item §11 v3 accepted 7: Evidence rules: one-hop dependency reads allowed | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
 | E282 | L797-798 | item §11 v3 accepted 8: Secret handling: the scan returns file, pattern | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
 | E283 | L799-802 | item §11 v3 accepted 9: Reporting caps removed from analysts (a backlog field | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
 | E284 | L804-804 | item §11 v3: Narrowed or rejected, with reasons: (label) | omitted | change log (EMS history); its accepted evidence rules are in §5.3, folded in §6 and §8 | — |
@@ -1128,4 +1128,67 @@ After the brief was updated, the document took the user's settled rules from tim
 
 Source integrity re-checked at 2026-12-05 01:22:55 with Get-FileHash against MANIFEST.md: **14 MATCH, 0 MISMATCH.**
 
-DONE 2026-12-05 01:22:55
+
+## Amendment 2 (2026-12-05): repair after review (`docs\orchestration\reviews\orch-doc-review.md`, verdict REPAIR)
+
+Breaking findings, all fixed in ORCHESTRATION.md:
+- B1 (fallback for a missing lean type had no source): removed from §3 as a rule; it is now the interim rule of open decision C14 in §16, with the silent sources named (HK L12, KR K1, ED L626-627).
+- B2 (400-character closing-message rule had no source): removed from §6 as a rule; listed in §16 as open decision D-1 (not a timeline row), with that text as its interim rule.
+- B3 (hypothesis shown as measured): §3 now gives HK L36's two statuses, the figure `[measured, hc1-0104]` and the rule `[hypothesis, r57-0210]`; HI 4.3's PROVEN is marked as its rating of the measured load.
+
+Non-breaking findings:
+1. Fixed: §3's `test` row says HK allows Haiku or Sonnet and binding decision 6 narrows it; ledger H1-18 reason corrected.
+2. Fixed: §7 cites HI L1158 for the added clause; ledger H1-63 reason corrected.
+3. Fixed: §10 adds reading a silent child's transcript tail and keep-awake before each wave (RT L335, L355); ledger H4-117 reason corrected.
+4. Fixed: §4 adds "command output to a log, tail and exit code returned" (ED L217-218); ledger E108 reason corrected.
+5. Stands: "claims are batched per verifier" serves EMS's separate verifier stages, which are superseded (B2); the ledger E47 reason now says so.
+6. Fixed: §12 restores "not tuned to one repository" (K19) and "an open copy found past a sign-in" (K20).
+7. Fixed: the unsourced "Not needed before Phase 4" removed from §4.
+8. Fixed: §0 lists UNPROVEN-NO-EVIDENCE among the inventory's statuses.
+9. Fixed: §7's state-file line says "HI 4.4 PROVEN for the REPO form only".
+10. Fixed: §7 and §14 each name the HI line they take (HI 4.1 for the rule, PROVEN; HI §3 L1070-1072 for the mitigation, UNPROVEN).
+11. Fixed: ledger rows E61, E63, E64, E181 and E281 now carry the source's line ranges (E62 was already right); dispositions unchanged.
+
+Row counts are unchanged (1024 rows: 42 kept verbatim, 265 adapted, 53 superseded, 664 omitted). Nothing outside ORCHESTRATION.md and this ledger was changed.
+
+Source integrity re-checked at 2026-12-05 01:33:03 with Get-FileHash against MANIFEST.md: **14 MATCH, 0 MISMATCH.**
+
+DONE 2026-12-05 01:33:03
+
+
+## Amendment 3 (2026-12-05, about 17:15): the user's rulings on review and on coding models
+
+Source of both: the user, 2026-12-05 about 17:15, relayed by the orchestrator; the user's words are quoted in ORCHESTRATION.md §1 decisions 10 and 11. They add no source-file rows. Each row below names the rule changed and the ruling. Ruling (a) = decision 10, no refute or review sessions; ruling (b) = decision 11, all coding on Sonnet at medium or high effort. Row counts above are unchanged; the ledger rows of the sources that these rows touch (HK H1-5 `refute`/`build-invariant` and the review rows HK L98, KR K5/K16, ED §4, SP §7.1) keep their dispositions, now read with these amendments.
+
+| Entry | Rule changed | Ruling | Change | Landed in |
+|---|---|---|---|---|
+| AM3-1 | New: no refute or review sessions from now on | (a) | added as decision 10; supersedes every review rule even where unmarked; tests and checks stay | §1 |
+| AM3-2 | New: all coding on Sonnet at medium or high | (b) | added as decision 11 | §1 |
+| AM3-3 | Role "Reviewer / auditor" (refute, Opus, high; one blind review) | (a) | replaced by "none"; correctness from checks and the tester's live checks | §2 |
+| AM3-4 | Kind `refute (session)` (HK §1: Opus, high) | (a) | not started; HK kind kept in this ledger | §3 |
+| AM3-5 | Kind `build`: effort "high for installing and cross-referencing" | (b) | Sonnet for all coding; effort medium or high, high for installing and cross-referencing kept | §3 |
+| AM3-6 | Kind `build-invariant`: "Sonnet + Opus review (HK: Opus)" | (a), (b) | Sonnet, no Opus review, medium or high | §3 |
+| AM3-7 | Open decision A3 (`build-invariant` on Opus; interim: Opus reviewer judges invariant work) | (a), (b) | settled; "Sonnet stalled on clippy" kept as the recorded risk, caught by clippy `-D warnings` and the landing check | §16 |
+| AM3-8 | Open decision B2 (EMS reviews vs HE one blind review) | (a) | interim rule now "no review of any kind" | §16 |
+| AM3-9 | New settled row R-1 (not a timeline row) | (a) | records decision 10 beside the settled rows | §16 |
+| AM3-10 | HK L94: "Run a test or review only if its result can change what is done next" | (a) | review part marked superseded; test part and bullet kept; lead bullet added stating what survives | §8 |
+| AM3-11 | HK L98 / KR K5: one blind review per deliverable at most (creep-gate) | (a) | marked superseded; text kept; creep-gate stays installed | §8 |
+| AM3-12 | KR K16 / HI 4.6: reviews are blind and fresh-context | (a) | marked superseded | §8 |
+| AM3-13 | HI 4.6 / timeline §1.7: reviews report only breaking faults | (a) | marked superseded | §8 |
+| AM3-14 | SP L51-55, L1583-1585: what a review of a change names | (a) | marked superseded | §8 |
+| AM3-15 | ED L325-329, L567-570: verdict rules | (a) | marked superseded | §8 |
+| AM3-16 | ED L336-349: three buckets | (a) | marked superseded | §8 |
+| AM3-17 | ED L335, L354-355: severity set by the judge | (a) | marked superseded | §8 |
+| AM3-18 | §14 row "False done claims": mitigation "blind fresh-context review; live checks" | (a) | mitigation now tests, clippy `-D warnings`, landing check and live checks; status says the mitigation without review is not measured | §14 |
+| AM3-19 | §14 row "Reviews and repairs eat the cap": mitigation "one blind review; creep-gate" | (a) | mitigation now "no review sessions; creep-gate stays installed" | §14 |
+| AM3-20 | KR K8 (HE `kit-unit`: "on trial, run only in its tests; not in this project") | the build kit placed 2026-12-05 (`docs\plan\staged\build-kit\merge-note.md` §1, §11) | states the placement and that `tools\landing-check.mjs` is new code not yet run on cargo | §9 |
+| AM3-21 | HK L51 / KR K2 (limit line): "Unenforced here: fanout-gate is not installed (C6)" | build kit placed 2026-12-05; `docs\harness\LIVE-CHECK-BUILD-KIT.md` check A | now enforced by `fanout-gate.mjs`: record-id basis, meter in an earlier message, cap from the caller's state file | §5 |
+| AM3-22 | HK L67 / KR K10 (counting tokens): "fanout-gate not installed" | same | says fanout-gate is installed and checks the cap only against sessions named in the caller's state file; nothing else counts tokens | §5 |
+| AM3-23 | HK L35 (lean helpers): "Here only `lean-read` is installed" | same | `lean-build` and `lean-run` installed too (C14 row not edited) | §3 |
+| AM3-24 | §14 row "Review started in the same message as the meter reading": "gate not installed, C6" | same | gate installed and shown refusing live | §14 |
+| AM3-25 | Open decision C4: "`fanout-gate.mjs` not installed (C6)" | same; the user's "Yes, all three" | installed 2026-12-05 with the build kit | §16 |
+| AM3-26 | Open decision C6: fanout-gate "not installed; limit line, cap and meter stay written rules" | same; the user's "Yes, all three" | installed and live; it enforces the limit line, meter and cap | §16 |
+
+Not changed, and why: §11 (effort) has no row that depends on a review, so it is unchanged; rules of §6, §7 and §9 that mention a reviewer or a review verdict (a reviewer's brief written by the planner side; keep-or-destroy "until its deliverable's review has passed"; "ready to land ... review verdict names the version read") were outside the brief's list and are covered only by decision 10's general supersession; the ENFORCEMENT-MATRIX rows for review rules were not edited.
+
+DONE 2026-12-05 (Amendment 3)

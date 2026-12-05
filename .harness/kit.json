@@ -1,0 +1,13 @@
+{
+  "//": "kit.json of My Driver's parallel Rust build (format: harness-kit/parallel/kit.example.json; keys starting with // are notes). Read by kit-unit and by unit-gate.mjs. The landing check is tools/landing-check.mjs (NEW code): clippy -D warnings and cargo test of the touched crates, --offline --locked, target folders outside OneDrive. The Rust units' copies are git worktrees in copies_dir (outside the project and OneDrive); the landing branch `build` is made from HEAD on first use and nothing is pushed; the user lands `build` on main. queue_slots 4 = ORCHESTRATION.md section 4 (at most 4 heavy commands at once; this PC has 24 processors).",
+  "test_files": ["**/tests/*.rs"],
+  "check_one": ["node", "C:/Users/User/OneDrive/Documents/My Driver/tools/landing-check.mjs", "--for-file", "{file}", "{args}"],
+  "check_one_timeout_s": 1800,
+  "check_all": ["node", "C:/Users/User/OneDrive/Documents/My Driver/tools/landing-check.mjs"],
+  "check_all_timeout_s": 1800,
+  "landing_branch": "build",
+  "unit_prefix": "u/",
+  "copies_dir": "C:/my-driver-work/units",
+  "queue_slots": 4,
+  "shards": {}
+}

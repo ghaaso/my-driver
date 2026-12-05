@@ -1,0 +1,15 @@
+﻿T4 run 2026-12-05T09:50:06.4218849+05:00
+rollback hook keys: PreToolUse
+case=startup exit=0 stdout=[] stderr=[]
+case=resume exit=0 stdout=[] stderr=[]
+case=compact exit=0 stdout=[] stderr=[]
+case=fork exit=0 stdout=[] stderr=[]
+case=clear+agent_id exit=0 stdout=[] stderr=[]
+case=clear+agent_type exit=0 stdout=[] stderr=[]
+--- feed log lines:
+{"time":"2026-12-05T04:50:06.528Z","session_id":"t4-probe-startup","session_title":"HANDOVER TEST 0948","source":"startup","decision":"skip","reason":"source is startup, not clear"}
+{"time":"2026-12-05T04:50:06.599Z","session_id":"t4-probe-resume","session_title":"HANDOVER TEST 0948","source":"resume","decision":"skip","reason":"source is resume, not clear"}
+{"time":"2026-12-05T04:50:06.662Z","session_id":"t4-probe-compact","session_title":"HANDOVER TEST 0948","source":"compact","decision":"skip","reason":"source is compact, not clear"}
+{"time":"2026-12-05T04:50:06.724Z","session_id":"t4-probe-fork","session_title":"HANDOVER TEST 0948","source":"fork","decision":"skip","reason":"source is fork, not clear"}
+{"time":"2026-12-05T04:50:06.792Z","session_id":"t4-probe-agentid","session_title":"HANDOVER TEST 0948","source":"clear","decision":"skip","reason":"the input carries agent_type or agent_id (a subagent)"}
+{"time":"2026-12-05T04:50:06.855Z","session_id":"t4-probe-agenttype","session_title":"HANDOVER TEST 0948","source":"clear","decision":"skip","reason":"the input carries agent_type or agent_id (a subagent)"}

@@ -1,0 +1,20 @@
+{
+  "version": "my-driver-1",
+  "date": "2026-12-05",
+  "source": "docs/plan/session-timeline.md Part 1 §1.1 (interim; finalised by session 06). Shape copied from harness-engineering .claude/hooks/tier-routes.json; efforts are data only, the JavaScript hook does not check them.",
+  "kinds": {
+    "orchestrate": { "models": ["opus"], "efforts": ["high"], "for": "a session or helper that coordinates helpers" },
+    "analyse": { "models": ["opus"], "efforts": ["high", "xhigh"], "for": "deep analysis and design" },
+    "refute": { "models": ["opus"], "efforts": ["high", "xhigh"], "for": "refuting a claim or a design in a fresh context" },
+    "build": { "models": ["sonnet"], "efforts": ["medium", "high"], "for": "straightforward implementation" },
+    "build-invariant": { "models": ["sonnet"], "efforts": ["high"], "for": "invariant-sensitive implementation" },
+    "read": { "models": ["sonnet"], "efforts": ["medium", "high"], "for": "reading with light reasoning across files" },
+    "collect": { "models": ["sonnet"], "efforts": ["medium", "high"], "for": "collecting published sources and quoting them" },
+    "locate": { "models": ["haiku", "sonnet"], "efforts": ["low", "medium"], "for": "where is X: paths and lines, no judgment" },
+    "extract": { "models": ["haiku", "sonnet"], "efforts": ["low", "medium"], "for": "extraction from one file into a fixed schema, no inference" },
+    "run": { "models": ["haiku", "sonnet"], "efforts": ["low", "medium", "high"], "for": "running commands or checks and reporting what happened" },
+    "test": { "models": ["haiku", "sonnet"], "efforts": ["low", "medium", "high"], "for": "a dummy session or helper that only tests something" },
+    "large-context": { "models": ["fable"], "efforts": ["high"], "for": "work that needs about 600k tokens or more of context in one window" }
+  },
+  "never": ["mythos"]
+}

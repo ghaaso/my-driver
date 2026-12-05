@@ -1,6 +1,6 @@
 # Brief 10: handover-check
 
-Start line for the orchestrator: kind `refute`, model **Opus**, effort **high**. Title: `refute: handover-check`. Start as a **new session** after session 09 (handover-feed) reports DONE and the orchestrator has placed 09's staged files (settings, and the hook files if they were staged). Pass this brief only: **not** session 09's closing message or reasoning (the check is blind). (For the orchestrator only: this check ends its turn twice with a `BLOCKED:` message, steps O1 and O2. Each asks **you** to clear a named throwaway test session with your `clear_session` tool, send it one fixed message, and then tell this check you have done so. The user does nothing in the throwaway session; they stay in your window.)
+Start line for the orchestrator: kind `refute`, model **Opus**, effort **high**. Title: `refute: handover-check`. Start as a **new session** after session 09 (handover-feed) reports DONE and the orchestrator has placed 09's staged files (settings, and the hook files if they were staged). Session 08 (smoke-test) counts as passed: its S8/S8b failures (the skill lists of four account plugins still load) were accepted by the user ("Accept, move on"), so they are not findings here. Pass this brief only: **not** session 09's closing message or reasoning (the check is blind). (For the orchestrator only: this check ends its turn twice with a `BLOCKED:` message, steps O1 and O2. Each asks **you** to clear a named throwaway test session with your `clear_session` tool, send it one fixed message, and then tell this check you have done so. The user does nothing in the throwaway session; they stay in your window.)
 
 Deliverable: `C:\Users\User\OneDrive\Documents\My Driver\docs\harness\reviews\handover-check.md`.
 
@@ -13,9 +13,9 @@ If you are blocked or need a decision, end your turn with a closing message that
 **User decisions settled on 2026-12-05** (they hold for you without any confirmation):
 - C1: git in place in this folder, one initial commit, no remote, no push.
 - C2: no session commits anything else until the user says so.
-- C3: `.claude\settings.json` is placed only by the orchestrator, from files staged under `docs\plan\staged\`.
+- C3: `.claude\settings.json` is placed only by the orchestrator, from files staged under `docs\plan\staged\`. Since 2026-12-05 the orchestrator places any reviewed staged file under `.claude\`, hooks included (the user: "Put it in the most appropriate place").
 - C10: the orchestrator writes its own hand-over file.
-- C11: the job cap is 77 M tokens for sessions 01-10 together.
+- C11: the job cap is 93 M tokens for sessions 01-10 together (the user, 2026-12-05: "Raise to 93M"; it was 77 M).
 - A11: sessions 04 and 06 run on Sonnet at high effort.
 
 token limit 15.6 M (expected about 8.7 M, basis hc1-0110: Opus refute helpers, median; limit from research-tree ORCHESTRATION.md §3). Each throwaway session you start: token limit 1.5 M (expected about 0.5 M, basis RT §3 PROBE).

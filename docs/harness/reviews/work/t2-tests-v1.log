@@ -1,0 +1,77 @@
+ok   correct feed (title key and id key match)
+ok     the feed is logged with time, session_id, session_title, source, decision, reason
+ok   feed by the title key alone (session_id differs from the last writer)
+ok   feed by the id key alone (no session_title in the input)
+ok   feed by the id key alone (session_title differs from the file title)
+ok   feed of 6,500 characters passes
+ok     over 6,000 characters: a warning in the record and in systemMessage
+ok   feed of exactly 6,000 characters: no warning
+ok   feed of exactly 9,000 characters passes
+ok   feed of a CRLF file (title and DONE line found)
+ok   failure: file missing
+ok   failure: file empty
+ok   failure: file only whitespace
+ok   failure: no DONE line last
+ok   failure: DONE line without a time
+ok   failure: DONE is not the last line
+ok   failure: hash mismatch (file changed after the recorded write)
+ok   failure: no recorded write at all (title key identifies the session)
+ok   failure: file newer than the last recorded write
+ok   already fed: the first /clear feeds
+ok   already fed: a second /clear with no new write fails
+ok     after a new recorded write the next /clear feeds again
+ok     the same text written again is a new recorded write and feeds
+ok     and then a /clear with no new write fails again
+ok   failure: over 9,000 characters
+ok   failure: the feed log is unreadable
+ok   failure: the writes log is unreadable
+ok   failure: the writes log has a line that is not JSON
+ok   failure: the feed log has a line that is not JSON
+ok   failure: unreadable input is loud (systemMessage and one stderr line), no hookSpecificOutput
+ok   failure: empty input is loud (systemMessage and one stderr line), no hookSpecificOutput
+ok   source resume: nothing fed, no message, one skip line (title and id would match)
+ok     source resume: the skip line names the source
+ok   source compact: nothing fed, no message, one skip line (title and id would match)
+ok     source compact: the skip line names the source
+ok   source fork: nothing fed, no message, one skip line (title and id would match)
+ok     source fork: the skip line names the source
+ok   source missing: nothing fed, one skip line
+ok   subagent input (agent_id): nothing fed even with source clear and matching keys
+ok   subagent input (agent_type): nothing fed
+ok   subagent input (agent_id) with source startup: silent, nothing fed
+ok   subagent input (agent_type) with source startup: silent, nothing fed
+ok   title and id both mismatch: nothing fed, one short systemMessage, skip logged
+ok   B1: no file and no record (input has a title): loud, not the notice
+ok   B1: no session_title in the input and a different id: loud
+ok   B1: the file has no "Orchestrator title:" line, the input has a title, a different id: loud
+ok   a clear whose title is present in input and file and differs, with a different id: the quiet notice, one skip line
+ok   a helper session that is neither writer nor titled: nothing fed, the quiet notice, one skip line
+ok   another event name: ignored, nothing fed
+ok   startup: a stranger (no key matches): silent, nothing fed
+ok     startup stranger: the skip line says neither key matches
+ok   startup: no hand-over file and no records: silent skip
+ok   startup: the orchestrator by the title key is fed
+ok     startup feed by title: logged with source startup and matched_by title
+ok   startup: the orchestrator by the id key is fed
+ok     startup feed by id: logged with source startup and matched_by id
+ok   startup: the first startup feeds
+ok   startup: a second startup with the same hand-over is a silent logged skip (already fed), not loud
+ok   startup then clear: the startup feeds
+ok   startup then clear: a clear after a startup feed with no new write is still loud (already fed)
+ok   startup: matched but a check fails (no DONE line): loud
+ok   startup: matched and the feed log is unreadable: loud with the context line
+ok   startup: a stranger with an unreadable writes log: exit 0, one stderr line, systemMessage only, no hookSpecificOutput
+ok   input_keys: a skip line carries the sorted key names of the input
+ok   input_keys: a fed line carries the sorted key names of the input
+ok   input_keys: never a value (no title, session id, cwd or path in the serialized input_keys, skip or fed)
+ok   recorder: a Write of the hand-over path is recorded {time, session_id, session_title, sha256, bytes}
+ok   recorder: an Edit of the hand-over path is recorded
+ok   recorder: a relative path is resolved against cwd and recorded
+ok   recorder: forward slashes and different letter case are the same path on Windows
+ok   recorder: every other path is ignored, nothing written, exit 0, no output
+ok   recorder: other tools on the hand-over path are ignored
+ok   recorder: a failed record is reported on stderr and still exits 0
+ok   recorder: an unwritable writes log is reported and still exits 0 (the next feed then fails loudly)
+ok   recorder: a missing session_title is recorded as null
+
+75 passed, 0 failed

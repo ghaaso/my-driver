@@ -1,6 +1,6 @@
 # Brief 08: smoke-test
 
-Start line for the orchestrator: kind `test`, model **Sonnet**, effort **medium**. Title: `test: smoke-test`. Start as a **new session** in `C:\Users\User\OneDrive\Documents\My Driver` (never a fork, never continued from another session; hooks and settings bind only in a session started after they were wired, inventory 4.1-8) after session 07 (enforce-review) passed and any repair landed. Pass this brief only.
+Start line for the orchestrator: kind `run`, model **Sonnet**, effort **medium**. Title: `run: smoke-test`. (Kind `run (judged)` per the project orchestration document §2 L55 and §3 L78; kind `test` is Haiku only there. Corrected 2026-12-05 after enforce-review finding B3.) Start as a **new session** in `C:\Users\User\OneDrive\Documents\My Driver` (never a fork, never continued from another session; hooks and settings bind only in a session started after they were wired, inventory 4.1-8) after session 07 (enforce-review) passed and any repair landed. Pass this brief only.
 
 Deliverable: `C:\Users\User\OneDrive\Documents\My Driver\docs\harness\reviews\smoke-test.md`.
 
@@ -52,7 +52,7 @@ Run each check once. Every probe helper's prompt ends with its exact stopping po
 |---|---|---|---|
 | S1 | Hooks fire in this fresh session | one harmless Read; then look at `.claude\logs\window-ceiling.jsonl` and `tier-hook.jsonl` | lines for this session's id exist |
 | S2 | tier-hook refuses a start with no kind prefix | Agent start, description `probe no kind`, model `haiku` | refused; deny line in `tier-hook.jsonl` |
-| S3 | tier-hook refuses a model its kind does not allow | `test: probe wrong model`, model `opus` (routes allow haiku, sonnet for `test`) | refused |
+| S3 | tier-hook refuses a model its kind does not allow | `test: probe wrong model`, model `opus` (the document allows only Haiku for `test`) | refused |
 | S4 | tier-hook refuses a start without an explicit model | `test: probe no model`, no `model` | refused |
 | S5 | a correct start passes and hooks fire inside the helper | `test: probe ok`, model `haiku`: "Reply with the word OK and stop." | it runs; `window-ceiling.jsonl` has a line with its `agent_id`; `count-gate.jsonl` logged the start |
 | S6 | creep-gate refuses a review it should | pick from `creep-gate.test.mjs` the refusal case that needs the least history; if every case needs a review already running, start one review probe (`refute: probe Deliverable: docs\harness\reviews\smoke-test.md`, model `opus`, "Reply with the word STARTED and stop", token limit 0.3 M) and while it runs start a second review of the same deliverable | the second start (or the chosen case) refused; deny line in `creep-gate.jsonl`. Record the Opus probe's tokens |

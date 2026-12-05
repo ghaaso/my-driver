@@ -1,0 +1,30 @@
+{
+  "//": "The builds the unit gate and the floor gate hold besides the Rust move (mb-G0, 2026-12-02; owner: fp1-0013 for the first page, r58-0071 for the model build). One entry a build; a further build is one more entry and no new code. Read by unit-gate.mjs and floor-gate.mjs at each call. Fields: name; state (the state file whose 'Session <8 characters>' lines name the held sessions: every one for the unit gate, the last for the floor gate; its Hold lines hold); prefix (the build's units begin with it; any other row counts as no row; a description naming a word with it is a start of that unit); rows (the folder of its row files <unit>.json; the gates act for the build only while it exists); word (a start's description '<kind>: <word> <unit>'); project (the folder whose .harness/kit.json and .harness/landings.jsonl are the build's; empty = this repository; a path that has no .harness/kit.json refuses the build's builders); handback (the folder of <unit>.md hand-backs); code (the places where the build's code is written: a start that is not a unit and names one is refused; {copies} = the copies folder of the project's kit.json, {project} = the project folder, else a path, relative to this repository or absolute); skills (the worker-skills table checked at each start of a kind it has a case for; absent = no check). name, state, prefix, rows, word, handback and code are required and project must be a string: a list that is missing, unreadable or has an entry without them is refused by both gates for the held sessions (mb-G0 repair), never read as 'nobody held'.",
+  "builds": [
+    {
+      "name": "first-page",
+      "owner": "fp1-0013",
+      "state": "research-tree/build/FIRST-PAGE-BUILD-STATE.md",
+      "prefix": "fp-",
+      "rows": "research-tree/build/rust-plan",
+      "word": "Rust",
+      "project": "",
+      "handback": "research-tree/build/rust-handback",
+      "code": ["docs/program/monitor/round9/rust", "{copies}"]
+    },
+    {
+      "name": "model",
+      "owner": "r58-0071",
+      "state": "research-tree/build/MODEL-BUILD-STATE.md",
+      "prefix": "mb-",
+      "rows": "research-tree/build/model-plan",
+      "word": "Model",
+      "project": "C:/model-build/repo",
+      "handback": "research-tree/build/model-handback",
+      "code": ["{project}", "{copies}", "research-tree/build/model2"],
+      "skills": "research-tree/build/worker-skills/worker-skills.json",
+      "overrides": "research-tree/build/worker-skills/OVERRIDES.md",
+      "skills_dir": "research-tree/build/worker-skills/copies"
+    }
+  ]
+}

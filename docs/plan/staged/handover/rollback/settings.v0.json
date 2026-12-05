@@ -1,0 +1,127 @@
+{
+  "enabledPlugins": {
+    "plugin_0155zZVATbJU3jHUmPP9NvMC@claude_ai": false,
+    "plugin_01AYHYqVLaZRH2Vi6aHgDwEw@claude_ai": false,
+    "plugin_01FTLa86dhbVJ3HB1LdHdhN7@claude_ai": false,
+    "plugin_01VTbvGZYaCVU2CNSvhDCnkg@claude_ai": false,
+    "onrecord@skills-dir": false
+  },
+  "disableClaudeAiConnectors": true,
+  "deniedMcpServers": [
+    { "serverName": "claude-in-chrome" },
+    { "serverName": "computer-use" },
+    { "serverName": "scheduled-tasks" },
+    { "serverName": "mcp-registry" },
+    { "serverName": "visualize" },
+    { "serverName": "claude-artifacts" },
+    { "serverName": "Claude_Browser" },
+    { "serverName": "plugin:data:bigquery" },
+    { "serverName": "plugin:data:databricks" },
+    { "serverName": "plugin:data:definite" },
+    { "serverName": "plugin:data:hex" },
+    { "serverName": "plugin:data:snowflake" },
+    { "serverName": "plugin:engineering:datadog" },
+    { "serverName": "plugin:engineering:github" },
+    { "serverName": "plugin:engineering:gmail" },
+    { "serverName": "plugin:engineering:google calendar" },
+    { "serverName": "plugin:engineering:pagerduty" },
+    { "serverName": "plugin:product-management:amplitude" },
+    { "serverName": "plugin:product-management:amplitude-eu" },
+    { "serverName": "plugin:product-management:asana" },
+    { "serverName": "plugin:product-management:atlassian" },
+    { "serverName": "plugin:product-management:clickup" },
+    { "serverName": "plugin:product-management:figma" },
+    { "serverName": "plugin:product-management:fireflies" },
+    { "serverName": "plugin:product-management:gmail" },
+    { "serverName": "plugin:product-management:google calendar" },
+    { "serverName": "plugin:product-management:intercom" },
+    { "serverName": "plugin:product-management:linear" },
+    { "serverName": "plugin:product-management:monday" },
+    { "serverName": "plugin:product-management:notion" },
+    { "serverName": "plugin:product-management:pendo" },
+    { "serverName": "plugin:product-management:similarweb" },
+    { "serverName": "plugin:product-management:slack" },
+    { "serverName": "plugin:engineering:asana" },
+    { "serverName": "plugin:engineering:atlassian" },
+    { "serverName": "plugin:engineering:linear" },
+    { "serverName": "plugin:engineering:notion" },
+    { "serverName": "plugin:engineering:slack" },
+    { "serverName": "plugin:data:amplitude" },
+    { "serverName": "plugin:data:amplitude-eu" },
+    { "serverName": "plugin:data:atlassian" }
+  ],
+  "skillListingMaxDescChars": 1,
+  "permissions": {
+    "deny": [
+      "mcp__113b1719-e6d5-4a5b-8fb2-5fa3ff110abe",
+      "mcp__697b328d-dc3d-4d7c-a908-3d1d5f24d9c2",
+      "mcp__1a59c906-04da-521d-bda7-7f71b9f9e01c",
+      "mcp__claude-artifacts",
+      "mcp__claude-in-chrome",
+      "mcp__computer-use",
+      "mcp__mcp-registry",
+      "mcp__scheduled-tasks",
+      "mcp__visualize",
+      "mcp__Claude_Browser",
+      "NotebookEdit",
+      "DesignSync",
+      "CronCreate",
+      "CronDelete",
+      "CronList",
+      "RemoteTrigger",
+      "PushNotification",
+      "ScheduleWakeup",
+      "McpTaskCheck",
+      "ListPlugins",
+      "SearchPlugins",
+      "SuggestPluginInstall",
+      "SuggestSkills",
+      "ListSkills",
+      "SearchSkills"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/window-ceiling.mjs\"" }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/tier-hook.mjs\"" }
+        ]
+      },
+      {
+        "matcher": "Agent|Task|SendMessage",
+        "hooks": [
+          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/count-gate.mjs\"" }
+        ]
+      },
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/creep-gate.mjs\"" }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "clear",
+        "hooks": [
+          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/handover-feed.mjs\"" }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/handover-feed.mjs\"" }
+        ]
+      }
+    ]
+  }
+}
