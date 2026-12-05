@@ -1,0 +1,30 @@
+{
+  "unit": "md-notify-outbox",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "outbox"
+  ],
+  "tests": {
+    "crate": "md-notify",
+    "file": "crates/md-notify/tests/it/notify_outbox.rs",
+    "ids": [
+      "MOV-041",
+      "FUEL-014",
+      "WATCH-006"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

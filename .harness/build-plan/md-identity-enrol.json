@@ -1,0 +1,36 @@
+{
+  "unit": "md-identity-enrol",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "domain",
+  "owns": [
+    "passkey",
+    "invite/QR",
+    "new device",
+    "revocation"
+  ],
+  "tests": {
+    "crate": "md-identity",
+    "file": "crates/md-identity/tests/it/identity_enrol.rs",
+    "ids": [
+      "INT-01",
+      "INT-16",
+      "PROF-008",
+      "PROF-009",
+      "PROF-010"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

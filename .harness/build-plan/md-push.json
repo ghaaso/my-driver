@@ -1,0 +1,33 @@
+{
+  "unit": "md-push",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "push adapter (APNs, FCM)"
+  ],
+  "tests": {
+    "crate": "md-push",
+    "file": "crates/md-push/tests/it/push.rs",
+    "ids": [
+      "push_inv_001",
+      "push_inv_002",
+      "push_inv_003",
+      "push_inv_004",
+      "push_inv_005"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

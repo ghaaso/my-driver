@@ -1,0 +1,37 @@
+{
+  "unit": "md-c-ports",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-c-records"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "contract",
+  "owns": [
+    "every ports.rs (all crates)",
+    "md-core::ports shell traits",
+    "testkit fakes per port",
+    "Clock port"
+  ],
+  "tests": {
+    "crate": "md-core",
+    "file": "crates/md-core/tests/it/c_ports.rs",
+    "ids": [
+      "ports_inv_001",
+      "ports_inv_002",
+      "ports_inv_003",
+      "ports_inv_004",
+      "ports_inv_005",
+      "ports_inv_006",
+      "ports_inv_007"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

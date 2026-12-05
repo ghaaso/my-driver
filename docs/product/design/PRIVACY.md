@@ -1,4 +1,4 @@
-﻿Deliverable: C:\Users\User\OneDrive\Documents\My Driver\docs\product\design\PRIVACY.md
+﻿Deliverable: docs\product\design\PRIVACY.md
 
 # My Driver: privacy, consent, retention and data-protection law (design paper, P28)
 

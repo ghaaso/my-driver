@@ -1,0 +1,46 @@
+{
+  "unit": "md-fuel",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "md-fuel crate modules"
+  ],
+  "tests": {
+    "crate": "md-fuel",
+    "file": "crates/md-fuel/tests/it/fuel.rs",
+    "ids": [
+      "FUEL-001",
+      "FUEL-002",
+      "FUEL-003",
+      "FUEL-004",
+      "FUEL-006",
+      "FUEL-007",
+      "FUEL-008",
+      "FUEL-009",
+      "FUEL-010",
+      "FUEL-011",
+      "FUEL-012",
+      "FUEL-015",
+      "FUEL-016",
+      "FUEL-018",
+      "FUEL-026",
+      "FUEL-027",
+      "FUEL-028",
+      "FUEL-029",
+      "FUEL-038"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

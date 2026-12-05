@@ -1,0 +1,33 @@
+{
+  "unit": "md-face-litert",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-face",
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "W",
+    "M"
+  ],
+  "lane": "android",
+  "owns": [
+    "LiteRT FFI adapter"
+  ],
+  "tests": {
+    "crate": "md-face-litert",
+    "file": "crates/md-face-litert/tests/it/face_litert.rs",
+    "ids": [
+      "litert_inv_001",
+      "litert_inv_002",
+      "litert_inv_003",
+      "litert_inv_004"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173",
+  "gated": true
+}

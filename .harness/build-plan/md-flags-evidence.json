@@ -1,0 +1,35 @@
+{
+  "unit": "md-flags-evidence",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "evidence-gap report",
+    "needs-attention digest",
+    "citations kept"
+  ],
+  "tests": {
+    "crate": "md-flags",
+    "file": "crates/md-flags/tests/it/flags_evidence.rs",
+    "ids": [
+      "INT-13",
+      "INT-31",
+      "WF-30",
+      "WF-31",
+      "WF-32",
+      "WF-34"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

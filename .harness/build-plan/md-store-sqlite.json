@@ -1,0 +1,35 @@
+{
+  "unit": "md-store-sqlite",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "M",
+    "W"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "SQLite Store adapter"
+  ],
+  "tests": {
+    "crate": "md-store-sqlite",
+    "file": "crates/md-store-sqlite/tests/it/store_sqlite.rs",
+    "ids": [
+      "sqlite_inv_001",
+      "sqlite_inv_002",
+      "sqlite_inv_003",
+      "sqlite_inv_004",
+      "sqlite_inv_005",
+      "sqlite_inv_006",
+      "sqlite_inv_007"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

@@ -2,7 +2,7 @@
 
 Run 2026-12-05 about 17:23-17:35 (+05:00), kind run (judged), Sonnet medium. Session b36c13ea. Nothing committed; no file edited except this one; `.claude\settings.json` not written (SHA-256 `E9F4D426...ACBD12`). Created nothing else (the one probe helper wrote no file).
 
-**Overall: READY**, with three caveats (none blocks coding): the toolchain is complete but `C:\my-driver-work\` does not exist yet; no `build` branch yet; count-gate, creep-gate, unit-gate and floor-gate were shown firing/passing but not shown refusing (nothing harmless provokes them; see B).
+**Overall: READY**, with three caveats (none blocks coding): the toolchain is complete but the build work folder outside OneDrive (`C:\my-driver-work\` on the original PC; a teammate picks their own, outside OneDrive) did not exist yet at the time of this check; no `build` branch yet; count-gate, creep-gate, unit-gate and floor-gate were shown firing/passing but not shown refusing (nothing harmless provokes them; see B).
 
 ## A. Merge note §9 (items 1, 2, 3, 6, 7)
 
@@ -41,7 +41,7 @@ All nine files exist in `.claude\hooks\`. Settings carries them as: PreToolUse `
 | rust-unsafe-ffi | yes | yes (line 4) | yes |
 | rust-security-audit | yes | yes (line 4) | yes |
 
-Verdict C: PASS (6/6). `skillListingMaxDescChars` is set to `1` in `.claude\settings.json` line 53 (project settings). Not in `.claude\settings.local.json` (file does not exist); user-level `~\.claude\settings.json` not checked beyond the project (search returned nothing).
+Verdict C: PASS (6/6). `skillListingMaxDescChars` is set to `1` in `.claude\settings.json` line 53 (project settings). Not in `.claude\settings.local.json` (file does not exist); the user-level Claude settings file of the original PC was not checked beyond the project (search returned nothing). A teammate gets the setting from the project settings.
 
 ## D. Toolchain (read-only)
 
@@ -53,9 +53,9 @@ Verdict C: PASS (6/6). `skillListingMaxDescChars` is set to `1` in `.claude\sett
 | `rustup show` | host `x86_64-pc-windows-msvc`; toolchain `1.100.0-x86_64-pc-windows-msvc (active, default)`; targets `wasm32-unknown-unknown`, `x86_64-pc-windows-msvc` |
 | `node --version` | `v24.22.1` |
 | `git --version` | `git version 2.56.0.windows.4` |
-| `C:\my-driver-work\` | **does not exist** (Test-Path False) |
+| build work folder (`C:\my-driver-work\` on the original PC) | **did not exist** (Test-Path False) |
 
-Missing: only `C:\my-driver-work\` (kit-unit copies and target folders need it; the orchestrator creates it before the first build wave). Nothing installed or downloaded.
+Missing: only the build work folder (kit-unit copies and target folders need it; the orchestrator creates it before the first build wave). Nothing installed or downloaded.
 
 ## E. Git
 
@@ -63,4 +63,4 @@ Missing: only `C:\my-driver-work\` (kit-unit copies and target folders need it; 
 
 ## Not covered (by brief or nothing harmless to provoke)
 
-Merge note §9 items 4 and 5 (no Rust code yet). Refusals of count-gate, creep-gate, window-ceiling, unit-gate (U1-U6) and floor-gate were not made live; their tests passed at placement. Remaining risk before the first build wave: create `C:\my-driver-work\`, the `build` branch, `BUILD-STATE.md` and `build-plan\` rows, then run item 4.
+Merge note §9 items 4 and 5 (no Rust code yet). Refusals of count-gate, creep-gate, window-ceiling, unit-gate (U1-U6) and floor-gate were not made live; their tests passed at placement. Remaining risk before the first build wave: create the build work folder, the `build` branch, `BUILD-STATE.md` and `build-plan\` rows, then run item 4.

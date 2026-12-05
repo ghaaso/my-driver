@@ -1,0 +1,30 @@
+{
+  "unit": "md-relay",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "relay and latest-value channel"
+  ],
+  "tests": {
+    "crate": "md-relay",
+    "file": "crates/md-relay/tests/it/relay.rs",
+    "ids": [
+      "MOV-035",
+      "FIND-003"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

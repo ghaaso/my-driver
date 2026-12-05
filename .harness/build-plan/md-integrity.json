@@ -1,0 +1,44 @@
+{
+  "unit": "md-integrity",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "domain",
+  "owns": [
+    "md-integrity crate modules"
+  ],
+  "tests": {
+    "crate": "md-integrity",
+    "file": "crates/md-integrity/tests/it/integrity.rs",
+    "ids": [
+      "MOV-020",
+      "MOV-021",
+      "INT-02",
+      "INT-03",
+      "INT-04",
+      "INT-10",
+      "INT-14",
+      "INT-15",
+      "INT-17",
+      "INT-21",
+      "INT-22",
+      "INT-23",
+      "INT-24",
+      "INT-26",
+      "INT-27",
+      "INT-28"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

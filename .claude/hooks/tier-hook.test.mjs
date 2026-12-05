@@ -1,4 +1,4 @@
-// Self-tests of tier-hook.mjs (2026-11-25, harness kit; brief docs/program/harness-kit-2026-11-25/briefs/HOOKS.md item 3).
+// Self-tests of tier-hook.mjs (2026-11-25, harness kit; HE brief, not in this repo).
 // Run: node .claude/hooks/tier-hook.test.mjs [hook file in this folder, default tier-hook.mjs]
 // Needs nothing outside .claude/hooks/: the hook, tier-routes.json and kit-mode.mjs are copied into a temporary folder
 // shaped as a clone (<tmp>/clone/.claude/hooks/), so every log line goes there and nothing in the repository is written.

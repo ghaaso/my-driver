@@ -123,7 +123,7 @@ No hidden Unicode (zero-width, bidi, tag characters), HTML comments or non-docum
 
 ## 7. Installed skills
 
-Location: `C:\Users\User\OneDrive\Documents\My Driver\.claude\skills\`. Every `SKILL.md` and every reference file starts with a provenance line (repo URL, commit SHA, original path, license). Bodies were compared with upstream after the edits below; the diff shows only the removals listed.
+Location: `.claude\skills\`. Every `SKILL.md` and every reference file starts with a provenance line (repo URL, commit SHA, original path, license). Bodies were compared with upstream after the edits below; the diff shows only the removals listed.
 
 | Skill | Source (commit) | Original path(s) | License | `SKILL.md` size | Description |
 |---|---|---|---|---|---|

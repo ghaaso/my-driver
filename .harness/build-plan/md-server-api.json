@@ -1,0 +1,34 @@
+{
+  "unit": "md-server-api",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-core-employer",
+    "md-store-pg",
+    "md-server-edge",
+    "md-relay",
+    "md-push",
+    "md-archive"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "route handlers"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/server_api.rs",
+    "ids": [
+      "INT-09"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

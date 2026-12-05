@@ -1,0 +1,30 @@
+{
+  "unit": "md-maps-pack",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "road pack reader",
+    "place-index reader"
+  ],
+  "tests": {
+    "crate": "md-maps",
+    "file": "crates/md-maps/tests/it/maps_pack.rs",
+    "ids": [
+      "MOV-038",
+      "MOV-048"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

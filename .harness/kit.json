@@ -1,9 +1,9 @@
 {
-  "//": "kit.json of My Driver's parallel Rust build (format: harness-kit/parallel/kit.example.json; keys starting with // are notes). Read by kit-unit and by unit-gate.mjs. The landing check is tools/landing-check.mjs (NEW code): clippy -D warnings and cargo test of the touched crates, --offline --locked, target folders outside OneDrive. The Rust units' copies are git worktrees in copies_dir (outside the project and OneDrive); the landing branch `build` is made from HEAD on first use and nothing is pushed; the user lands `build` on main. queue_slots 4 = ORCHESTRATION.md section 4 (at most 4 heavy commands at once; this PC has 24 processors).",
+  "//": "kit.json of My Driver's parallel Rust build (format: harness-kit/parallel/kit.example.json; keys starting with // are notes). Read by kit-unit and by unit-gate.mjs. The landing check is tools/landing-check.mjs (NEW code): clippy -D warnings and cargo test of the touched crates, --offline --locked, target folders outside OneDrive. check_one and check_all run with the landing copy (a git worktree of the project) as the working folder, so their script path is relative to the project root and holds on any PC and folder. The Rust units' copies are git worktrees in copies_dir; it must be outside the project and outside any OneDrive folder, and may be changed to any such folder (kit-unit also accepts a {project} placeholder in it, for example ../{project}-units); the landing branch `build` is made from HEAD on first use and nothing is pushed; the user lands `build` on main. queue_slots 4 = ORCHESTRATION.md section 4 (at most 4 heavy commands at once; four at once each took 1.06-1.15 times their time alone, above four was not measured, r57-0159).",
   "test_files": ["**/tests/*.rs"],
-  "check_one": ["node", "C:/Users/User/OneDrive/Documents/My Driver/tools/landing-check.mjs", "--for-file", "{file}", "{args}"],
+  "check_one": ["node", "tools/landing-check.mjs", "--for-file", "{file}", "{args}"],
   "check_one_timeout_s": 1800,
-  "check_all": ["node", "C:/Users/User/OneDrive/Documents/My Driver/tools/landing-check.mjs"],
+  "check_all": ["node", "tools/landing-check.mjs"],
   "check_all_timeout_s": 1800,
   "landing_branch": "build",
   "unit_prefix": "u/",

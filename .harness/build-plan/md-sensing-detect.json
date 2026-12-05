@@ -1,0 +1,33 @@
+{
+  "unit": "md-sensing-detect",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "alignment",
+    "harsh events",
+    "speeding"
+  ],
+  "tests": {
+    "crate": "md-sensing",
+    "file": "crates/md-sensing/tests/it/sensing_detect.rs",
+    "ids": [
+      "DRIVE-001",
+      "DRIVE-002",
+      "DRIVE-004",
+      "DRIVE-005"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

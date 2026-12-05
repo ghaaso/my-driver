@@ -1,0 +1,36 @@
+{
+  "unit": "md-ffi",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-core-driver",
+    "md-core-employer",
+    "md-core-session"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "M",
+    "W",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "uniffi bindings"
+  ],
+  "tests": {
+    "crate": "md-ffi",
+    "file": "crates/md-ffi/tests/it/ffi.rs",
+    "ids": [
+      "ffi_inv_001",
+      "ffi_inv_002",
+      "ffi_inv_003",
+      "ffi_inv_004",
+      "ffi_inv_005",
+      "ffi_inv_006"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,48 @@
+{
+  "unit": "md-ledger-pay",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "pay function",
+    "final pay",
+    "rounding rule"
+  ],
+  "tests": {
+    "crate": "md-ledger",
+    "file": "crates/md-ledger/tests/it/ledger_pay.rs",
+    "ids": [
+      "MOV-045",
+      "WF-35",
+      "PAY-008",
+      "PAY-009",
+      "PAY-010",
+      "PAY-017",
+      "PAY-021",
+      "PAY-031",
+      "PAY-038",
+      "PAY-039",
+      "PAY-044",
+      "G-01",
+      "G-02",
+      "G-04",
+      "G-05",
+      "G-14",
+      "G-24",
+      "G-25",
+      "G-52"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

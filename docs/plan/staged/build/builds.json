@@ -1,0 +1,15 @@
+{
+  "//": "My Driver's builds list, read by unit-gate.mjs and floor-gate.mjs at each call (format: the HE file builds.he-fixture.json, same fields). One entry: the parallel Rust build. The gates act only for a session named on a 'Session <8 characters>' line of its state file AND only while its rows folder exists, so they do nothing until the orchestrator creates .harness/BUILD-STATE.md and .harness/build-plan/. state: Session lines name the held sessions (every one for unit-gate, the LAST one for floor-gate; a 'Hold <unit or all>: <reason with a number>' line holds units). prefix: unit names begin with it. rows: folder of <unit>.json rows. word: a start's description is '<kind>: Rust <unit>'. project: empty = this repository (its .harness/kit.json and landings.jsonl). handback: folder of <unit>.md hand-backs. code: where the build's code is written; a start that is not a unit and names one is refused. 'crates' (the Rust workspace folder in the main checkout, P09 decision P9-1) added beside '{copies}'. A list that is missing, unreadable or has an entry without these fields refuses every held session's helper starts (mb-G0 repair).",
+  "builds": [
+    {
+      "name": "my-driver-rust",
+      "state": ".harness/BUILD-STATE.md",
+      "prefix": "md-",
+      "rows": ".harness/build-plan",
+      "word": "Rust",
+      "project": "",
+      "handback": ".harness/build-handback",
+      "code": ["{copies}", "crates"]
+    }
+  ]
+}

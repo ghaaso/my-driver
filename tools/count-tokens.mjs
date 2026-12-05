@@ -9,11 +9,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const FIELDS = ['input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'];
 export const DEFAULT_PROJECTS = path.join(os.homedir(), '.claude', 'projects');
-export const PREFERRED_PROJECT = 'C--Users-User-OneDrive-Documents-My-Driver';
+// Claude Code names a project's transcript folder by replacing every non-alphanumeric character of the project path with '-'
+// (as .claude/hooks/count-gate.mjs does); the project is the folder above tools/.
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const PREFERRED_PROJECT = PROJECT_ROOT.replace(/[^A-Za-z0-9]/g, '-');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

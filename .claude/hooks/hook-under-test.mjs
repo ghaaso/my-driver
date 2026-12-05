@@ -1,6 +1,6 @@
 // Which program a hook's test file runs (2026-11-25, harness kit; CONTRACT.md section 7, "the test switch").
 // Without KIT_HOOK_BIN_DIR a test file runs `node <hook>.mjs` as it always has. With KIT_HOOK_BIN_DIR set to a folder
-// of built programs (harness-kit/rust/target/release, or wherever CARGO_TARGET_DIR put them) it runs the Rust port
+// of built programs (tools/kit-src/target/release, or wherever CARGO_TARGET_DIR put them) it runs the Rust port
 // `<that folder>/kit-<hook>` (`.exe` on Windows) with `--clone=<the clone the hook file sits in>` before the test's own
 // arguments, so the program reads the same files the JavaScript hook beside it would (`<clone>/.claude/hooks/...`).
 // The program's name: kit-start.mjs -> kit-start, tier-hook.mjs -> kit-tier-hook.
@@ -25,7 +25,7 @@ export function programOf(hookFile) {
 export function hookCommand(hookFile, args = []) {
   if (!RUST) return { cmd: process.execPath, args: [hookFile, ...args], rust: false };
   const exe = join(resolve(BIN_DIR), programOf(hookFile));
-  if (!existsSync(exe)) throw new Error(`hook-under-test: no program ${exe} (KIT_HOOK_BIN_DIR is set; build with: cargo build --offline --release in harness-kit/rust)`);
+  if (!existsSync(exe)) throw new Error(`hook-under-test: no program ${exe} (KIT_HOOK_BIN_DIR is set; build with: cargo build --offline --release in tools\kit-src)`);
   const clone = resolve(dirname(String(hookFile)), '..', '..');
   return { cmd: exe, args: [`--clone=${clone}`, ...args], rust: true };
 }

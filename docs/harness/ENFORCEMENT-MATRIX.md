@@ -29,7 +29,7 @@ Of the 195 rows that are rules (227 less 32 records): **36 are enforced by an in
 1. TH never sees effort (the JavaScript hook ignores `efforts`, TH header line 6; inventory L224, L243). Effort is unenforced everywhere (A9, §11.5).
 2. TH:61 lets through any `start_session` with `initiation: "offer"` or a `proposal_id` unchecked; a card the user approves carries no model or kind check.
 3. CR and CG match only `Agent|Task` (and CG `SendMessage`); `start_session` is not matched (CR:38-39, CG:118-122). Reviews, widths and counts of **child sessions** (04, 05, 07, 08, ...) are not seen; only helpers are.
-4. CR's owner escape (`owner: r57-NNNN`, CR:219-227) reads `library/journal`, which is absent: the escape never fires. Its refusal text says "CLAUDE.md rule 8" (CR:282); the project `CLAUDE.md` has no numbered rules (the text is only a label).
+4. CR's owner escape (`owner: r57-NNNN`, CR:219-227) reads HE's `library/journal` (HE source, not in this repo), which is absent here: the escape never fires. Its refusal text says "CLAUDE.md rule 8" (CR:282); the project `CLAUDE.md` has no numbered rules (the text is only a label).
 5. WC's coordinator form needs a `.harness\*.md` file naming `Session <8 characters>` and `kind orchestrate` (WC:237, 407-411; DOC §7). `.harness\` does not exist yet, so until the orchestrator writes its hand-over file every session, the orchestrator included, gets the checkpoint form (WC:410), and WC lets AskUserQuestion pass past the line (WC:320), the opposite of C19.
 6. WC's hand-over paths allow writes only under `.harness\` (state, briefs, units), the session scratchpad and `side-session-notes` (WC:260-274). It also lets `git commit` pass (WC:277) although C2 forbids commits; the hook does not know C2.
 7. CR:103: a line that begins (after spaces, `>`, `*`, `#`, `-`) with `Deliverable:` in a session's own messages is taken as its deliverable. The project `CLAUDE.md` therefore has no line that starts with `Deliverable:` (a placeholder there would become every session's "deliverable" and CR rule 5 would hold every review until a file named `<path>` changed). Briefs carry the real line.
@@ -218,7 +218,7 @@ Of the 195 rows that are rules (227 less 32 records): **36 are enforced by an in
 | §14.20 | Worktree helper without hooks/settings (hc1-0102) | U | none; see §4.9 | needs the user's decision (C12) |
 | §14.21 | Nested helpers poll (r57-0418) | U | none; see §4.5 | needs the user's decision (C12) |
 | §14.22 | Reviews and repairs eat the cap (r57-0063) | H | hook CR: CR:185-199 | as §8.5 |
-| §14.23 | Clean clone hides missing defaults: `autoCompactWindow` (C9) | A | the user's own settings carry `modelSettings.claude-opus-5-5.autoCompactWindow = 400000` (INSTALL-RECORD "Settings"); WC reads it (WC:22-24 comment, lines()) | a clean clone is not tested; whether the orchestrator's model id matches is open claim O1 of the audit (for session 08) |
+| §14.23 | Clean clone hides missing defaults: `autoCompactWindow` (C9) | A | on the original PC the user's own settings carried `modelSettings.claude-opus-5-5.autoCompactWindow = 400000` (INSTALL-RECORD "Settings"); for a clone the staged project settings (`docs\plan\staged\handoff\settings.proposed.json`) are to carry it, else the teammate must set it in their own user settings; WC reads it (WC:22-24 comment, lines()) | a clean clone is not tested; whether the orchestrator's model id matches is open claim O1 of the audit (for session 08) |
 | §14.24 | Rust: clippy loops, disk, cargo lock, unapproved downloads | U | none; Phase 4 | needs the user's decision (C12) |
 | §14.25 | A cut-off session does not report (API outage, SP L2077) | U | none | needs the user's decision (C12) |
 | §15.1 | What the document does not cover (EMS product content, HE build specifics) | R | n/a | |
@@ -254,7 +254,7 @@ Of the 195 rows that are rules (227 less 32 records): **36 are enforced by an in
 | §16.C6 | fanout-gate not installed | U | none | limit line, cap and meter are written rules only; needs the user's decision (C12) |
 | §16.C7 | record-guard not installed | U | none | source-copy protection and the `approve:` clause are written rules only; needs the user's decision (C12) |
 | §16.C8 | library-start not installed; `CLAUDE.md` points every session at the document | C | `CLAUDE.md` line "read in full" | a session may ignore it; text only; needs the user's decision (C12) |
-| §16.C9 | Opus compaction window | A | the user's settings carry `autoCompactWindow` 400000 | as §14.23 |
+| §16.C9 | Opus compaction window | A | original PC: the user's settings carry `autoCompactWindow` 400000; clone: the staged project settings are to carry it (`docs\plan\staged\handoff\settings.proposed.json`), else the teammate sets it in their user settings | as §14.23 |
 | §16.C10 | Orchestrator hand-over file (settled) | H | as §1.C10 | |
 | §16.C11 | Job cap 77 M (settled) | U | as §1.C11 | needs the user's decision (C12) |
 | §16.C12 | Rules no PROVEN hook enforces are listed here | C | this matrix | any new hook needs the user's word; text only; needs the user's decision (C12) |

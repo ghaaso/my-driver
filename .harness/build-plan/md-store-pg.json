@@ -1,0 +1,29 @@
+{
+  "unit": "md-store-pg",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "PostgreSQL Store adapter"
+  ],
+  "tests": {
+    "crate": "md-store-pg",
+    "file": "crates/md-store-pg/tests/it/store_pg.rs",
+    "ids": [
+      "G-16"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,41 @@
+{
+  "unit": "md-records-log",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "domain",
+  "owns": [
+    "log",
+    "projections",
+    "upcasters"
+  ],
+  "tests": {
+    "crate": "md-records",
+    "file": "crates/md-records/tests/it/records_log.rs",
+    "ids": [
+      "INT-29",
+      "WF-01",
+      "WF-02",
+      "WF-04",
+      "PAY-026",
+      "PAY-027",
+      "PAY-028",
+      "PAY-029",
+      "G-18",
+      "G-20",
+      "G-21"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

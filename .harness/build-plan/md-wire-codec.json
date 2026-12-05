@@ -1,0 +1,33 @@
+{
+  "unit": "md-wire-codec",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-records"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "hand conversions between DTOs and domain types"
+  ],
+  "tests": {
+    "crate": "md-wire",
+    "file": "crates/md-wire/tests/it/wire_codec.rs",
+    "ids": [
+      "codec_inv_001",
+      "codec_inv_002",
+      "codec_inv_003",
+      "codec_inv_004",
+      "codec_inv_005",
+      "codec_inv_006"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,35 @@
+{
+  "unit": "md-workflow-errands",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "errands",
+    "transitions",
+    "waivers",
+    "pending review"
+  ],
+  "tests": {
+    "crate": "md-workflow",
+    "file": "crates/md-workflow/tests/it/workflow_errands.rs",
+    "ids": [
+      "WF-22",
+      "WF-28",
+      "WF-29",
+      "WF-38",
+      "WF-39"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

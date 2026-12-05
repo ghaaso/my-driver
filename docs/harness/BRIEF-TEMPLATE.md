@@ -1,6 +1,6 @@
 # Brief template (session or helper)
 
-Copy this file's body into the briefs folder the orchestrator names (`docs\plan\briefs\` for the setup phase; `.harness\briefs\` is harness-engineering's form and does not exist here yet) (helper briefs: the same fields, shorter; a brief that cannot be written in a paragraph of goal is not understood well enough to delegate; DOC §6). Replace every `<...>`. Fields come from `docs\orchestration\ORCHESTRATION.md` §6 and §13. A session reads the document in full as `CLAUDE.md` says; the brief points at sections and never pastes text.
+Copy this file's body into the briefs folder the orchestrator names (`docs\plan\briefs\` for the setup phase; `.harness\briefs\` for later work) (helper briefs: the same fields, shorter; a brief that cannot be written in a paragraph of goal is not understood well enough to delegate; DOC §6). Replace every `<...>`. Fields come from `docs\orchestration\ORCHESTRATION.md` §6 and §13. A session reads the document in full as `CLAUDE.md` says; the brief points at sections and never pastes text.
 
 ---
 
@@ -8,9 +8,11 @@ Copy this file's body into the briefs folder the orchestrator names (`docs\plan\
 
 Start line for the orchestrator: kind `<kind>`, model **<Haiku|Sonnet|Opus|Fable>**, effort **<low|medium|high>**. Title: `<kind>: <name>`. (A helper: description `<kind>: <what>`, model passed on the call.)
 
-Deliverable: <absolute path of the one output file>
+Deliverable: <repo-relative path of the one output file, for example `.harness\units\<name>.md`>
 
 token limit <N> M (expected about <E> M, basis <record id>)
+
+(Limit line example: `token limit 3 M (expected about 2 M, basis r57-0173)`. The basis id must be a record in `.harness\journal\basis.jsonl`; `fanout-gate` checks it. Ids are indexed in `docs\orchestration\RECORD-INDEX.md`.)
 
 **Talking to the user (the user's binding rule C19).** You never address the user:
 - no question dialog (`AskUserQuestion`), and no next-step question or button aimed at the user;

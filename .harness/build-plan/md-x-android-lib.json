@@ -1,0 +1,29 @@
+{
+  "unit": "md-x-android-lib",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-ffi"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [],
+  "lane": "android",
+  "owns": [
+    "cargo-ndk build of md-ffi for arm64-v8a, armeabi-v7a, x86_64"
+  ],
+  "tests": {
+    "crate": "md-ffi",
+    "file": "crates/md-ffi/tests/it/x_android_lib.rs",
+    "ids": [
+      "ndk_inv_001",
+      "ndk_inv_002",
+      "ndk_inv_003",
+      "ndk_inv_004"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173",
+  "gated": true
+}

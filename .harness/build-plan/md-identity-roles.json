@@ -1,0 +1,34 @@
+{
+  "unit": "md-identity-roles",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "households",
+    "roles",
+    "delegates",
+    "driver profile (PROF)"
+  ],
+  "tests": {
+    "crate": "md-identity",
+    "file": "crates/md-identity/tests/it/identity_roles.rs",
+    "ids": [
+      "PRV-002",
+      "PROF-001",
+      "PROF-002",
+      "PROF-007"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

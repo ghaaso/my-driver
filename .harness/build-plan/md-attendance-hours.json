@@ -1,0 +1,45 @@
+{
+  "unit": "md-attendance-hours",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "rule sets",
+    "hours",
+    "classify_day",
+    "leave"
+  ],
+  "tests": {
+    "crate": "md-attendance",
+    "file": "crates/md-attendance/tests/it/attendance_hours.rs",
+    "ids": [
+      "MOV-027",
+      "MOV-028",
+      "MOV-029",
+      "MOV-030",
+      "WF-05",
+      "WF-06",
+      "WF-07",
+      "WF-08",
+      "WF-09",
+      "WF-10",
+      "WF-11",
+      "WF-12",
+      "WF-13",
+      "WF-14",
+      "WF-15"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

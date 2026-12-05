@@ -1,0 +1,44 @@
+{
+  "unit": "md-core-employer",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-identity-roles",
+    "md-attendance-hours",
+    "md-flags-engine",
+    "md-flags-evidence",
+    "md-ledger-book",
+    "md-ledger-pay",
+    "md-rewards",
+    "md-sensing-score",
+    "md-traffic",
+    "md-workflow-checklists",
+    "md-workflow-errands",
+    "md-notify-watchdog",
+    "md-maps-pack",
+    "md-consent",
+    "md-records-log"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "core",
+  "owns": [
+    "employer-role use cases (flags, pay, score)"
+  ],
+  "tests": {
+    "crate": "md-core",
+    "file": "crates/md-core/tests/it/core_employer.rs",
+    "ids": [
+      "MOV-026",
+      "MOV-042",
+      "PROF-004"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

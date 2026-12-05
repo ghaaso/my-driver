@@ -1,0 +1,36 @@
+{
+  "unit": "md-location",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "cleaning",
+    "compression",
+    "sealed chunks"
+  ],
+  "tests": {
+    "crate": "md-location",
+    "file": "crates/md-location/tests/it/location.rs",
+    "ids": [
+      "MOV-006",
+      "MOV-007",
+      "MOV-008",
+      "MOV-037",
+      "INT-11",
+      "FUEL-025",
+      "FIND-002"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

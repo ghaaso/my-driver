@@ -1,0 +1,31 @@
+{
+  "unit": "md-sync",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "domain",
+  "owns": [
+    "md-sync crate modules"
+  ],
+  "tests": {
+    "crate": "md-sync",
+    "file": "crates/md-sync/tests/it/sync.rs",
+    "ids": [
+      "FUEL-034",
+      "PAY-006",
+      "G-41"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,33 @@
+{
+  "unit": "md-mapbuild",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "M"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "OSM PBF to road pack and place index"
+  ],
+  "tests": {
+    "crate": "md-mapbuild",
+    "file": "crates/md-mapbuild/tests/it/mapbuild.rs",
+    "ids": [
+      "mapbuild_inv_001",
+      "mapbuild_inv_002",
+      "mapbuild_inv_003",
+      "mapbuild_inv_004",
+      "mapbuild_inv_005",
+      "mapbuild_inv_006"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

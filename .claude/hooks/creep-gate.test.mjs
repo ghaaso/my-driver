@@ -1,6 +1,6 @@
 // Self-tests of the creep gate, version 2 with rule 5. Run: node .claude/hooks/creep-gate.test.mjs
 // With KIT_HOOK_BIN_DIR set to a folder of built programs the same cases run against the Rust port kit-creep-gate
-// (hook-under-test.mjs; harness-kit/rust/DESIGN.md).
+// (hook-under-test.mjs; HE original, not in this repo).
 import { runHook, RUST } from './hook-under-test.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';

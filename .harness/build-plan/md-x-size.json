@@ -1,0 +1,30 @@
+{
+  "unit": "md-x-size",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-android-lib",
+    "md-face-litert"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [],
+  "lane": "android",
+  "owns": [
+    "measures base install, LiteRT runtime, model; fails above 40 MB"
+  ],
+  "tests": {
+    "crate": "xtask",
+    "file": "crates/xtask/tests/it/x_size.rs",
+    "ids": [
+      "size_inv_001",
+      "size_inv_002",
+      "size_inv_003",
+      "size_inv_004"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173",
+  "gated": true
+}

@@ -8,7 +8,7 @@ Refused: the `Edit` tool on `...\My Driver\.claude\hooks\window-ceiling.mjs` and
 
 ## Items
 
-SHA-256. Source root `C:\Users\User\Documents\projects\harness-engineering\.claude`; destination root `C:\Users\User\OneDrive\Documents\My Driver\.claude`. "Copy" = the unedited copy now on disk, identical to the source.
+SHA-256. Source root: the `.claude` folder of the HE source (harness-engineering, not in this repo; on the original PC a clone in the installer's projects folder); the unedited copies of the lean agent files are also in `docs\orchestration\source\harness-engineering\.claude\agents\`. Destination root `.claude`. This record is history of the install done on 2026-12-05; a teammate's clone already contains the installed files and needs none of the steps. "Copy" = the unedited copy now on disk, identical to the source.
 
 | Item | Inventory | File | Source = copy hash | Staged hash / state |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@ First round (before the rulings): window-ceiling 125 passed / 6 failed, count-ga
 
 ## Settings
 
-File I started from (live before placement; byte-identical to `docs\plan\staged\harness\settings.rollback.json`): SHA-256 `4E88180080D85DD9707FB55F1CEFC9A66F15D4461B07118C02765297F044DE7E`; keys `enabledPlugins`, `disableClaudeAiConnectors`, `deniedMcpServers`, `skillListingMaxDescChars`, `permissions.deny`. Staged and, after placement, live: `docs\plan\staged\settings.proposed.json` = `.claude\settings.json`, SHA-256 `79DC73B5D29DBD6192AA94B63368DB2E70596EB2A926AA0EC0D6F19D58C3FFDF` (checked again at the audit repair); deep-equal to the pre-install file once `hooks` is removed; added only `hooks.PreToolUse`: window-ceiling `*`, tier-hook `*`, count-gate `Agent|Task|SendMessage`, creep-gate `Agent|Task`, each `node "C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/<file>.mjs"` (verbatim in `docs\plan\staged\settings-merge-note.md`). All four hook paths exist. C9: the user's settings already has `modelSettings.claude-opus-5-5.autoCompactWindow = 400000`, so none is added.
+File I started from (live before placement; byte-identical to `docs\plan\staged\harness\settings.rollback.json`): SHA-256 `4E88180080D85DD9707FB55F1CEFC9A66F15D4461B07118C02765297F044DE7E`; keys `enabledPlugins`, `disableClaudeAiConnectors`, `deniedMcpServers`, `skillListingMaxDescChars`, `permissions.deny`. Staged and, after placement, live: `docs\plan\staged\settings.proposed.json` = `.claude\settings.json`, SHA-256 `79DC73B5D29DBD6192AA94B63368DB2E70596EB2A926AA0EC0D6F19D58C3FFDF` (checked again at the audit repair); deep-equal to the pre-install file once `hooks` is removed; added only `hooks.PreToolUse`: window-ceiling `*`, tier-hook `*`, count-gate `Agent|Task|SendMessage`, creep-gate `Agent|Task`, each `node "$CLAUDE_PROJECT_DIR/.claude/hooks/<file>.mjs"` (verbatim in `docs\plan\staged\settings-merge-note.md`). All four hook paths exist. C9 (history, original PC): that user's own user-level settings already had `modelSettings.claude-opus-5-5.autoCompactWindow = 400000`, so none was added to the project settings. A teammate's PC does not have it: the project settings staged for the hand-off (`docs\plan\staged\handoff\settings.proposed.json`) are meant to carry it; if the placed `.claude\settings.json` has no `modelSettings`, the teammate must set `modelSettings.claude-opus-5-5.autoCompactWindow = 400000` in their own user settings.
 
 ## `.claude\` now (excluding skills)
 
@@ -169,7 +169,7 @@ Source: `unit-gate` and `floor-gate`: HE working copy, **untracked in HE** (no c
 | 12 | `.claude\agents\lean-run.md` | 435 | `4CCE2DA4168A5B6959DDFBA31B3347F68EA59C240A065F29843AF1996FB74024` | source = copy (HE tracked, commit `51bacdfe`) |
 | 13 | `.harness\kit.json` | 1108 | `AE3C30AE98F42D48453006DB8A9B1E60DD1825D6F24796A7CBF52605F507A675` | new data for this project |
 | 14 | `.harness\journal\basis.jsonl` | 6507 | `247C41AF83F002A80FF76C31397CBC56B2D7A99E39D29C190C319555BE286568` | new data (the 18 records of `basis.json`) |
-| 15 | `.harness\bin\kit-unit.exe` | 2162176 | `03026163C0ABF5635037AEE021BB1743438085B1555EE8391BDB50158809A83C` | source = copy of HE's built program, `C:\Users\User\Documents\projects\harness-engineering\harness-kit\rust\target\release\` (built 2026-11-30 19:15), same hash; not built here |
+| 15 | `.harness\bin\kit-unit.exe` | 2162176 | `03026163C0ABF5635037AEE021BB1743438085B1555EE8391BDB50158809A83C` | source = copy of HE's built program (HE source, not in this repo: `harness-kit\rust\target\release\` there, built 2026-11-30 19:15), same hash when copied on 2026-12-05; the kit's Rust source is now in `tools\kit-src\` (`tools\kit-src\BUILD.md`) and `.harness\bin\kit-*.exe` are its builds |
 | 16 | `.harness\bin\kit-queue.exe` | 408064 | `6389F0BBC94957CFC986B8987162DE4F21A334728639C11AD4EC298910FD9F78` | source = copy of HE's built program, same path and hash |
 | 17 | `tools\landing-check.mjs` | 9096 | `F7371E264D7A6CF529A052B8F9754EA264617F5381AEDD3EB760AFBB33166967` | **new code, not a port; never run on cargo** (this project has no Rust code); written on the user's "Yes, all three" |
 | 18 | `tools\landing-check.test.mjs` | 15136 | `56DFB179C7EB1762D39FA8FC61D64B1E3A11FE7CF159394E7C99F982FC44454F` | new code (17 tests, fake `cargo`) |

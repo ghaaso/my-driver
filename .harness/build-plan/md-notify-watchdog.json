@@ -1,0 +1,36 @@
+{
+  "unit": "md-notify-watchdog",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "watchdog"
+  ],
+  "tests": {
+    "crate": "md-notify",
+    "file": "crates/md-notify/tests/it/notify_watchdog.rs",
+    "ids": [
+      "PAY-034",
+      "PROF-003",
+      "WATCH-001",
+      "WATCH-002",
+      "WATCH-003",
+      "WATCH-004",
+      "WATCH-005",
+      "WATCH-008",
+      "WATCH-009"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

@@ -1,4 +1,4 @@
-// Floor gate (2026-11-30, piece A-floor of the Rust move; owner: r58-0038). Rule U5 of research-tree/build/RUST-RUN.md
+// Floor gate (2026-11-30, piece A-floor of the Rust move; owner: r58-0038). Rule U5 of HE's RUST-RUN.md (HE original, not in this repo)
 // section 4: the top cannot end a turn while a unit is ready and a slot is free. A Stop hook.
 //
 // Acts only while research-tree/build/rust-plan/ exists, and only on the session that research-tree/build/
@@ -6,7 +6,7 @@
 // passes untouched. An internal error passes and is logged.
 //
 // A unit is ready when
-//   - its row exists: research-tree/build/rust-plan/<unit>.json (the format of RUST-PHASE-A.md, Common; "unit" or the
+//   - its row exists: research-tree/build/rust-plan/<unit>.json (the format of HE's RUST-PHASE-A.md, not in this repo; "unit" or the
 //     file name), and it has neither landed nor handed back (research-tree/build/rust-handback/<unit>.md);
 //   - every unit in its "needs" is met: landed (the last line for it in .harness/landings.jsonl, the file kit-unit
 //     writes, kind land or recheck, has exit 0 or 6 and is not undone), or handed back (rust-handback/<need>.md: the
@@ -67,7 +67,7 @@ const UNIT_LOG = resolve(root, '.claude', 'logs', 'unit-gate.jsonl');
 const LOGDIR = resolve(root, '.claude', 'logs', 'floor-gate');
 const LOG = join(LOGDIR, 'log.jsonl');
 const COUNT_GATE = resolve(here, 'count-gate.mjs');
-const MAX_BLOCKS = 8; // RUST-RUN.md section 4, U5: "at most 8 in a row"
+const MAX_BLOCKS = 8; // HE original RUST-RUN.md section 4, U5 (not in this repo): "at most 8 in a row"
 
 const short = (e) => String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 160);
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();

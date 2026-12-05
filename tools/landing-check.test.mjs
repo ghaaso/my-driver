@@ -171,7 +171,7 @@ test('whole program: no Cargo.toml fails; a bad option, a bad cargo spec and a t
   assert.equal(r.code, 1, r.out); assert.match(r.out, /no Cargo\.toml/); assert.equal(r.calls.length, 0);
   fx = repo(); assert.equal(check(fx, { args: ['--nope'] }).code, 64);
   assert.equal(check(fx, { env: { LANDING_CHECK_CARGO: 'not json' } }).code, 64);
-  r = check(fx, { env: { LANDING_TARGET: 'C:/Users/x/OneDrive/Documents/target' } });
+  r = check(fx, { env: { LANDING_TARGET: 'C:/Users/x/OneDrive/target' } });
   assert.equal(r.code, 64, r.out); assert.match(r.out, /OneDrive/); assert.equal(r.calls.length, 0);
   r = check(fx, { env: { LANDING_TARGET: join(fx.r, 'target') } });
   assert.equal(r.code, 64, r.out);

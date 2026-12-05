@@ -1,0 +1,33 @@
+{
+  "unit": "md-archive",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "encrypted archive adapter"
+  ],
+  "tests": {
+    "crate": "md-archive",
+    "file": "crates/md-archive/tests/it/archive.rs",
+    "ids": [
+      "MOV-036",
+      "FUEL-017",
+      "PAY-025",
+      "RWD-18",
+      "PRV-027"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

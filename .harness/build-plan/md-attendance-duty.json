@@ -1,0 +1,53 @@
+{
+  "unit": "md-attendance-duty",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "duty",
+    "presence",
+    "geofence",
+    "stops"
+  ],
+  "tests": {
+    "crate": "md-attendance",
+    "file": "crates/md-attendance/tests/it/attendance_duty.rs",
+    "ids": [
+      "MOV-001",
+      "MOV-002",
+      "MOV-003",
+      "MOV-009",
+      "MOV-010",
+      "MOV-011",
+      "MOV-014",
+      "MOV-015",
+      "MOV-016",
+      "MOV-017",
+      "MOV-018",
+      "MOV-019",
+      "MOV-022",
+      "MOV-023",
+      "MOV-024",
+      "MOV-025",
+      "MOV-031",
+      "MOV-032",
+      "MOV-043",
+      "MOV-047",
+      "INT-25",
+      "PRV-007",
+      "G-40"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

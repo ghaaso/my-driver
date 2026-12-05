@@ -1,0 +1,34 @@
+{
+  "unit": "md-skeleton",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "contract",
+  "owns": [
+    "root Cargo.toml, Cargo.lock, rust-toolchain.toml, clippy.toml, [workspace.lints]",
+    "every crate Cargo.toml and lib.rs with pre-declared empty modules",
+    "all of md-types",
+    "xtask with invariant tests"
+  ],
+  "tests": {
+    "crate": "xtask",
+    "file": [
+      "crates/md-types/tests/it/skeleton.rs",
+      "crates/xtask/tests/it/skeleton.rs"
+    ],
+    "ids": [
+      "MOV-046",
+      "WF-27",
+      "PRV-010"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

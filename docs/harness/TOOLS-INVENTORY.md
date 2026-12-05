@@ -1,5 +1,7 @@
 # Tools and disk inventory (2026-12-05, 17:43 +05:00)
 
+History: this is a snapshot of the original PC, not of the teammate's. A teammate runs the same commands on their own PC; the Rust build needs the tools listed here (see `tools\kit-src\BUILD.md`).
+
 Deliverable: `docs\harness\TOOLS-INVENTORY.md`. Commands run as listed; output copied as returned (first 3 lines, or the error). Nothing installed, downloaded or changed. "where.exe" printing `INFO: Could not find files` means the tool is not on PATH, which is recorded as found no.
 
 | command | output (first 3 lines) | found yes/no |
@@ -33,7 +35,7 @@ Deliverable: `docs\harness\TOOLS-INVENTORY.md`. Commands run as listed; output c
 | `git --version` | `git version 2.56.0.windows.4` | yes |
 | `python --version` | `Python was not found; run without arguments to install from the Microsoft Store ...` (Store alias only) | no |
 | `where.exe flutter` | `INFO: Could not find files for the given pattern(s).` | no |
-| `where.exe cargo-tauri` | `C:\Users\User\.cargo\bin\cargo-tauri.exe` (path from `where`) | yes |
+| `where.exe cargo-tauri` | `cargo-tauri.exe` in the user's `.cargo\bin` folder (path from `where`) | yes |
 
 ## Summary for the orchestrator
 

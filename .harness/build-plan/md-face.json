@@ -1,0 +1,45 @@
+{
+  "unit": "md-face",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "face-check flow",
+    "FaceMatcher port use"
+  ],
+  "tests": {
+    "crate": "md-face",
+    "file": "crates/md-face/tests/it/face.rs",
+    "ids": [
+      "FACE-01",
+      "FACE-03",
+      "FACE-04",
+      "FACE-05",
+      "FACE-06",
+      "FACE-07",
+      "FACE-08",
+      "FACE-09",
+      "FACE-10",
+      "FACE-11",
+      "FACE-12",
+      "FACE-13",
+      "FACE-14",
+      "FACE-15",
+      "FACE-16",
+      "FACE-20",
+      "PRV-014"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

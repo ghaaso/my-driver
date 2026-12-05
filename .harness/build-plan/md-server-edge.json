@@ -1,0 +1,36 @@
+{
+  "unit": "md-server-edge",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "axum edge stack",
+    "auth",
+    "RLS tenant setting",
+    "jobs table"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/server_edge.rs",
+    "ids": [
+      "PRV-001",
+      "G-36",
+      "G-48",
+      "G-49"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

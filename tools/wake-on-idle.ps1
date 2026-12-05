@@ -14,7 +14,9 @@ param(
   [int]$RecentHours = 12,
   [int]$PollSeconds = 15
 )
-$dir = "C:\Users\User\.claude\projects\C--Users-User-OneDrive-Documents-My-Driver"
+# Claude Code names the transcript folder by replacing every non-alphanumeric character of the project path with "-".
+$projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
+$dir = Join-Path (Join-Path (Join-Path $HOME ".claude") "projects") ($projectRoot -replace "[^A-Za-z0-9]", "-")
 $started = Get-Date
 
 # A turn has ended when, after the last assistant/user line, the assistant stopped with end_turn

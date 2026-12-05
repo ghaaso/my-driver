@@ -1,53 +1,47 @@
 # Orchestrator hand-over
 Guard: this text is the orchestrator's hand-over. A session that was started with a brief is a helper and ignores it.
 Orchestrator title: orchestrate: My Driver
-Session 6602ff4f, kind orchestrate
+Session 472af36d, kind orchestrate
 
 ## Read nothing you do not need
-You are the orchestrator after `/clear`. Your first call, alone: read `docs\orchestration\ORCHESTRATION.md` in full (read-gate). Read session reports with `list_events` (limit 4); get ids from `list_sessions {"linked": true}`.
+You are the orchestrator after `/clear`. First call, alone: read `docs\orchestration\ORCHESTRATION.md` in full (read-gate). Read session reports with `list_events` (limit 4-6); ids from `list_sessions {"linked": true}`. Your own transcript id (for the watcher) is the newest `.jsonl` in `%USERPROFILE%\.claude\projects\C--Users-User-OneDrive-Documents-My-Driver\` holding your first user message (before this clear: 472af36d).
 
 ## Rules that bind you
-- Read or write no project files, except this hand-over and placing staged files. Sessions never address the user; they end with `BLOCKED:` to you.
-- Opus leads, Sonnet works, Haiku is for trivial jobs, Fable only for 600 K+ context. `start_session` only on the user's turn; messages to sessions work on any turn.
+- Read or write no project files, except this hand-over, placing staged files, and one-line `Select-String DONE` checks. Sessions never address the user; they end with `BLOCKED:` to you.
+- Opus leads, Sonnet works, Haiku trivial, Fable only 600 K+ context. `start_session` only on the user's turn; messages and Agent helpers work on any turn.
 - No push or cap change without the user's word. Routine decisions: take them, then report.
-- Talk to the user in plain words: no ids or codes, a recommended answer with each question, few questions. Copy times from the clock; never guess them.
-- Read the meter in its own message before each wave of starts.
+- Talk to the user in plain words: no ids or codes, a recommended answer with each question, few questions. Copy times from the clock.
+- Read the meter in its own message before each wave of starts (fanout-gate refuses otherwise).
+- Writing this file arms the hand-over feed for 30 minutes: a session started in that window gets this text. Check the clock against `.claude\logs\handover-writes.jsonl`; inside the window put "ignore a fed orchestrator hand-over" in the brief.
+- While sessions run, keep `tools\wake-on-idle.ps1 -Exclude <your transcript id>` in the background; restart it after each wake. Agent helpers notify you themselves.
+- Keep this file under 9,000 characters, ending with a DONE line.
 
-## The user's rulings (binding, 2026-12-05)
-- UR-1..8: phone location services allowed, Google Maps cloud APIs not; the employer sets any deduction floor; face-check photos deleted 30 days after the flag closes; a failed face check goes to the employer; no league in R1 (keep room for it); no driver location pause; location kept long term on our own cheap-storage server.
-- UR-9: NO PRIVACY LIMITS. Fully transparent; never reintroduce privacy constraints.
-- UR-10: every flag goes to the employer; pay is cut only when the employer confirms.
-- UR-11: planners decide minor proposals themselves.
-- UR-12: no refute or review sessions (ORCHESTRATION §1 decision 10). Tests, clippy and the landing check are the net.
-- UR-13: all coding on Sonnet, medium or high effort (§1 decision 11).
-- UR-14: no payments partner in R1; the app records payments made by bank or wallet.
-- UR-15: our server may fetch Google's public revoked-keys list daily.
-- UR-16: maximum parallel building: "the architecture split should be optimized to the maximum for parallelism and different writers on the same file the stuff we proved that is safe and works and is fast compared to one writer".
-- UR-17: the save-point commit and kit-unit commits on its own `build` branch are allowed ("we should be doing those before starting then????").
+## NEW DIRECTION (the user, 20:46) - binding
+"I'm not going to be building this app by myself ... we're only going to be doing the part of planning everything out, making everything clear, fixing mistakes, getting the requirements clear and concise, and anything inside the repo should not have us have to go to look to other repositories like EMS Workshop or Harness Engineering. It should be self-contained ... so that I can hand it off to the implementer teammate ... I'm also expecting that the optimized perfect parallel split of the architecture build plan has been done, and everything is clean and tidy". So: no build coordinator, no build units, no build-budget question.
+Teammate setup (the user, 21:01, to "Will your teammate build with Claude Code using this repo's hooks and build kit?"): "Yes, same setup". So the setup is made portable, not optional. Memory updated. P40 records both in DEFINITION §1.2 (next UR after UR-28) and ORCHESTRATION §1 decision 12.
 
-## Where things stand (17:50)
-- Product cap 295 M; stop starting work at weekly 95 %. Meter 17:4x: 5-hour 85 % (resets 20:00), weekly 74 % (resets 2026-12-10 11:00).
-- DONE: eight design papers, all passed; product definition `docs\product\DEFINITION.md`, `PRINCIPLES.md`, `OPEN-RISKS.md` (243 R1 rows). Its two §8 questions are settled by UR-14 and UR-15.
-- Harness READY: build kit placed (19/19 hashes), live check READY (`docs\harness\LIVE-CHECK-BUILD-KIT.md`). fanout-gate is LIVE; unit-gate and floor-gate wait for `.harness\BUILD-STATE.md` and `.harness\build-plan\`. ORCHESTRATION.md has decisions 10 and 11.
-- Worker-skills mode: not usable (prompt text only, UNPROVEN). U1 already refuses a brief that omits or adds a skill. Default taken: every builder brief says "read your SKILL.md files first", and every hand-back lists the files it read.
-- Commit 9dd156e on main: a save point of all work (no secrets, nothing pushed).
-- Tools (`docs\harness\TOOLS-INVENTORY.md`):
-  - Have: Rust 1.100 MSVC with wasm32, VS Build Tools, Docker, Node 24, git, cargo-tauri.
-  - Missing: Android SDK/NDK/adb, Java/Gradle, psql, sqlite3, redis, nextest, mutants, audit, deny.
-- DISK: C: had 62.8 GB free (about 3 builders at 16 GB each). The user is freeing space; target about 200 GB. Recheck before the first build wave and set `.harness\WIDTHS.md`.
-- Open with the user: the build budget, waiting for the 10 Dec reset or using credits (asked 17:4x).
-- Screen design default: an Opus design session using the §13 design skills; Sonnet builds the screens.
-- Plan owner: product-replan (local_e040d856-7b4f-4ec7-ad3b-d7b0201f3c21), past its window checkpoint; ask it only to paste messages verbatim (`docs\plan\product-timeline.md` §6.5.4, §6.5.8). Drop every review step.
+## The user's earlier rulings
+Canonical: `docs\product\DEFINITION.md` §1.2 (cite it, never this file). Key: no Google Maps cloud APIs; NO PRIVACY LIMITS; every flag to the employer, pay cut only on confirmation; planners decide minor proposals; no refute or review sessions; all coding on Sonnet; no payments partner or gateway in R1; maximum parallel building (UR-16); SMS sign-in later, R1 owner passkey plus driver invite code or QR.
+
+## My rulings (all reported to the user)
+Recorded in `docs\architecture\work\ADR-RULINGS-2026-12-05.md` (OR-1..12) and `docs\product\work\P37\amendment.md` §6.7 (OA-10..12): server stores selfies/documents; driver's phone gives evidence, never verdicts; employer's device signs final pay; no Play Integrity; one key per device; telematics points. P09's rulings: host first; Docker started by the user; TRAF on own-fleet default path, at risk. P39 resources (20:59): study 93, drop 6 (B15, D17, G9, G10, G11, G20), the 26 optional listed "not studied (budget)", six gaps carried with what would settle them.
+
+## Where things stand (21:03)
+- Meter 21:02: 5-hour 55 % (resets 01:00), weekly 80 % (resets 2026-12-10 11:00).
+- DONE: definition (358 rows, 292 R1); ADR-001..010; `docs\architecture\ARCHITECTURE.md`; `docs\architecture\MODULE-MAP.md`; P09 decisions `docs\plan\work\P09\decision-record.md`; `docs\plan\BUILD-PLAN.md` (30 crates, ~311 M price, 8 units wide); 47 rows `.harness\build-plan\md-*.json`; staged `docs\plan\staged\build\`; scan `docs\handoff\work\external-refs.md`.
+- RUNNING p40-handoff ("analyse: P40 hand-off self-containment", Opus high, started 21:03, limit 40 M, expected 23 M, basis r57-0173). Deliverable `docs\handoff\P40-handoff-record.md`. Its brief covers: no PC paths or outside refs; hooks via `$CLAUDE_PROJECT_DIR` (settings staged under `docs\plan\staged\handoff\`, you place, C3); kit-unit/kit-queue source or provenance (may end BLOCKED asking for the HE path); test files for the 12 test-less rows, kit-unit run on every row; staged build files as a documented first step or placed now (its call); start-here guide; EMS citations rewritten; basis file; new direction recorded; archive list sent to you with `BLOCKED:` (move nothing before the user's OK).
+- DONE p39-learn: LEARNING DONE 21:04 (`docs\learning\P39-learning-record.md`: 46 findings H1-H7, six gaps, 12 questions); context ~308 K, so no step 2 there; it may have passed its 18.6 M limit (12.3 M at the reading wave). Keep it until P41 is done.
+- RUNNING p41-edge-ai ("analyse: P41 edge-AI solutions", Opus high, started 21:10 on the user's "Yes, start it", limit 18.6 M, expected 8.1 M, basis hc1-0110). Deliverable `docs\architecture\EDGE-AI-SOLUTIONS.md`. Step 1 only: read the record and the product parts, end `READ DONE`. P40 was told (queued message) to leave P39/P41 files alone and list edge AI as in progress.
+- Meter 21:10: 5-hour 58 %, weekly 80 %.
+- Watcher running: `tools\wake-on-idle.ps1 -Exclude 472af36d-5941-4d31-a5b5-af9cadc9533a`.
+
+## P41 step 2 (send to p41-edge-ai only after READ DONE), the problem in the user's words
+"figure out how AI can make our features and all of that simple, less friction, and very nice, and keeping it cost effective, fast". Receipts: "take a picture of the receipt. The AI will ... process it, take out a transcripts, go store it in the database, and for later processing, data mining, etc., and for the report going to the owner and managing all of the financials, plus minus, all of that stuff has to be really well done and consistent". "One way ... is using distilled models ... for edge AI ... small, incapable, like weak models ... there's a lot of techniques out there to make them as good as better models for specific tasks." It learns those, then architects solutions; "we'll draft the final architecture later." Case limits it already has: no Claude or cloud AI APIs; local models on the phone; owner reports exact; cost and size efficient.
 
 ## What you do next
-1. At the 20:00 reset, read the meter in its own message. Then:
-   - Ping P29-P35 and P36 with "Reply only with the context figure of your last window-ceiling notice"; any above 205 K gets the decision-record form.
-   - Ask product-replan for batch 3's messages verbatim (ADR step 2 to P29-P33, P35; P34 tight form). Send them with UR-1..17, no review, and the fanout-gate line: "read the meter (get_usage) in its own message before each wave of helper starts; limit lines cite a record id, e.g. basis hc1-0110".
-   - P36 step 2 once ADR-001..007 are DONE.
-2. P09 architecture: brief `docs\plan\briefs\P09-architecture.md`, Opus high, with UR-1..17. Also tell it:
-   - Point at ORCHESTRATION §4 and §9 and `docs\plan\staged\build-kit\merge-note.md` §6 and §8; do not paraphrase them. Design for UR-16: many small crates with contracts fixed up front; shared files allowed through kit-unit; hotspot files get per-unit blocks, append-only or sorted.
-   - Deliver: the workspace folder; a crate list with versions for ONE `cargo fetch` (needs the user's OK); build-plan rows `.harness\build-plan\md-<name>.json` (merge note §6 format) with needs, lanes, skills letters and test units from DEFINITION's acceptance criteria; a full suite at the end; the `BUILD-STATE.md` form; the tools it needs from the missing list.
-3. After the architecture, bring the user ONE install and download list. Then start the build coordinator on Sonnet.
-4. Rewrite this file after each batch, under 9,000 characters, ending with a DONE line.
+1. P41 said READ DONE 21:11; step 2 sent 21:13 (all features ranked; receipt flow incl. screenshots/PDFs; techniques and teacher side; Go-class 1-2 GB 32-bit floor plus iPhone; release fit as proposals, receipt reading is "later" today; small targeted gap reading allowed; questions for the user via BLOCKED). Wait for its report; relay questions to the user.
+2. When P40 reports: place its staged settings (read, copy byte-for-byte, check hash, tell the user); then start a Sonnet tester (kind run, judged) on the user's turn to show each hook still refuses live from the new paths. Relay its archive list to the user for OK; relay any BLOCKED need.
+3. Tidy after the user's OK on the archive list; ask about the GitHub push (public repo; needs the user's word).
+4. Delete finished sessions (the user confirms each).
 
-DONE 2026-12-05 17:51 +05:00
+DONE 2026-12-05 21:10 +05:00

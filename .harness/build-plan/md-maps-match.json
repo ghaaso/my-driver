@@ -1,0 +1,42 @@
+{
+  "unit": "md-maps-match",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "HMM matcher",
+    "bounded A*",
+    "speed limits",
+    "distance",
+    "bearing",
+    "parked fix"
+  ],
+  "tests": {
+    "crate": "md-maps",
+    "file": "crates/md-maps/tests/it/maps_match.rs",
+    "ids": [
+      "MOV-012",
+      "MOV-013",
+      "FUEL-005",
+      "FUEL-019",
+      "FUEL-023",
+      "FUEL-024",
+      "FIND-001",
+      "FIND-004",
+      "FIND-005",
+      "FIND-006"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

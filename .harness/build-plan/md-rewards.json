@@ -1,0 +1,39 @@
+{
+  "unit": "md-rewards",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "md-rewards crate modules"
+  ],
+  "tests": {
+    "crate": "md-rewards",
+    "file": "crates/md-rewards/tests/it/rewards.rs",
+    "ids": [
+      "RWD-01",
+      "RWD-02",
+      "RWD-03",
+      "RWD-04",
+      "RWD-05",
+      "RWD-06",
+      "RWD-07",
+      "RWD-08",
+      "RWD-09",
+      "RWD-10",
+      "RWD-21",
+      "RWD-22"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,33 @@
+{
+  "unit": "md-traffic",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "md-traffic crate modules (at risk, default path only)"
+  ],
+  "tests": {
+    "crate": "md-traffic",
+    "file": "crates/md-traffic/tests/it/traffic.rs",
+    "ids": [
+      "TRAF-001",
+      "TRAF-002",
+      "TRAF-003",
+      "TRAF-004",
+      "TRAF-005"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173",
+  "at_risk": true
+}

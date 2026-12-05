@@ -2,7 +2,7 @@
 // The Rust-move paths below (research-tree/build/rust-plan, RUST-TOP-STATE.md, docs/program/monitor/round9/rust) are HE's, left as they are:
 // they do not exist here, so that mode never starts; the build of this project is the entry of builds.json.
 // Unit gate (version 1, 2026-11-30, piece A-gate of the Rust move; owner: r58-0038). Rules U1, U2, U3, U4 and U6 of
-// research-tree/build/RUST-RUN.md section 4: what holds the run's builders to the plan's units and copies. (U5, the
+// HE original RUST-RUN.md section 4 (not in this repo; this project's build plan is docs/plan/BUILD-PLAN.md): what holds the run's builders to the plan's units and copies. (U5, the
 // floor, is floor-gate.mjs.)
 //
 // Acts only while research-tree/build/rust-plan/ exists, and only on the session that research-tree/build/RUST-TOP-STATE.md
@@ -41,7 +41,7 @@
 //     <skills_dir>. An unreadable table refuses every start with a kind of that entry's sessions.
 //
 // A builder: an Agent or Task start whose description is "<kind>: Rust <unit>" and for which a row
-// research-tree/build/rust-plan/<unit>.json exists (the row format of research-tree/build/briefs/RUST-PHASE-A.md,
+// research-tree/build/rust-plan/<unit>.json exists (the row format of HE's RUST-PHASE-A.md, not in this repo,
 // Common). Rows of phase "B" are the units; rows of phase "A" are the preparation's pieces, which by their brief write in
 // the main checkout, so the copy rules (U1's prompt checks, U3) hold phase B rows only.
 //
@@ -61,7 +61,7 @@
 //     workspace (docs/program/monitor/round9/rust) or a unit's copy.
 //  U3 (PreToolUse Write, Edit, MultiEdit, NotebookEdit) by a phase B builder or a helper below it: a path outside its
 //     copy, its build folder (<the copies folder's parent>/target-<unit>), its ready file (<copies_dir>/_ready/<unit>,
-//     RUST-RUN.md section 3) and its hand-back file (research-tree/build/rust-handback/<unit>.md). Helper to unit: the helper's meta description (its parents
+//     HE's RUST-RUN.md section 3, not in this repo) and its hand-back file (research-tree/build/rust-handback/<unit>.md). Helper to unit: the helper's meta description (its parents
 //     followed), else this gate's own "start" lines.
 //  U4 (PreToolUse Bash, PowerShell) a git commit, merge, reset, rebase, cherry-pick, revert, pull or am in a checkout
 //     whose branch is the landing branch (kit.json landing_branch, default build; read at the folder the command runs
@@ -96,7 +96,7 @@ const LOG = resolve(LOGDIR, 'unit-gate.jsonl');
 const LOCK = resolve(LOGDIR, 'unit-gate.lock');
 const LAST_GOOD = resolve(LOGDIR, 'builds-last-good.json'); // the last usable builds.json (mb-G0 repair)
 const RUST_WS = 'docs/program/monitor/round9/rust';
-const DEFAULT_COPIES = 'C:/my-driver-work/units'; // RUST-PHASE-A.md, Common: "The unit's builder works in C:/rust-work/units/<unit>/"
+const DEFAULT_COPIES = 'C:/my-driver-work/units'; // HE original, not in this repo (RUST-PHASE-A.md, Common: the unit's builder works in a copies folder); here the default of .harness/kit.json copies_dir
 
 // The count gate's measured constants (count-gate.mjs, t8-0100 to t8-0102): a running helper writes at least every
 // 10.8 min; a finished helper's transcript is written at most 0.1 s after its meta; an admitted start shows its meta
@@ -695,7 +695,7 @@ function writeGate() {
   const abs = absOf(p, typeof j.cwd === 'string' && j.cwd ? j.cwd : root);
   const { copies } = kit();
   const copy = join(copies, unit), build = join(dirname(copies), 'target-' + unit), hb = join(HANDBACK, unit + '.md');
-  const ready = join(copies, '_ready', unit); // RUST-RUN.md section 3: the file that hands the unit to the lander
+  const ready = join(copies, '_ready', unit); // HE's RUST-RUN.md section 3 (not in this repo): the file that hands the unit to the lander
   if (inside(abs, copy) || inside(abs, build) || low(abs) === low(hb) || low(abs) === low(ready)) return null;
   return `unit gate (U3): the helper of unit ${unit} writes only in its copy ${low(copy)}/, its build folder ${low(build)}/, its ready file ${low(ready)} and its hand-back ${low(hb)}; not ${low(abs)}.`;
 }
@@ -714,7 +714,7 @@ function shellGate() {
   const assumed = new Map(); // checkout top -> the branch a checkout or switch earlier in this command moved it to
   const topAt = (gopts, c) => { const g = /-C\s+["']?([^"'\s]+)/.exec(gopts); return (gitTry(g ? absOf(g[1], c) : c, ['rev-parse', '--show-toplevel']) || '').trim(); };
   const branchAt = (t) => assumed.has(low(t)) ? assumed.get(low(t)) : (gitTry(t, ['symbolic-ref', '--short', '-q', 'HEAD']) || '').trim().toLowerCase();
-  const refuse = (what) => `unit gate (U4): ${what}; the landing branch ${landing} moves only through kit-unit land (RUST-RUN.md section 4).`;
+  const refuse = (what) => `unit gate (U4): ${what}; the landing branch ${landing} moves only through kit-unit land (docs\plan\BUILD-PLAN.md).`;
   for (const seg0 of text.replace(/\\/g, '/').split(/\r?\n|;|&&|\|\||\|/)) {
     const seg = seg0.trim();
     const cd = /^(?:cd|pushd|set-location|sl)\s+(?:-\w+\s+)?["']?([^"'\s]+)/i.exec(seg);

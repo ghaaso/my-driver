@@ -1,8 +1,8 @@
 # Hand-over template (the orchestrator fills it in)
 
-Target file: `C:\Users\User\OneDrive\Documents\My Driver\.harness\ORCHESTRATOR-STATE.md`. Write it with the **Write or Edit tool** (the recorder hook sees only those two tools; a write through a shell is not recorded, and the feed then refuses). Make the file complete, then stop writing: the last line must be the `DONE` line, copied from the clock, and no later edit may follow it without writing the file again to the end.
+Target file: `.harness\ORCHESTRATOR-STATE.md`. Write it with the **Write or Edit tool** (the recorder hook sees only those two tools; a write through a shell is not recorded, and the feed then refuses). Make the file complete, then stop writing: the last line must be the `DONE` line, copied from the clock, and no later edit may follow it without writing the file again to the end.
 
-Rules for the file (design: `docs\harness\HANDOVER-FEED.md`; sources: RULES K3, K7, K17; ORCHESTRATION §5, §7):
+Rules for the file (design: `docs\harness\HANDOVER-FEED.md`; sources: RULES K3, K7, K17, in `docs\orchestration\source\harness-engineering\harness-kit\RULES.md`; ORCHESTRATION §5, §7):
 - At most 6,000 characters (the feed refuses above 9,000; the docs cap an injection at 10,000).
 - A pointer file: paths and ids, never copied file contents, never a summary of the orchestration document (only its path).
 - Times and meter readings are copied from the clock or the reading, never estimated.

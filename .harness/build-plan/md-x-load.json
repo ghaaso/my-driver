@@ -1,0 +1,29 @@
+{
+  "unit": "md-x-load",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-server-api"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [],
+  "lane": "android",
+  "owns": [
+    "server load test (operations)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_load.rs",
+    "ids": [
+      "load_inv_001",
+      "load_inv_002",
+      "load_inv_003",
+      "load_inv_004"
+    ],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
+  },
+  "basis": "r57-0173",
+  "gated": true
+}

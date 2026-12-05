@@ -1,5 +1,5 @@
 // My Driver port (2026-12-05, C5): the builds list the cases copy is HE's (builds.he-fixture.json); WIDTHS.md is written to .harness/ where this project's count-gate.mjs reads it.
-// Tests of floor-gate.mjs (2026-11-30, piece A-floor of the Rust move; rule U5 of research-tree/build/RUST-RUN.md).
+// Tests of floor-gate.mjs (2026-11-30, piece A-floor of the Rust move; rule U5 of HE's RUST-RUN.md, not in this repo).
 // Run: node --test .claude/hooks/floor-gate.test.mjs
 // Each case copies the floor gate and the count gate into a temporary repository (its own rust-plan rows, state file,
 // WIDTHS.md, landings and logs) and a temporary home whose project folder holds the session's helpers as the app

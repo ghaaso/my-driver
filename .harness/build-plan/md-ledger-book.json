@@ -1,0 +1,62 @@
+{
+  "unit": "md-ledger-book",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "two-sided money",
+    "advances",
+    "loans",
+    "G ledger rules"
+  ],
+  "tests": {
+    "crate": "md-ledger",
+    "file": "crates/md-ledger/tests/it/ledger_book.rs",
+    "ids": [
+      "PAY-001",
+      "PAY-002",
+      "PAY-003",
+      "PAY-004",
+      "PAY-005",
+      "PAY-007",
+      "PAY-011",
+      "PAY-012",
+      "PAY-013",
+      "PAY-014",
+      "PAY-015",
+      "PAY-019",
+      "PAY-020",
+      "PAY-032",
+      "PAY-033",
+      "PAY-035",
+      "PAY-036",
+      "PAY-037",
+      "PAY-041",
+      "PAY-042",
+      "PAY-043",
+      "PRV-011",
+      "G-06",
+      "G-07",
+      "G-08",
+      "G-09",
+      "G-10",
+      "G-11",
+      "G-12",
+      "G-13",
+      "G-23",
+      "G-45"
+    ],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (pending; one test fn per id, named <area>_<nnn>)"
+  },
+  "basis": "r57-0173"
+}

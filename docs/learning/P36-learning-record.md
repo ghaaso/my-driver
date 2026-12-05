@@ -79,7 +79,7 @@ LEARNING DONE 2026-12-05 15:03:27 PST
 
 ## Top-up (orchestrator's message, after LEARNING DONE)
 
-- Tools: one `web-fetch` helper (Sonnet) for #14 and one `lean-read` helper (Sonnet) for #15. The fetcher had saved the PDF earlier; the Read tool could not render it (no `pdftoppm`), so the helper extracted its text with `pdftotext` into this session's scratchpad (`C:\Users\User\AppData\Local\Temp\claude\s\244877894943\scratchpad\ddd.txt`) and read all 1,255 lines. 5 tool calls in this top-up.
+- Tools: one `web-fetch` helper (Sonnet) for #14 and one `lean-read` helper (Sonnet) for #15. The fetcher had saved the PDF earlier; the Read tool could not render it (no `pdftoppm`), so the helper extracted its text with `pdftotext` into this session's scratchpad (a temporary file (path dropped, P40)) and read all 1,255 lines. 5 tool calls in this top-up.
 - What I now hold, added:
   30. Two ways to share a core: Mozilla shares stateful, IO-capable components (SQLite storage, sync, networking) in Rust and ships them as one "megazord" native library with UniFFI wrappers. Crux shares pure logic only and sends all IO to the shell over a serialized message bridge. Mozilla pays in packaging, build and toolchain complexity (builds take hours; NSS and SQLCipher; a manual XCFramework script). Crux pays in serialization overhead and pre-1.0 churn (14, 8).
   31. Megazord. Everything is compiled into one `.so`/XCFramework for one copy of std and the shared dependencies, cross-component Rust calls and cross-crate optimisation. On Android each component's Kotlin AAR depends on the megazord AAR (an "inversion of dependencies"), and apps can substitute a custom megazord. By default every app ships every component (14).

@@ -154,7 +154,7 @@ test('U1: an admission another hook refused is not pending', () => {
 
 test('U1: a phase B prompt names its copy as Deliverable, its skills and no other, its limit', () => {
   const fx = fixture(); ready(fx);
-  deny(run(fx, start(fx, 'build-invariant: Rust relay', relayPrompt(fx, { copy: 'C:/Users/User/Documents/projects/harness-engineering' }), 'opus')), /no "Deliverable:" line naming its copy/);
+  deny(run(fx, start(fx, 'build-invariant: Rust relay', relayPrompt(fx, { copy: 'C:/Users/someone/projects/other-repo' }), 'opus')), /no "Deliverable:" line naming its copy/);
   deny(run(fx, start(fx, 'build-invariant: Rust relay', relayPrompt(fx, { copy: fwd(join(fx.units, 'relay2')) }), 'opus')), /Deliverable/);
   deny(run(fx, start(fx, 'build-invariant: Rust relay', relayPrompt(fx, { skills: 'Read rust-ownership SKILL.md.' }), 'opus')), /missing M/);
   deny(run(fx, start(fx, 'build-invariant: Rust relay', relayPrompt(fx, { skills: 'Skills: R, M; also rust-async-concurrency' }), 'opus')), /not its own: P/);
