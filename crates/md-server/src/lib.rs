@@ -1,1 +1,8 @@
-//! md-server: skeleton stub (md-skeleton step A)
+//! md-server: module skeleton (md-skeleton). Every module is one file whose header names its owning unit.
+
+pub mod auth;
+pub mod edge;
+pub mod jobs;
+pub mod routes;
+pub mod signing;
+pub mod tenant;

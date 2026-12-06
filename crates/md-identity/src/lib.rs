@@ -1,1 +1,13 @@
-//! md-identity: skeleton stub (md-skeleton step A)
+//! md-identity: module skeleton (md-skeleton). Every module is one file whose header names its owning unit.
+
+pub mod delegates;
+pub mod device;
+pub mod households;
+pub mod invite;
+pub mod passkey;
+pub mod ports;
+pub mod profile;
+pub mod revocation;
+pub mod roles;
+#[cfg(feature = "testkit")]
+pub mod testkit;

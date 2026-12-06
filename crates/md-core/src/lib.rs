@@ -1,1 +1,11 @@
-//! md-core: skeleton stub (md-skeleton step A)
+//! md-core: module skeleton (md-skeleton). Every module is one file whose header names its owning unit.
+
+pub mod driver;
+pub mod effects;
+pub mod employer;
+pub mod ports;
+pub mod session;
+pub mod store;
+pub mod transaction;
+#[cfg(feature = "testkit")]
+pub mod testkit;
