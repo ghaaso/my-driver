@@ -1,0 +1,3 @@
+# net.offline is deliberately not set: the one fetch (D1) needs the network; pass --offline --locked per command.
+[term]
+color = "auto"
