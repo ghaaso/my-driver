@@ -1,0 +1,2 @@
+# clippy configuration; lint levels live in the root Cargo.toml [workspace.lints.clippy]
+msrv = "1.100"

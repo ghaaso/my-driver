@@ -1,0 +1,18 @@
+[package]
+name = "md-store-pg"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-types.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-postgres.workspace = true
+deadpool-postgres.workspace = true
+postgres-types.workspace = true
+bytes.workspace = true
+
+[lints]
+workspace = true
