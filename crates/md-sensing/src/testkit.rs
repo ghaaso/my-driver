@@ -46,18 +46,18 @@ macro_rules! scripted_fake {
 scripted_fake!(FakeMotionSensorSource, MotionSample, MotionSensorSource, MotionSensorSourceError, poll);
 scripted_fake!(FakeActivitySource, ActivityReading, ActivitySource, ActivitySourceError, poll);
 
-pub fn contract_motion_sensor_source(fake: &FakeMotionSensorSource, a: MotionSample) {
-    assert_eq!(fake.poll(), Ok(None));
-    fake.0.push(a);
-    assert_eq!(fake.poll(), Ok(Some(a)));
-    assert_eq!(fake.poll(), Ok(None));
+pub fn contract_motion_sensor_source<S: MotionSensorSource>(src: &S, feed: impl Fn(MotionSample), a: MotionSample) {
+    assert_eq!(src.poll(), Ok(None));
+    feed(a);
+    assert_eq!(src.poll(), Ok(Some(a)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
-pub fn contract_activity_source(fake: &FakeActivitySource, a: ActivityReading) {
-    assert_eq!(fake.poll(), Ok(None));
-    fake.0.push(a);
-    assert_eq!(fake.poll(), Ok(Some(a)));
-    assert_eq!(fake.poll(), Ok(None));
+pub fn contract_activity_source<S: ActivitySource>(src: &S, feed: impl Fn(ActivityReading), a: ActivityReading) {
+    assert_eq!(src.poll(), Ok(None));
+    feed(a);
+    assert_eq!(src.poll(), Ok(Some(a)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
 #[cfg(test)]
@@ -68,7 +68,9 @@ mod tests {
     #[test]
     fn fakes_pass_their_contracts() {
         let at = Timestamp::from_unix_millis(5);
-        contract_motion_sensor_source(&FakeMotionSensorSource::default(), MotionSample { at, x_mg: 1, y_mg: 2, z_mg: 3 });
-        contract_activity_source(&FakeActivitySource::default(), ActivityReading { at, activity: Activity::InVehicle });
+        let m = FakeMotionSensorSource::default();
+        contract_motion_sensor_source(&m, |s| m.0.push(s), MotionSample { at, x_mg: 1, y_mg: 2, z_mg: 3 });
+        let a = FakeActivitySource::default();
+        contract_activity_source(&a, |r| a.0.push(r), ActivityReading { at, activity: Activity::InVehicle });
     }
 }

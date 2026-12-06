@@ -10,7 +10,7 @@ mod ports {
 }
 #[allow(dead_code)]
 #[path = "../../src/testkit.rs"]
-mod testkit;
+pub(crate) mod testkit;
 
 use md_types::geometry::{LatLon, Latitude, Longitude, Metres};
 use md_types::time::{Minutes, Timestamp};
@@ -107,26 +107,37 @@ fn ports_inv_002() {
 #[test]
 fn ports_inv_003() {
     // md-core fakes run here; each other crate's testkit runs its own contract test in its own unit tests.
-    contract_location_source(&FakeLocationSource::default(), fix(1), fix(2));
+    let loc = FakeLocationSource::default();
+    contract_location_source(&loc, |f| loc.0.push(f), fix(1), fix(2));
     let at = Timestamp::from_unix_millis(5);
-    contract_motion_sensor_source(&FakeMotionSensorSource::default(), MotionSample { at, x_mg: 1, y_mg: 2, z_mg: 3 });
-    contract_activity_source(&FakeActivitySource::default(), ActivityReading { at, activity: Activity::Still });
-    contract_camera_frames(&FakeCameraFrames::default(), Frame { width: 1, height: 1, pixels: vec![0] });
-    contract_clock(&FakeClock::new(Timestamp::from_unix_millis(1_000)));
+    let motion = FakeMotionSensorSource::default();
+    contract_motion_sensor_source(&motion, |s| motion.0.push(s), MotionSample { at, x_mg: 1, y_mg: 2, z_mg: 3 });
+    let act = FakeActivitySource::default();
+    contract_activity_source(&act, |r| act.0.push(r), ActivityReading { at, activity: Activity::Still });
+    let cam = FakeCameraFrames::default();
+    contract_camera_frames(&cam, |f| cam.0.push(f), Frame { width: 1, height: 1, pixels: vec![0] });
+    let clock = FakeClock::new(Timestamp::from_unix_millis(1_000));
+    contract_clock(&clock, |m| clock.advance(m));
     contract_secure_key_store(&FakeSecureKeyStore { user_auth_passes: true }, &FakeSecureKeyStore::default());
-    contract_notifier(&FakeNotifier::default());
-    contract_net_transport(&FakeNetTransport::default());
-    contract_media_capture(&FakeMediaCapture::default());
-    contract_telephony(&FakeTelephony::default());
+    let n = FakeNotifier::default();
+    contract_notifier(&n, || n.sent());
+    let net = FakeNetTransport::default();
+    contract_net_transport(&net, |r| net.replies.push(r), || net.requests());
+    let media = FakeMediaCapture::default();
+    contract_media_capture(&media, |m| media.0.push(m));
+    let phone = FakeTelephony::default();
+    contract_telephony(&phone, || phone.dialled());
     let fence = Fence { id: 1, centre: fix(0).position, radius: Metres::new(50) };
-    contract_geofence_source(&FakeGeofenceSource::default(), fence, GeofenceEvent { at, fence_id: 1, entered: true });
-    contract_wifi_source(&FakeWifiSource::default(), vec![WifiObservation { bssid: [1; 6], signal_dbm: -40 }]);
+    let geo = FakeGeofenceSource::default();
+    contract_geofence_source(&geo, |e| geo.events.push(e), || geo.fences(), fence, GeofenceEvent { at, fence_id: 1, entered: true });
+    let wifi = FakeWifiSource::default();
+    contract_wifi_source(&wifi, |s| wifi.0.push(s), vec![WifiObservation { bssid: [1; 6], signal_dbm: -40 }]);
 
     // Tripwire for the other crates: a contract function per port and a unit test that calls it.
     let mut contracts: BTreeMap<&str, String> = BTreeMap::new();
     for (krate, name) in PORTS.iter().filter(|(c, _)| *c != "md-core") {
         let text = contracts.entry(krate).or_insert_with(|| read(&format!("crates/{krate}/src/testkit.rs")));
-        let f = format!("contract_{}(", snake(name));
+        let f = format!("contract_{}", snake(name));
         assert!(text.matches(&f).count() >= 2, "{krate}::testkit: `{f}` must be defined and called by a test");
     }
 }

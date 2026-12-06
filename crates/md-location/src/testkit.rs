@@ -45,13 +45,14 @@ macro_rules! scripted_fake {
 
 scripted_fake!(FakeLocationSource, LocationFix, LocationSource, LocationSourceError, poll);
 
-pub fn contract_location_source(fake: &FakeLocationSource, a: LocationFix, b: LocationFix) {
-    assert_eq!(fake.poll(), Ok(None));
-    fake.0.push(a);
-    fake.0.push(b);
-    assert_eq!(fake.poll(), Ok(Some(a)));
-    assert_eq!(fake.poll(), Ok(Some(b)));
-    assert_eq!(fake.poll(), Ok(None));
+/// `feed` scripts the next fix into the port under test.
+pub fn contract_location_source<S: LocationSource>(src: &S, feed: impl Fn(LocationFix), a: LocationFix, b: LocationFix) {
+    assert_eq!(src.poll(), Ok(None));
+    feed(a);
+    feed(b);
+    assert_eq!(src.poll(), Ok(Some(a)));
+    assert_eq!(src.poll(), Ok(Some(b)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
 #[cfg(test)]
@@ -67,6 +68,7 @@ mod tests {
 
     #[test]
     fn fake_passes_its_contract() {
-        contract_location_source(&FakeLocationSource::default(), fix(1), fix(2));
+        let src = FakeLocationSource::default();
+        contract_location_source(&src, |f| src.0.push(f), fix(1), fix(2));
     }
 }

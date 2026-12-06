@@ -66,7 +66,7 @@ impl ServerSigner for FakeServerSigner {
     }
 }
 
-pub fn contract_store(store: &impl Store) {
+pub fn contract_store<S: Store>(store: &S) {
     let dev = DeviceId::from_u128(1);
     let id1 = RecordId::new(dev, Seq::FIRST);
     let id2 = RecordId::new(dev, Seq::new(2));
@@ -81,7 +81,7 @@ pub fn contract_store(store: &impl Store) {
     assert_eq!(store.last_seq(DeviceId::from_u128(2)), Ok(None));
 }
 
-pub fn contract_media_store(store: &impl MediaStore) {
+pub fn contract_media_store<S: MediaStore>(store: &S) {
     let id = store.put(b"selfie").expect("put");
     assert_eq!(id, sha256(b"selfie"));
     assert_eq!(store.put(b"selfie"), Ok(id));
@@ -89,7 +89,7 @@ pub fn contract_media_store(store: &impl MediaStore) {
     assert_eq!(store.get(&sha256(b"other")), Ok(None));
 }
 
-pub fn contract_server_signer(signer: &impl ServerSigner) {
+pub fn contract_server_signer<S: ServerSigner>(signer: &S) {
     let a = TreeHead { size: 1, root: [1; 32] };
     let b = TreeHead { size: 2, root: [1; 32] };
     assert_eq!(signer.sign_tree_head(&a), signer.sign_tree_head(&a));

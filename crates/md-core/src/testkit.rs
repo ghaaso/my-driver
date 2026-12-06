@@ -194,45 +194,46 @@ impl WifiSource for FakeWifiSource {
 
 // Contract suites: written once per port; they take the fake because they script it.
 
-pub fn contract_location_source(fake: &FakeLocationSource, a: LocationFix, b: LocationFix) {
-    assert_eq!(fake.poll(), Ok(None));
-    fake.0.push(a);
-    fake.0.push(b);
-    assert_eq!(fake.poll(), Ok(Some(a)));
-    assert_eq!(fake.poll(), Ok(Some(b)));
-    assert_eq!(fake.poll(), Ok(None));
+/// `feed` scripts the next fix into the port under test.
+pub fn contract_location_source<S: LocationSource>(src: &S, feed: impl Fn(LocationFix), a: LocationFix, b: LocationFix) {
+    assert_eq!(src.poll(), Ok(None));
+    feed(a);
+    feed(b);
+    assert_eq!(src.poll(), Ok(Some(a)));
+    assert_eq!(src.poll(), Ok(Some(b)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
-pub fn contract_motion_sensor_source(fake: &FakeMotionSensorSource, a: MotionSample) {
-    assert_eq!(fake.poll(), Ok(None));
-    fake.0.push(a);
-    assert_eq!(fake.poll(), Ok(Some(a)));
-    assert_eq!(fake.poll(), Ok(None));
+pub fn contract_motion_sensor_source<S: MotionSensorSource>(src: &S, feed: impl Fn(MotionSample), a: MotionSample) {
+    assert_eq!(src.poll(), Ok(None));
+    feed(a);
+    assert_eq!(src.poll(), Ok(Some(a)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
-pub fn contract_activity_source(fake: &FakeActivitySource, a: ActivityReading) {
-    assert_eq!(fake.poll(), Ok(None));
-    fake.0.push(a);
-    assert_eq!(fake.poll(), Ok(Some(a)));
-    assert_eq!(fake.poll(), Ok(None));
+pub fn contract_activity_source<S: ActivitySource>(src: &S, feed: impl Fn(ActivityReading), a: ActivityReading) {
+    assert_eq!(src.poll(), Ok(None));
+    feed(a);
+    assert_eq!(src.poll(), Ok(Some(a)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
-pub fn contract_camera_frames(fake: &FakeCameraFrames, frame: Frame) {
-    assert_eq!(fake.next_frame(), Ok(None));
-    fake.0.push(frame.clone());
-    assert_eq!(fake.next_frame(), Ok(Some(frame)));
-    assert_eq!(fake.next_frame(), Ok(None));
+pub fn contract_camera_frames<S: CameraFrames>(src: &S, feed: impl Fn(Frame), frame: Frame) {
+    assert_eq!(src.next_frame(), Ok(None));
+    feed(frame.clone());
+    assert_eq!(src.next_frame(), Ok(Some(frame)));
+    assert_eq!(src.next_frame(), Ok(None));
 }
 
 /// Time is the same until the test advances it, and then moves by exactly that much.
-pub fn contract_clock(fake: &FakeClock) {
-    let t0 = fake.now().expect("fake clock never fails");
-    assert_eq!(fake.now(), Ok(t0));
-    fake.advance(Minutes::new(2));
-    assert_eq!(fake.now(), Ok(Timestamp::from_unix_millis(t0.unix_millis() + 120_000)));
+pub fn contract_clock<C: Clock>(clock: &C, advance: impl Fn(Minutes)) {
+    let t0 = clock.now().expect("clock never fails in the contract");
+    assert_eq!(clock.now(), Ok(t0));
+    advance(Minutes::new(2));
+    assert_eq!(clock.now(), Ok(Timestamp::from_unix_millis(t0.unix_millis() + 120_000)));
 }
 
-pub fn contract_secure_key_store(passing: &FakeSecureKeyStore, failing: &FakeSecureKeyStore) {
+pub fn contract_secure_key_store<S: SecureKeyStore>(passing: &S, failing: &S) {
     assert_eq!(passing.public_key(), failing.public_key());
     assert_eq!(passing.sign(b"m", false), passing.sign(b"m", false));
     assert_ne!(passing.sign(b"m", false), passing.sign(b"n", false));
@@ -241,42 +242,48 @@ pub fn contract_secure_key_store(passing: &FakeSecureKeyStore, failing: &FakeSec
     assert!(failing.sign(b"m", false).is_ok());
 }
 
-pub fn contract_notifier(fake: &FakeNotifier) {
+pub fn contract_notifier<N: Notifier>(notifier: &N, sent: impl Fn() -> Vec<Notification>) {
     let n = Notification { title: "t".into(), body: "b".into() };
-    assert_eq!(fake.notify(&n), Ok(()));
-    assert_eq!(fake.sent().last(), Some(&n));
+    assert_eq!(notifier.notify(&n), Ok(()));
+    assert_eq!(sent().last(), Some(&n));
 }
 
-pub fn contract_net_transport(fake: &FakeNetTransport) {
-    assert_eq!(fake.send(b"down"), Err(NetTransportError::Unavailable));
-    fake.replies.push(b"pong".to_vec());
-    assert_eq!(fake.send(b"ping"), Ok(b"pong".to_vec()));
-    assert_eq!(fake.requests(), vec![b"down".to_vec(), b"ping".to_vec()]);
+pub fn contract_net_transport<T: NetTransport>(net: &T, reply: impl Fn(Vec<u8>), requests: impl Fn() -> Vec<Vec<u8>>) {
+    assert_eq!(net.send(b"down"), Err(NetTransportError::Unavailable));
+    reply(b"pong".to_vec());
+    assert_eq!(net.send(b"ping"), Ok(b"pong".to_vec()));
+    assert_eq!(requests(), vec![b"down".to_vec(), b"ping".to_vec()]);
 }
 
-pub fn contract_media_capture(fake: &FakeMediaCapture) {
-    assert_eq!(fake.capture(MediaKind::Selfie), Err(MediaCaptureError::Unavailable));
-    fake.0.push(vec![1, 2, 3]);
-    assert_eq!(fake.capture(MediaKind::Document), Ok(vec![1, 2, 3]));
+pub fn contract_media_capture<M: MediaCapture>(media: &M, feed: impl Fn(Vec<u8>)) {
+    assert_eq!(media.capture(MediaKind::Selfie), Err(MediaCaptureError::Unavailable));
+    feed(vec![1, 2, 3]);
+    assert_eq!(media.capture(MediaKind::Document), Ok(vec![1, 2, 3]));
 }
 
-pub fn contract_telephony(fake: &FakeTelephony) {
-    assert!(matches!(fake.dial(""), Err(TelephonyError::Refused(_))));
-    assert_eq!(fake.dial("0300"), Ok(()));
-    assert_eq!(fake.dialled(), vec!["0300".to_owned()]);
+pub fn contract_telephony<T: Telephony>(phone: &T, dialled: impl Fn() -> Vec<String>) {
+    assert!(matches!(phone.dial(""), Err(TelephonyError::Refused(_))));
+    assert_eq!(phone.dial("0300"), Ok(()));
+    assert_eq!(dialled(), vec!["0300".to_owned()]);
 }
 
-pub fn contract_geofence_source(fake: &FakeGeofenceSource, fence: Fence, event: GeofenceEvent) {
-    assert_eq!(fake.poll(), Ok(None));
-    assert_eq!(fake.register(fence), Ok(()));
-    assert_eq!(fake.fences(), vec![fence]);
-    fake.events.push(event);
-    assert_eq!(fake.poll(), Ok(Some(event)));
-    assert_eq!(fake.poll(), Ok(None));
+pub fn contract_geofence_source<G: GeofenceSource>(
+    src: &G,
+    feed: impl Fn(GeofenceEvent),
+    fences: impl Fn() -> Vec<Fence>,
+    fence: Fence,
+    event: GeofenceEvent,
+) {
+    assert_eq!(src.poll(), Ok(None));
+    assert_eq!(src.register(fence), Ok(()));
+    assert_eq!(fences(), vec![fence]);
+    feed(event);
+    assert_eq!(src.poll(), Ok(Some(event)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
-pub fn contract_wifi_source(fake: &FakeWifiSource, scan: Vec<WifiObservation>) {
-    assert_eq!(fake.scan(), Ok(vec![]));
-    fake.0.push(scan.clone());
-    assert_eq!(fake.scan(), Ok(scan));
+pub fn contract_wifi_source<W: WifiSource>(wifi: &W, feed: impl Fn(Vec<WifiObservation>), scan: Vec<WifiObservation>) {
+    assert_eq!(wifi.scan(), Ok(vec![]));
+    feed(scan.clone());
+    assert_eq!(wifi.scan(), Ok(scan));
 }

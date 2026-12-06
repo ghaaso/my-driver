@@ -43,16 +43,16 @@ impl WakeChannel for FakeWakeChannel {
     }
 }
 
-pub fn contract_notifier(fake: &FakeNotifier) {
+pub fn contract_notifier<N: Notifier>(notifier: &N, sent: impl Fn() -> Vec<Notification>) {
     let n = Notification { title: "t".into(), body: "b".into() };
-    assert_eq!(fake.notify(&n), Ok(()));
-    assert_eq!(fake.sent().last(), Some(&n));
+    assert_eq!(notifier.notify(&n), Ok(()));
+    assert_eq!(sent().last(), Some(&n));
 }
 
-pub fn contract_wake_channel(fake: &FakeWakeChannel) {
+pub fn contract_wake_channel<W: WakeChannel>(channel: &W, woken: impl Fn() -> Vec<DeviceId>) {
     let d = DeviceId::from_u128(9);
-    assert_eq!(fake.wake(d), Ok(()));
-    assert_eq!(fake.woken(), vec![d]);
+    assert_eq!(channel.wake(d), Ok(()));
+    assert_eq!(woken(), vec![d]);
 }
 
 #[cfg(test)]
@@ -61,7 +61,9 @@ mod tests {
 
     #[test]
     fn fakes_pass_their_contracts() {
-        contract_notifier(&FakeNotifier::default());
-        contract_wake_channel(&FakeWakeChannel::default());
+        let n = FakeNotifier::default();
+        contract_notifier(&n, || n.sent());
+        let w = FakeWakeChannel::default();
+        contract_wake_channel(&w, || w.woken());
     }
 }

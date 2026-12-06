@@ -11,6 +11,9 @@ testkit = []
 [dependencies]
 md-types.workspace = true
 thiserror.workspace = true
+x509-cert.workspace = true
+p384.workspace = true
+rsa.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

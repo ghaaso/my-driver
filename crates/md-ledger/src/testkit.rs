@@ -33,12 +33,12 @@ impl PaymentRail for FakePaymentRail {
     }
 }
 
-pub fn contract_payment_rail(fake: &FakePaymentRail, amount: Money) {
+pub fn contract_payment_rail<P: PaymentRail>(rail: &P, payments: impl Fn() -> usize, amount: Money) {
     let r = EventId::from_u128(1);
-    assert!(matches!(fake.pay("", amount, r), Err(PaymentRailError::Refused(_))));
-    assert_eq!(fake.pay("driver", amount, r), Ok(PaymentReceipt { reference: r }));
-    assert_eq!(fake.pay("driver", amount, r), Ok(PaymentReceipt { reference: r }));
-    assert_eq!(fake.payments(), 1);
+    assert!(matches!(rail.pay("", amount, r), Err(PaymentRailError::Refused(_))));
+    assert_eq!(rail.pay("driver", amount, r), Ok(PaymentReceipt { reference: r }));
+    assert_eq!(rail.pay("driver", amount, r), Ok(PaymentReceipt { reference: r }));
+    assert_eq!(payments(), 1);
 }
 
 #[cfg(test)]
@@ -47,6 +47,7 @@ mod tests {
 
     #[test]
     fn fake_passes_its_contract() {
-        contract_payment_rail(&FakePaymentRail::default(), Money::from_minor(500));
+        let rail = FakePaymentRail::default();
+        contract_payment_rail(&rail, || rail.payments(), Money::from_minor(500));
     }
 }
