@@ -1,2 +1,185 @@
 //! Owner unit: md-c-records
-//! Module `merkle` of md-records: empty until its owning unit writes it.
+//! Pure RFC 9162 Merkle tree hashing: leaf `H(0x00 || data)`, node `H(0x01 || left || right)`,
+//! inclusion-free consistency proofs between two tree sizes. No IO.
+
+use sha2::{Digest, Sha256};
+
+use crate::chain::{Hash, sha256};
+
+/// A tree head: how many leaves and their root hash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TreeHead {
+    pub size: u64,
+    pub root: Hash,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum MerkleError {
+    #[error("the consistency proof does not connect the two heads")]
+    BadProof,
+    #[error("the older head is larger than the newer one")]
+    SizeOrder,
+    #[error("size {0} is outside the leaves given")]
+    SizeRange(u64),
+}
+
+pub fn leaf_hash(data: &[u8]) -> Hash {
+    Sha256::new()
+        .chain_update([0u8])
+        .chain_update(data)
+        .finalize()
+        .into()
+}
+
+pub fn node_hash(left: &Hash, right: &Hash) -> Hash {
+    Sha256::new()
+        .chain_update([1u8])
+        .chain_update(left)
+        .chain_update(right)
+        .finalize()
+        .into()
+}
+
+/// The root of the leaf hashes (RFC 9162 MTH); the empty tree is `SHA-256("")`.
+pub fn root(leaves: &[Hash]) -> Hash {
+    match leaves {
+        [] => sha256(&[]),
+        [one] => *one,
+        _ => {
+            let (l, r) = leaves.split_at(split(leaves.len()));
+            node_hash(&root(l), &root(r))
+        }
+    }
+}
+
+/// The largest power of two strictly below `n` (`n >= 2`).
+fn split(n: usize) -> usize {
+    1 << (usize::BITS - 1 - (n - 1).leading_zeros())
+}
+
+/// Builds the proof that the first `old_size` leaves are a prefix of `leaves` (RFC 9162 2.1.4.1).
+pub fn consistency_proof(leaves: &[Hash], old_size: u64) -> Result<Vec<Hash>, MerkleError> {
+    let m = usize::try_from(old_size).map_err(|_| MerkleError::SizeRange(old_size))?;
+    if m > leaves.len() {
+        return Err(MerkleError::SizeRange(old_size));
+    }
+    if m == 0 || m == leaves.len() {
+        return Ok(Vec::new());
+    }
+    Ok(subproof(m, leaves, true))
+}
+
+fn subproof(m: usize, d: &[Hash], complete: bool) -> Vec<Hash> {
+    let n = d.len();
+    if m == n {
+        return if complete { Vec::new() } else { vec![root(d)] };
+    }
+    let k = split(n);
+    if m <= k {
+        let mut p = subproof(m, &d[..k], complete);
+        p.push(root(&d[k..]));
+        p
+    } else {
+        let mut p = subproof(m - k, &d[k..], false);
+        p.push(root(&d[..k]));
+        p
+    }
+}
+
+/// Accepts `new` only if `proof` shows `old` is its prefix (RFC 9162 2.1.4.2).
+pub fn verify_consistency(old: TreeHead, new: TreeHead, proof: &[Hash]) -> Result<(), MerkleError> {
+    if old.size > new.size {
+        return Err(MerkleError::SizeOrder);
+    }
+    if old.size == new.size {
+        return if proof.is_empty() && old.root == new.root {
+            Ok(())
+        } else {
+            Err(MerkleError::BadProof)
+        };
+    }
+    if old.size == 0 {
+        return if proof.is_empty() {
+            Ok(())
+        } else {
+            Err(MerkleError::BadProof)
+        };
+    }
+    let mut path: Vec<Hash> = Vec::with_capacity(proof.len() + 1);
+    if old.size.is_power_of_two() {
+        path.push(old.root);
+    }
+    path.extend_from_slice(proof);
+    let (mut f, mut s) = (old.size - 1, new.size - 1);
+    while f & 1 == 1 {
+        f >>= 1;
+        s >>= 1;
+    }
+    let Some((first, rest)) = path.split_first() else {
+        return Err(MerkleError::BadProof);
+    };
+    let (mut fr, mut sr) = (*first, *first);
+    for c in rest {
+        if s == 0 {
+            return Err(MerkleError::BadProof);
+        }
+        if f & 1 == 1 || f == s {
+            fr = node_hash(c, &fr);
+            sr = node_hash(c, &sr);
+            while f & 1 == 0 && f != 0 {
+                f >>= 1;
+                s >>= 1;
+            }
+        } else {
+            sr = node_hash(&sr, c);
+        }
+        f >>= 1;
+        s >>= 1;
+    }
+    if fr == old.root && sr == new.root && s == 0 {
+        Ok(())
+    } else {
+        Err(MerkleError::BadProof)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn leaves(n: usize) -> Vec<Hash> {
+        (0..n).map(|i| leaf_hash(&[i as u8])).collect()
+    }
+
+    #[test]
+    fn every_prefix_proves_consistent_and_tampering_fails() {
+        for n in 1..=24usize {
+            let all = leaves(n);
+            let new = TreeHead {
+                size: n as u64,
+                root: root(&all),
+            };
+            for m in 1..=n {
+                let old = TreeHead {
+                    size: m as u64,
+                    root: root(&all[..m]),
+                };
+                let proof = consistency_proof(&all, m as u64).unwrap();
+                assert_eq!(verify_consistency(old, new, &proof), Ok(()), "m={m} n={n}");
+                if let Some(first) = proof.first() {
+                    let mut bad = proof.clone();
+                    bad[0] = node_hash(first, first);
+                    assert_eq!(
+                        verify_consistency(old, new, &bad),
+                        Err(MerkleError::BadProof)
+                    );
+                }
+                let forged = TreeHead {
+                    size: m as u64,
+                    root: leaf_hash(b"forged"),
+                };
+                assert!(verify_consistency(forged, new, &proof).is_err());
+            }
+        }
+    }
+}
