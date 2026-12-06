@@ -12,7 +12,7 @@ crate-type = ["lib", "cdylib", "staticlib"]
 md-types.workspace = true
 thiserror.workspace = true
 serde.workspace = true
-uniffi.workspace = true
+uniffi = { workspace = true, features = ["macro-scaffolding"] }
 
 # unsafe is allowed here (one crate-level statement); workspace lints cannot be overridden per key.
 [lints.rust]
