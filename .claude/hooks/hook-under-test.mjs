@@ -25,7 +25,7 @@ export function programOf(hookFile) {
 export function hookCommand(hookFile, args = []) {
   if (!RUST) return { cmd: process.execPath, args: [hookFile, ...args], rust: false };
   const exe = join(resolve(BIN_DIR), programOf(hookFile));
-  if (!existsSync(exe)) throw new Error(`hook-under-test: no program ${exe} (KIT_HOOK_BIN_DIR is set; build with: cargo build --offline --release in tools\kit-src)`);
+  if (!existsSync(exe)) throw new Error(`hook-under-test: no program ${exe} (KIT_HOOK_BIN_DIR is set; build with: cargo build --offline --release in tools/kit-src)`);
   const clone = resolve(dirname(String(hookFile)), '..', '..');
   return { cmd: exe, args: [`--clone=${clone}`, ...args], rust: true };
 }

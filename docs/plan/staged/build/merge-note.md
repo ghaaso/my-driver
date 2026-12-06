@@ -7,10 +7,12 @@ Written 2026-12-05 by a build helper from P09's decision record (`docs\plan\work
 | Staged file (under `docs\plan\staged\build\`) | Placed at | Hash (SHA-256) | When |
 |---|---|---|---|
 | `builds.json` | `.claude\hooks\builds.json` (replaces the file) | `0a1e386e7de20d6ab1dbfee4c07edd8b03bdfdbf0c37c8890538d23681900be7` | Any time before the build starts; harmless earlier (the gates stay dormant until `.harness\BUILD-STATE.md` and `.harness\build-plan\` exist). Place it first. |
-| `WIDTHS.md` | `.harness\WIDTHS.md` | `94d5c09bc1d3683a17a8abb7c6cdc24a780b0f7f2bf65cc455602909e6b50500` | Only when the build starts: count-gate reads it at once (8 build units at a time, 2 server units; it would also cap any helper whose description matches `build*: Rust md-*`). |
+| `WIDTHS.md` | `.harness\WIDTHS.md` | `e2bf0af0bffa04b10d636de3bd56e9d8ca28e90a487a1373c23c5bcd49148bad` | Only when the build starts: count-gate reads it at once (8 build units at a time, 2 server units; it would also cap any helper whose description matches `build*: Rust md-*`). |
 | `BUILD-STATE.md` | `.harness\BUILD-STATE.md` | `f90109b42c400a398e9bdf7980efa1167a0598ce11821fff1fae224f014b4749` (before edits) | Only when the build starts, and last: unit-gate and floor-gate act on the session it names the moment it exists and `.harness\build-plan\` exists. |
 
 (Hashes updated 2026-12-05 after the PC-fact cleanup (P40 helper H3): only `WIDTHS.md` changed, so only its hash changed; `builds.json` and `BUILD-STATE.md` are byte-identical to before. The hashes are of the staged files as written; `BUILD-STATE.md` is edited at placement, so its placed hash differs; record the placed hash.)
+
+(2026-12-06, branch `mac-port`: `WIDTHS.md` changed again for macOS: the queue program path `.harness/bin/kit-queue`, target folders and disk floor under `~/my-driver-work`; only its hash changed.)
 
 ## 2. builds.json
 

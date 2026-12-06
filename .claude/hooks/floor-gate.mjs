@@ -180,7 +180,7 @@ try {
   const n = prev + 1;
   writeCount(n);
   const lanes = [...new Set(r.ready.map((u) => u.laneText).filter(Boolean))];
-  const reason = `floor (RUST-RUN.md section 4, U5): ${r.ready.length} unit${r.ready.length > 1 ? 's' : ''} ready with a free slot: ` +
+  const reason = `floor (docs/plan/staged/build-kit/merge-note.md section 6, floor-gate): ${r.ready.length} unit${r.ready.length > 1 ? 's' : ''} ready with a free slot: ` +
     `${r.ready.map((u) => u.unit).join(', ')} (helpers running ${r.running} of ${r.limit}${lanes.length ? '; ' + lanes.join('; ') : ''}). ` +
     `Start them, or write "Hold <unit or all>: <reason with a number>" in ${FP ? basename(B.stateAbs) : 'RUST-TOP-STATE.md'}. Block ${n} of ${MAX_BLOCKS} in a row.`;
   log({ sess, ev: 'block', n, ready: r.ready.map((u) => u.unit), running: r.running, limit: r.limit });

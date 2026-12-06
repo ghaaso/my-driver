@@ -89,7 +89,7 @@ function limitIn(text, where) {
 function briefPaths(prompt) {
   const out = [];
   for (const m of String(prompt || '').matchAll(/[A-Za-z0-9_.:\/\\-]+\.md\b/g)) {
-    const p = m[0];
+    const p = process.platform === 'win32' ? m[0] : m[0].replace(/\\/g, '/'); // backslash paths in briefs (this repo writes them so) name the same file off Windows
     if (!/(^|[\\/])briefs[\\/]/.test(p)) continue; // only brief files: another document's narrative is not a limit
     const cands = isAbsolute(p) || /^[A-Za-z]:/.test(p) ? [p] : [resolve(ROOT, p), resolve(ROOT, '.harness', p)];
     const hit = cands.find((c) => { try { return statSync(c).isFile(); } catch { return false; } });

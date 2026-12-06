@@ -7,7 +7,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, realpathSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -103,7 +103,7 @@ process.exit(Number(code || 0));
 const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 // A repository with a workspace (crates/a, crates/b) on main and a unit branch merged with --no-ff, as kit-unit leaves it.
 function repo({ touch = ['crates/a/src/lib.rs'], workspace = true } = {}) {
-  const d = mkdtempSync(join(tmpdir(), 'landing-check-')); made.push(d);
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'landing-check-'))) /* real path: macOS tmpdir is a symlink */; made.push(d);
   const r = join(d, 'copy'); mkdirSync(r);
   g(r, 'init', '-q', '-b', 'main');
   const put = (rel, text) => { mkdirSync(dirname(join(r, rel)), { recursive: true }); writeFileSync(join(r, rel), text); };

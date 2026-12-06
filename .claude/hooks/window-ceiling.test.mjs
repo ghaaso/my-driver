@@ -121,7 +121,7 @@ const allowed = [
   ['Edit', { file_path: ROOT + '/.harness/TOP8-STATE.md', old_string: 'a', new_string: 'b' }],
   ['Write', { file_path: ROOT + '/.harness/briefs/TOP9.md', content: 'x' }],
   ['Write', { file_path: ROOT + '/.harness/units/T8-CEIL/result.md', content: 'x' }],
-  ['Write', { file_path: 'C:\\Users\\User\\AppData\\Local\\Claude-Data\\claude_x\\side-session-notes\\local_y\\note.md', content: 'x' }],
+  ['Write', { file_path: 'C:\\Users\\someone\\AppData\\Local\\Claude-Data\\claude_x\\side-session-notes\\local_y\\note.md', content: 'x' }],
   ['Write', { file_path: join(T, 'scratch', 'msg.txt'), content: 'x' }],
   ['Read', { file_path: ROOT + '/.harness/TOP-STATE.md' }],
   ['Bash', { command: 'git status' }],

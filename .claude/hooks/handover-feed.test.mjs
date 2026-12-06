@@ -13,7 +13,7 @@
 // (<tmp>/cN/.claude/hooks/), so the hook's own root, its .harness file and its logs are all there and the real
 // project is never touched. Node standard library only.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = resolve(here, process.argv[2] || 'handover-feed.mjs');
-const T = mkdtempSync(join(tmpdir(), 'handover-feed-'));
+const T = realpathSync(mkdtempSync(join(tmpdir(), 'handover-feed-'))) /* real path: macOS tmpdir is a symlink */;
 let n = 0, pass = 0, fail = 0;
 
 function fresh() {

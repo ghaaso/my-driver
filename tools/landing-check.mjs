@@ -17,7 +17,7 @@
 // The workspace folder is `--workspace` (relative to the copy; default `.`).
 // `--for-file F`: kit-unit's check_one form; the file name is ignored and the same check runs.
 // `--print-plan`: prints the steps as JSON and runs nothing.
-// Environment: LANDING_TARGET (target folder, default C:/my-driver-work/target-landing; refused inside OneDrive or inside the
+// Environment: LANDING_TARGET (target folder, default <home>/my-driver-work/target-landing; refused inside OneDrive or inside the
 // copy), LANDING_JOBS (default 4), LANDING_CHECK_CARGO (JSON list of words that stand for `cargo`; the test uses it to put a fake
 // program in its place; default ["cargo"]).
 // Output: one `# step -> exit` line per step, the last 40 lines of a failing step, and `# landing check: pass|FAIL`.
@@ -25,9 +25,10 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve, relative, sep } from 'node:path';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-const DEFAULT_TARGET = 'C:/my-driver-work/target-landing';
+const DEFAULT_TARGET = homedir().replace(/\\/g, '/') + '/my-driver-work/target-landing';
 const ROOT_FILES = /^(Cargo\.toml|Cargo\.lock|rust-toolchain(\.toml)?|\.cargo\/.*|clippy\.toml|\.clippy\.toml)$/;
 
 const norm = (p) => String(p).replace(/\\/g, '/');

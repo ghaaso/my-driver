@@ -63,7 +63,7 @@ expect('Agent "read: x" on sonnet passes', run(pre('Agent', { description: 'read
 expect('Agent "read: x" on opus is refused', run(pre('Agent', { description: 'read: x', model: 'opus', prompt: 'x' })), 2, /"read" runs on/);
 expect('Agent with no kind is refused', run(pre('Agent', { description: 'look at x', model: 'sonnet' })), 2, /kind of job and a colon/);
 expect('Agent with no model is refused', run(pre('Agent', { description: 'build: x' })), 2, /pass the model explicitly/);
-expect('build-invariant on opus passes', run(pre('Agent', { description: 'build-invariant: lock', model: 'claude-opus-5-5' })), 0);
+expect('build-invariant on sonnet passes', run(pre('Agent', { description: 'build-invariant: lock', model: 'claude-sonnet-5-5' })), 0);
 expect('mythos is refused', run(pre('Agent', { description: 'analyse: x', model: 'mythos' })), 2);
 expect('a Bash call is not its business', run(pre('Bash', { command: 'ls' })), 0);
 expect('unreadable input passes', run('not json'), 0);
