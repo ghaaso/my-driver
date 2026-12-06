@@ -45,35 +45,35 @@ xtask = { path = "crates/xtask" }
 # external crates (one fetch, D1); default-features off, features only where needed to compile
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 anyhow = { version = "1.0", default-features = false, features = ["std"] }
-p256 = { version = "0.14", default-features = false, features = ["ecdsa"] }
-ecdsa = { version = "0.17", default-features = false, features = ["algorithm"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "getrandom", "pem", "std"] }
+ecdsa = { version = "0.17", default-features = false, features = ["algorithm", "der"] }
 ed25519-dalek = { version = "3.0", default-features = false }
-sha2 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false, features = ["oid"] }
 minicbor = { version = "2.3", default-features = false, features = ["std"] }
 serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
 serde_json = { version = "1.0", default-features = false, features = ["std"] }
-jiff = { version = "1.1", default-features = false, features = ["std"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 h3o = { version = "0.11", default-features = false }
 rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
-tokio = { version = "1.54", default-features = false, features = ["rt", "rt-multi-thread", "macros", "net", "time", "sync"] }
-tokio-util = { version = "0.7", default-features = false }
-tokio-postgres = { version = "0.7", default-features = false }
-deadpool-postgres = { version = "0.15", default-features = false }
+tokio = { version = "1.54", default-features = false, features = ["rt", "rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util", "fs"] }
+tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime", "with-jiff-1", "with-serde_json-1"] }
+deadpool-postgres = { version = "0.15", default-features = false, features = ["rt_tokio_1", "runtime"] }
 postgres-types = { version = "0.2", default-features = false }
-axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"] }
-tower = { version = "0.5", default-features = false, features = ["util"] }
-tower-http = { version = "0.7", default-features = false }
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio", "json", "query", "matched-path"] }
+tower = { version = "0.5", default-features = false, features = ["util", "timeout", "limit", "load-shed"] }
+tower-http = { version = "0.7", default-features = false, features = ["trace", "request-id", "catch-panic", "timeout", "limit"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "form"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
-rsa = { version = "0.10", default-features = false, features = ["std"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
 base64 = { version = "0.23", default-features = false, features = ["std"] }
 hex = { version = "0.4", default-features = false, features = ["std"] }
-aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
-zeroize = { version = "1.9", default-features = false }
-getrandom = { version = "0.4", default-features = false }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "getrandom", "zeroize"] }
+zeroize = { version = "1.9", default-features = false, features = ["alloc", "derive"] }
+getrandom = { version = "0.4", default-features = false, features = ["std"] }
 bytes = { version = "1.12", default-features = false, features = ["std"] }
-futures-util = { version = "0.3", default-features = false, features = ["std"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 uniffi = { version = "0.33", default-features = false }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 insta = { version = "1.49", default-features = false }
