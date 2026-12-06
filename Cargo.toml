@@ -66,6 +66,8 @@ tower-http = { version = "0.7", default-features = false, features = ["trace", "
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "json"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "form"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+x509-cert = { version = "0.3", default-features = false, features = ["std"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
 base64 = { version = "0.23", default-features = false, features = ["std"] }
 hex = { version = "0.4", default-features = false, features = ["std"] }

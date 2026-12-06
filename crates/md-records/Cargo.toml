@@ -13,12 +13,11 @@ md-types.workspace = true
 thiserror.workspace = true
 p256.workspace = true
 ecdsa.workspace = true
-ed25519-dalek.workspace = true
 sha2.workspace = true
 minicbor.workspace = true
-hex.workspace = true
 
 [dev-dependencies]
+hex.workspace = true
 proptest.workspace = true
 insta.workspace = true
 

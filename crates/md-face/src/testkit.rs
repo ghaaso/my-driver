@@ -58,17 +58,17 @@ impl FaceMatcher for FakeFaceMatcher {
     }
 }
 
-pub fn contract_face_matcher(matcher: &impl FaceMatcher) {
+pub fn contract_face_matcher<M: FaceMatcher>(matcher: &M) {
     assert_eq!(matcher.score(b"a", b"a"), Ok(1000));
     assert_eq!(matcher.score(b"a", b"b"), Ok(0));
     assert!(matches!(matcher.score(b"", b"a"), Err(FaceMatcherError::Refused(_))));
 }
 
-pub fn contract_camera_frames(fake: &FakeCameraFrames, frame: Frame) {
-    assert_eq!(fake.next_frame(), Ok(None));
-    fake.0.push(frame.clone());
-    assert_eq!(fake.next_frame(), Ok(Some(frame)));
-    assert_eq!(fake.next_frame(), Ok(None));
+pub fn contract_camera_frames<S: CameraFrames>(src: &S, feed: impl Fn(Frame), frame: Frame) {
+    assert_eq!(src.next_frame(), Ok(None));
+    feed(frame.clone());
+    assert_eq!(src.next_frame(), Ok(Some(frame)));
+    assert_eq!(src.next_frame(), Ok(None));
 }
 
 #[cfg(test)]
@@ -78,6 +78,7 @@ mod tests {
     #[test]
     fn fakes_pass_their_contracts() {
         contract_face_matcher(&FakeFaceMatcher);
-        contract_camera_frames(&FakeCameraFrames::default(), Frame { width: 1, height: 1, pixels: vec![0] });
+        let cam = FakeCameraFrames::default();
+        contract_camera_frames(&cam, |f| cam.0.push(f), Frame { width: 1, height: 1, pixels: vec![0] });
     }
 }

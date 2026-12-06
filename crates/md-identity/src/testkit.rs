@@ -50,7 +50,7 @@ impl SignInChannel for FakeSignInChannel {
     }
 }
 
-pub fn contract_secure_key_store(passing: &FakeSecureKeyStore, failing: &FakeSecureKeyStore) {
+pub fn contract_secure_key_store<S: SecureKeyStore>(passing: &S, failing: &S) {
     assert_eq!(passing.public_key(), failing.public_key());
     assert_eq!(passing.sign(b"m", false), passing.sign(b"m", false));
     assert_ne!(passing.sign(b"m", false), passing.sign(b"n", false));
@@ -59,10 +59,10 @@ pub fn contract_secure_key_store(passing: &FakeSecureKeyStore, failing: &FakeSec
     assert!(failing.sign(b"m", false).is_ok());
 }
 
-pub fn contract_sign_in_channel(fake: &FakeSignInChannel) {
-    assert!(matches!(fake.send_code("", "123456"), Err(SignInChannelError::Refused(_))));
-    assert_eq!(fake.send_code("0300", "123456"), Ok(()));
-    assert_eq!(fake.sent(), vec![("0300".to_owned(), "123456".to_owned())]);
+pub fn contract_sign_in_channel<S: SignInChannel>(channel: &S, sent: impl Fn() -> Vec<(String, String)>) {
+    assert!(matches!(channel.send_code("", "123456"), Err(SignInChannelError::Refused(_))));
+    assert_eq!(channel.send_code("0300", "123456"), Ok(()));
+    assert_eq!(sent(), vec![("0300".to_owned(), "123456".to_owned())]);
 }
 
 #[cfg(test)]
@@ -72,6 +72,7 @@ mod tests {
     #[test]
     fn fakes_pass_their_contracts() {
         contract_secure_key_store(&FakeSecureKeyStore { user_auth_passes: true }, &FakeSecureKeyStore::default());
-        contract_sign_in_channel(&FakeSignInChannel::default());
+        let ch = FakeSignInChannel::default();
+        contract_sign_in_channel(&ch, || ch.sent());
     }
 }

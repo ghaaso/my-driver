@@ -50,11 +50,11 @@ impl NetTransport for FakeNetTransport {
     }
 }
 
-pub fn contract_net_transport(fake: &FakeNetTransport) {
-    assert_eq!(fake.send(b"down"), Err(NetTransportError::Unavailable));
-    fake.replies.push(b"pong".to_vec());
-    assert_eq!(fake.send(b"ping"), Ok(b"pong".to_vec()));
-    assert_eq!(fake.requests(), vec![b"down".to_vec(), b"ping".to_vec()]);
+pub fn contract_net_transport<T: NetTransport>(net: &T, reply: impl Fn(Vec<u8>), requests: impl Fn() -> Vec<Vec<u8>>) {
+    assert_eq!(net.send(b"down"), Err(NetTransportError::Unavailable));
+    reply(b"pong".to_vec());
+    assert_eq!(net.send(b"ping"), Ok(b"pong".to_vec()));
+    assert_eq!(requests(), vec![b"down".to_vec(), b"ping".to_vec()]);
 }
 
 #[cfg(test)]
@@ -63,6 +63,7 @@ mod tests {
 
     #[test]
     fn fake_passes_its_contract() {
-        contract_net_transport(&FakeNetTransport::default());
+        let net = FakeNetTransport::default();
+        contract_net_transport(&net, |r| net.replies.push(r), || net.requests());
     }
 }

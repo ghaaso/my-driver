@@ -80,21 +80,27 @@ impl Clock for FakeClock {
     }
 }
 
-pub fn contract_geofence_source(fake: &FakeGeofenceSource, fence: Fence, event: GeofenceEvent) {
-    assert_eq!(fake.poll(), Ok(None));
-    assert_eq!(fake.register(fence), Ok(()));
-    assert_eq!(fake.fences(), vec![fence]);
-    fake.events.push(event);
-    assert_eq!(fake.poll(), Ok(Some(event)));
-    assert_eq!(fake.poll(), Ok(None));
+pub fn contract_geofence_source<G: GeofenceSource>(
+    src: &G,
+    feed: impl Fn(GeofenceEvent),
+    fences: impl Fn() -> Vec<Fence>,
+    fence: Fence,
+    event: GeofenceEvent,
+) {
+    assert_eq!(src.poll(), Ok(None));
+    assert_eq!(src.register(fence), Ok(()));
+    assert_eq!(fences(), vec![fence]);
+    feed(event);
+    assert_eq!(src.poll(), Ok(Some(event)));
+    assert_eq!(src.poll(), Ok(None));
 }
 
 /// Time is the same until the test advances it, and then moves by exactly that much.
-pub fn contract_clock(fake: &FakeClock) {
-    let t0 = fake.now().expect("fake clock never fails");
-    assert_eq!(fake.now(), Ok(t0));
-    fake.advance(Minutes::new(2));
-    assert_eq!(fake.now(), Ok(Timestamp::from_unix_millis(t0.unix_millis() + 120_000)));
+pub fn contract_clock<C: Clock>(clock: &C, advance: impl Fn(Minutes)) {
+    let t0 = clock.now().expect("clock never fails in the contract");
+    assert_eq!(clock.now(), Ok(t0));
+    advance(Minutes::new(2));
+    assert_eq!(clock.now(), Ok(Timestamp::from_unix_millis(t0.unix_millis() + 120_000)));
 }
 
 #[cfg(test)]
@@ -107,7 +113,9 @@ mod tests {
         let centre = LatLon::new(Latitude::from_e7(1).unwrap(), Longitude::from_e7(2).unwrap());
         let fence = Fence { id: 1, centre, radius: Metres::default() };
         let event = GeofenceEvent { at: Timestamp::from_unix_millis(1), fence_id: 1, entered: true };
-        contract_geofence_source(&FakeGeofenceSource::default(), fence, event);
-        contract_clock(&FakeClock::new(Timestamp::from_unix_millis(1_000)));
+        let g = FakeGeofenceSource::default();
+        contract_geofence_source(&g, |e| g.events.push(e), || g.fences(), fence, event);
+        let c = FakeClock::new(Timestamp::from_unix_millis(1_000));
+        contract_clock(&c, |m| c.advance(m));
     }
 }
