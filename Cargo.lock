@@ -1564,6 +1564,7 @@ name = "md-flags"
 version = "0.0.0"
 dependencies = [
  "insta",
+ "md-records",
  "md-types",
  "thiserror 2.0.21",
 ]
