@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 use axum::{
     Extension, Json, Router,
     body::Bytes,
-    extract::{Path, Query, Request, State},
+    extract::{DefaultBodyLimit, Path, Query, Request, State},
     http::{HeaderValue, StatusCode, header},
     middleware::{Next, from_fn, from_fn_with_state},
     response::{IntoResponse, Response},
@@ -615,6 +615,7 @@ pub struct Api {
     edge: Option<Arc<dyn idem::EdgeStore>>,
     anchor: Option<Arc<crate::signing::Ed25519Signer>>,
     flags: Option<Arc<flags::Flags>>,
+    media: Option<Arc<media::Media>>,
 }
 
 impl Api {
@@ -640,7 +641,7 @@ impl Api {
     ) -> Self {
         // Default archive: in memory with random per-household keys (tests); the server passes its own with `with_archive`.
         let archive = Archive::new(MemoryBackend::default(), MemKeys::default(), ServerClock(clock.clone()));
-        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), feeds: Arc::default(), archive: Arc::new(archive), pusher: None, edge: None, anchor: None, flags: None }
+        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), feeds: Arc::default(), archive: Arc::new(archive), pusher: None, edge: None, anchor: None, flags: None, media: None }
     }
 
     /// Stores chunks in `archive` (an `Archive` over `HttpBackend` and the server's key store in deployment).
@@ -1067,6 +1068,8 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/devices/{device_id}/push-token", put(push_token))
         .route("/v1/devices/{device_id}", delete(revoke_device))
         .route("/v1/fuel-prices", get(fuel_prices))
+        .route("/v1/households/{household_id}/media", post(media::upload).layer(DefaultBodyLimit::max(codec::MAX_BODY_BYTES)))
+        .route("/v1/households/{household_id}/media/{content_id}", get(media::download))
         .route("/v1/households/{household_id}/cars/{car_id}/fix", get(car_fix))
         .route("/v1/households/{household_id}/waivers", post(idem::waivers))
         .route("/v1/households/{household_id}/anchors", post(idem::anchors))
@@ -2748,6 +2751,527 @@ pub mod flags {
     }
 }
 
+/// Photos and documents on the server (md-x-server-media; ADR-004 SRV-05 and SRV-06, ADR-009 AD-8, UR-4). An upload is
+/// untrusted: the caller must be an owner or driver device of the household, the kind must be on the list, the size is capped
+/// (413), and nothing is stored on a refusal. Objects go through md-archive's `Archive`, so the backend only ever sees the
+/// sealed bytes, named by the SHA-256 of the plain bytes (the same file twice is one object). One metadata row per object
+/// lives in PostgreSQL (`md_server_media`, migration 5000, RLS forced). A daily job deletes face-check photos: 30 days after
+/// the last flag citing the photo's record closed, never while a flag citing it is open; a photo no stored flag cites goes 30
+/// days after its upload (the backstop for UR-4). Other kinds are kept for ever. File contents are never logged.
+pub mod media {
+    use std::{
+        collections::BTreeMap,
+        sync::{Arc, Mutex, MutexGuard, PoisonError},
+        time::Duration,
+    };
+
+    use axum::{
+        Extension, Json,
+        body::Bytes,
+        extract::{Path, State},
+        http::StatusCode,
+        response::{IntoResponse, Response},
+    };
+    use deadpool_postgres::Pool;
+    use futures_util::future::BoxFuture;
+    use md_archive::{
+        objects::{Archive, ArchiveError, KeyProvider, ObjectBackend, ObjectId, ObjectKind},
+        retention::{Deletion, deadline},
+    };
+    use md_core::ports::Clock;
+    use md_flags::evidence_gap::Party;
+    use md_flags::citations::EvidenceKind;
+    use md_identity::roles::Role;
+    use md_store_pg::pool::PgError;
+    use md_types::{
+        ids::{DeviceId, HouseholdId, RecordId, Seq},
+        time::Timestamp,
+    };
+    use md_wire::dto::{MediaResponse, MediaUploadRequest, MediaUploadResponse};
+
+    use super::{Api, ApiError, ApiResult, Caller, FORBIDDEN, INTERNAL, NOT_FOUND, PgState, UNAVAILABLE, codec, flags, own_household, unavailable};
+    use crate::jobs::{ClockFn, jitter};
+
+    /// Largest upload, decoded (base64 of it plus the JSON around stays under the 8 MiB body limit).
+    pub const MAX_MEDIA_BYTES: usize = 5 * 1024 * 1024;
+    /// How often `build_server` runs the deletion job.
+    pub const SWEEP_EVERY: Duration = Duration::from_secs(24 * 3600);
+    /// Deletions kept in memory for inspection (the log line is the record; this is a window of the latest).
+    const MAX_LOG: usize = 1000;
+    const REFUSED_KIND: ApiError = ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-media-kind", "This kind of file is not accepted");
+    const BAD_MEDIA: ApiError = ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-media", "The file or its record link is malformed");
+    const KIND_CONFLICT: ApiError = ApiError(StatusCode::CONFLICT, "media-conflict", "These bytes are already stored as another kind");
+
+    /// The kinds a phone may upload here, by their wire names.
+    pub fn kind_from_name(name: &str) -> Option<ObjectKind> {
+        Some(match name {
+            "selfie" => ObjectKind::Selfie,
+            "document" => ObjectKind::Document,
+            "fuel_photo" => ObjectKind::FuelPhoto,
+            "face_check_photo" => ObjectKind::FaceCheckPhoto,
+            _ => return None,
+        })
+    }
+
+    /// The wire (and database) name of an accepted kind.
+    pub fn kind_name(kind: ObjectKind) -> Option<&'static str> {
+        Some(match kind {
+            ObjectKind::Selfie => "selfie",
+            ObjectKind::Document => "document",
+            ObjectKind::FuelPhoto => "fuel_photo",
+            ObjectKind::FaceCheckPhoto => "face_check_photo",
+            _ => return None,
+        })
+    }
+
+    /// One metadata row: what the deletion job needs, never the contents.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct MediaRow {
+        pub id: ObjectId,
+        pub kind: ObjectKind,
+        pub size: u64,
+        pub created: Timestamp,
+        /// From `md_archive::retention::deadline`: upload plus 30 days for a face-check photo, none for the other kinds.
+        pub delete_after: Option<Timestamp>,
+        /// The record a face-check photo is evidence for, when the phone named one.
+        pub record: Option<RecordId>,
+    }
+
+    /// Where the sealed objects live; `Archive` implements it for any backend, key provider and clock.
+    pub trait MediaObjects: Send + Sync {
+        fn put<'a>(&'a self, household: HouseholdId, id: ObjectId, kind: ObjectKind, bytes: &'a [u8]) -> BoxFuture<'a, ApiResult<()>>;
+        fn get(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<Option<Vec<u8>>>>;
+        /// Removes the object (only the deletion job calls this).
+        fn delete(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<()>>;
+    }
+
+    impl<B, K, C> MediaObjects for Archive<B, K, C>
+    where
+        B: ObjectBackend,
+        K: KeyProvider,
+        C: Clock + Send + Sync,
+    {
+        fn put<'a>(&'a self, household: HouseholdId, id: ObjectId, kind: ObjectKind, bytes: &'a [u8]) -> BoxFuture<'a, ApiResult<()>> {
+            Box::pin(async move {
+                // No archive deadline: the job decides from the flags, which the archive's fixed deadline cannot follow.
+                match Archive::put(self, household, id, kind, None, bytes).await {
+                    Ok(_) => Ok(()),
+                    Err(ArchiveError::Conflict) => Err(KIND_CONFLICT),
+                    Err(e) => {
+                        tracing::warn!("archive refused a media object: {e}");
+                        Err(UNAVAILABLE)
+                    }
+                }
+            })
+        }
+
+        fn get(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<Option<Vec<u8>>>> {
+            Box::pin(async move {
+                Archive::get(self, household, id).await.map_err(|e| {
+                    tracing::warn!("archive could not read a media object: {e}");
+                    UNAVAILABLE
+                })
+            })
+        }
+
+        fn delete(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<()>> {
+            Box::pin(async move {
+                // The archive exposes no delete of its own; this is the retention rule's one removal (RL-17).
+                self.backend().delete(household, id).await.map_err(|e| {
+                    tracing::warn!("archive could not delete a media object: {e}");
+                    UNAVAILABLE
+                })
+            })
+        }
+    }
+
+    /// The metadata rows, always inside one household.
+    pub trait MediaMeta: Send + Sync {
+        /// Stores `row` unless the household already has that content id; returns the kind the stored row has.
+        fn record(&self, household: HouseholdId, row: MediaRow) -> BoxFuture<'_, ApiResult<ObjectKind>>;
+        fn kind_of(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<Option<ObjectKind>>>;
+        fn face_photos(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<MediaRow>>>;
+        fn remove(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<()>>;
+        /// Every household that holds a face-check photo (the one cross-household read, for the job).
+        fn face_photo_households(&self) -> BoxFuture<'_, ApiResult<Vec<HouseholdId>>>;
+    }
+
+    /// In memory (tests, and an `Api` built without PostgreSQL).
+    #[derive(Default)]
+    pub struct MemMediaMeta(Mutex<BTreeMap<(u128, ObjectId), MediaRow>>);
+
+    impl MemMediaMeta {
+        fn map(&self) -> MutexGuard<'_, BTreeMap<(u128, ObjectId), MediaRow>> {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        }
+    }
+
+    impl MediaMeta for MemMediaMeta {
+        fn record(&self, household: HouseholdId, row: MediaRow) -> BoxFuture<'_, ApiResult<ObjectKind>> {
+            Box::pin(async move { Ok(self.map().entry((household.as_u128(), row.id)).or_insert(row).kind) })
+        }
+
+        fn kind_of(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<Option<ObjectKind>>> {
+            Box::pin(async move { Ok(self.map().get(&(household.as_u128(), id)).map(|r| r.kind)) })
+        }
+
+        fn face_photos(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<MediaRow>>> {
+            Box::pin(async move {
+                Ok(self.map().iter().filter(|((h, _), r)| *h == household.as_u128() && r.kind == ObjectKind::FaceCheckPhoto).map(|(_, r)| r.clone()).collect())
+            })
+        }
+
+        fn remove(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<()>> {
+            Box::pin(async move {
+                self.map().remove(&(household.as_u128(), id));
+                Ok(())
+            })
+        }
+
+        fn face_photo_households(&self) -> BoxFuture<'_, ApiResult<Vec<HouseholdId>>> {
+            Box::pin(async move {
+                let mut hs: Vec<u128> = self.map().iter().filter(|(_, r)| r.kind == ObjectKind::FaceCheckPhoto).map(|((h, _), _)| *h).collect();
+                hs.dedup();
+                Ok(hs.into_iter().map(HouseholdId::from_u128).collect())
+            })
+        }
+    }
+
+    /// Migration 5000 (md-wire `pg_migrations`, area `md-archive`); `used` there equals this list's length. The function lets
+    /// the job find households without the app role reading across them (the pattern of migrations 1015 and 1017).
+    pub const MIGRATIONS: &[(u32, &str)] = &[(
+        5000,
+        "CREATE TABLE md_server_media (
+  household_id uuid NOT NULL, content_id bytea NOT NULL CHECK (octet_length(content_id) = 32),
+  kind text NOT NULL CHECK (kind IN ('selfie', 'document', 'fuel_photo', 'face_check_photo')),
+  size_bytes bigint NOT NULL CHECK (size_bytes >= 1), created_ms bigint NOT NULL, delete_after_ms bigint,
+  record_device uuid, record_seq bigint CHECK (record_seq >= 1),
+  PRIMARY KEY (household_id, content_id)
+);
+ALTER TABLE md_server_media ENABLE ROW LEVEL SECURITY;
+ALTER TABLE md_server_media FORCE ROW LEVEL SECURITY;
+CREATE POLICY household_isolation ON md_server_media
+  USING (household_id = nullif(current_setting('app.household_id', true), '')::uuid)
+  WITH CHECK (household_id = nullif(current_setting('app.household_id', true), '')::uuid);
+GRANT SELECT, INSERT, DELETE ON md_server_media TO md_app;
+DO $$ BEGIN
+  EXECUTE format('CREATE POLICY owner_read ON md_server_media FOR SELECT TO %I USING (true)', current_user);
+END $$;
+CREATE FUNCTION md_media_face_households() RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ SELECT DISTINCT household_id FROM public.md_server_media WHERE kind = 'face_check_photo' $f$;
+REVOKE ALL ON FUNCTION md_media_face_households() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION md_media_face_households() TO md_app;",
+    )];
+
+    /// Applies this area's migrations not yet applied (run md-store-pg's `migrate` first: it creates the `md_app` role).
+    pub async fn migrate_media(pool: &Pool) -> Result<usize, PgError> {
+        let mut client = pool.get().await?;
+        let tx = client.transaction().await?;
+        // The same lock key as md-store-pg's `migrate`, so two processes migrating at once queue.
+        tx.execute("SELECT pg_advisory_xact_lock(7001000)", &[]).await?;
+        tx.batch_execute("CREATE TABLE IF NOT EXISTS md_schema_migrations (number integer PRIMARY KEY)").await?;
+        let mut ran = 0;
+        for (number, sql) in MIGRATIONS {
+            let number = i32::try_from(*number).map_err(|_| PgError::Refused("migration number".into()))?;
+            if tx.query_opt("SELECT 1 FROM md_schema_migrations WHERE number = $1", &[&number]).await?.is_none() {
+                tx.batch_execute(sql).await?;
+                tx.execute("INSERT INTO md_schema_migrations (number) VALUES ($1)", &[&number]).await?;
+                ran += 1;
+            }
+        }
+        tx.commit().await?;
+        Ok(ran)
+    }
+
+    fn uuid(id: u128) -> String {
+        format!("{id:032x}")
+    }
+
+    fn id_from_db(text: &str) -> Option<u128> {
+        u128::from_str_radix(&text.replace('-', ""), 16).ok()
+    }
+
+    fn id_bytes(id: ObjectId) -> Vec<u8> {
+        id.0.to_vec()
+    }
+
+    type Row = (Vec<u8>, String, i64, i64, Option<i64>, Option<String>, Option<i64>);
+
+    impl MediaMeta for PgState {
+        fn record(&self, household: HouseholdId, row: MediaRow) -> BoxFuture<'_, ApiResult<ObjectKind>> {
+            Box::pin(async move {
+                let kind = kind_name(row.kind).ok_or(INTERNAL)?;
+                let (hh, id) = (uuid(household.as_u128()), id_bytes(row.id));
+                let size = i64::try_from(row.size).map_err(|_| INTERNAL)?;
+                let (created, after) = (row.created.unix_millis(), row.delete_after.map(Timestamp::unix_millis));
+                let device = row.record.map(|r| uuid(r.device().as_u128()));
+                let seq = row.record.map(|r| i64::try_from(r.seq().get())).transpose().map_err(|_| INTERNAL)?;
+                let stored: String = self
+                    .store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            tx.execute(
+                                "INSERT INTO md_server_media (household_id, content_id, kind, size_bytes, created_ms, delete_after_ms, record_device, record_seq)
+                                 VALUES ($1::text::uuid, $2, $3, $4, $5, $6, $7::text::uuid, $8) ON CONFLICT (household_id, content_id) DO NOTHING",
+                                &[&hh, &id, &kind, &size, &created, &after, &device, &seq],
+                            )
+                            .await?;
+                            Ok(tx.query_one("SELECT kind FROM md_server_media WHERE content_id = $1", &[&id]).await?.get(0))
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)?;
+                kind_from_name(&stored).ok_or(INTERNAL)
+            })
+        }
+
+        fn kind_of(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<Option<ObjectKind>>> {
+            Box::pin(async move {
+                let id = id_bytes(id);
+                let found: Option<String> = self
+                    .store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move { Ok(tx.query_opt("SELECT kind FROM md_server_media WHERE content_id = $1", &[&id]).await?.map(|r| r.get(0))) })
+                    })
+                    .await
+                    .map_err(unavailable)?;
+                found.map(|k| kind_from_name(&k).ok_or(INTERNAL)).transpose()
+            })
+        }
+
+        fn face_photos(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<MediaRow>>> {
+            Box::pin(async move {
+                let rows: Vec<Row> = self
+                    .store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            let rows = tx
+                                .query(
+                                    "SELECT content_id, kind, size_bytes, created_ms, delete_after_ms, record_device::text, record_seq
+                                     FROM md_server_media WHERE kind = 'face_check_photo' ORDER BY created_ms, content_id",
+                                    &[],
+                                )
+                                .await?;
+                            Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4), r.get(5), r.get(6))).collect())
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)?;
+                rows.into_iter()
+                    .map(|(id, kind, size, created, after, device, seq)| {
+                        let record = match (device, seq) {
+                            (Some(d), Some(s)) => Some(RecordId::new(DeviceId::from_u128(id_from_db(&d)?), Seq::new(u64::try_from(s).ok()?))),
+                            _ => None,
+                        };
+                        Some(MediaRow {
+                            id: ObjectId(id.try_into().ok()?),
+                            kind: kind_from_name(&kind)?,
+                            size: u64::try_from(size).ok()?,
+                            created: Timestamp::from_unix_millis(created),
+                            delete_after: after.map(Timestamp::from_unix_millis),
+                            record,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or(INTERNAL)
+            })
+        }
+
+        fn remove(&self, household: HouseholdId, id: ObjectId) -> BoxFuture<'_, ApiResult<()>> {
+            Box::pin(async move {
+                let id = id_bytes(id);
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            tx.execute("DELETE FROM md_server_media WHERE content_id = $1", &[&id]).await?;
+                            Ok(())
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn face_photo_households(&self) -> BoxFuture<'_, ApiResult<Vec<HouseholdId>>> {
+            Box::pin(async move {
+                // Scoped to no real household: the function reads across households itself and returns only their ids.
+                let ids: Vec<String> = self
+                    .store
+                    .scoped(HouseholdId::from_u128(0), move |tx| {
+                        Box::pin(async move { Ok(tx.query("SELECT md_media_face_households()::text", &[]).await?.iter().map(|r| r.get(0)).collect()) })
+                    })
+                    .await
+                    .map_err(unavailable)?;
+                ids.iter().map(|i| id_from_db(i).map(HouseholdId::from_u128).ok_or(INTERNAL)).collect()
+            })
+        }
+    }
+
+    /// The media service of one server: objects, metadata, the flags that cite photos, and the clock.
+    pub struct Media {
+        objects: Arc<dyn MediaObjects>,
+        meta: Arc<dyn MediaMeta>,
+        flags: Arc<dyn flags::FlagStore>,
+        clock: ClockFn,
+        log: Mutex<Vec<Deletion>>,
+    }
+
+    impl Media {
+        pub fn new(objects: Arc<dyn MediaObjects>, meta: Arc<dyn MediaMeta>, flags: Arc<dyn flags::FlagStore>, clock: ClockFn) -> Self {
+            Self { objects, meta, flags, clock, log: Mutex::default() }
+        }
+
+        /// The latest deletions this process made, oldest first.
+        pub fn deletion_log(&self) -> Vec<Deletion> {
+            self.log.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        }
+
+        /// Stores `bytes` and returns the content id. Nothing is stored for a refusal.
+        pub async fn put(&self, household: HouseholdId, kind: ObjectKind, record: Option<RecordId>, bytes: &[u8]) -> ApiResult<ObjectId> {
+            if bytes.is_empty() || bytes.len() > MAX_MEDIA_BYTES {
+                return Err(BAD_MEDIA);
+            }
+            if record.is_some() && kind != ObjectKind::FaceCheckPhoto {
+                return Err(BAD_MEDIA);
+            }
+            let id = ObjectId::of(bytes);
+            // The same bytes under another kind are refused before anything is written: a selfie must not become deletable.
+            if self.meta.kind_of(household, id).await?.is_some_and(|k| k != kind) {
+                return Err(KIND_CONFLICT);
+            }
+            let created = (self.clock)();
+            let delete_after = deadline(kind, created).map_err(|_| INTERNAL)?;
+            self.objects.put(household, id, kind, bytes).await?;
+            let size = u64::try_from(bytes.len()).map_err(|_| INTERNAL)?;
+            if self.meta.record(household, MediaRow { id, kind, size, created, delete_after, record }).await? != kind {
+                return Err(KIND_CONFLICT);
+            }
+            Ok(id)
+        }
+
+        /// The object's kind and bytes, `None` when the household has none.
+        pub async fn get(&self, household: HouseholdId, id: ObjectId) -> ApiResult<Option<(ObjectKind, Vec<u8>)>> {
+            let Some(kind) = self.meta.kind_of(household, id).await? else { return Ok(None) };
+            Ok(self.objects.get(household, id).await?.map(|b| (kind, b)))
+        }
+
+        /// One pass of the deletion job over every household that holds a face-check photo. Returns what it deleted.
+        pub async fn sweep(&self) -> ApiResult<Vec<Deletion>> {
+            let now = (self.clock)();
+            let mut done = Vec::new();
+            for household in self.meta.face_photo_households().await? {
+                // One household failing never stops the others; the next pass tries it again.
+                match self.sweep_household(household, now).await {
+                    Ok(mut d) => done.append(&mut d),
+                    Err(_) => tracing::warn!("media deletion pass failed for one household"),
+                }
+            }
+            Ok(done)
+        }
+
+        async fn sweep_household(&self, household: HouseholdId, now: Timestamp) -> ApiResult<Vec<Deletion>> {
+            let stored = self.flags.list(household, false).await?;
+            let citations = flags::citations_from(&stored);
+            let mut done = Vec::new();
+            for row in self.meta.face_photos(household).await? {
+                let cited = row.record.filter(|r| stored.iter().any(|f| f.cites.contains(r)));
+                let due = match cited {
+                    // Cited: only `Citations` decides (an open flag keeps it; 30 days after the close it may go).
+                    Some(record) => citations.check_delete(Party::Employer, record, EvidenceKind::FaceCheckPhoto, now).is_ok(),
+                    // Not cited by any stored flag: 30 days after upload.
+                    None => row.delete_after.is_some_and(|t| now >= t),
+                };
+                if !due {
+                    continue;
+                }
+                self.objects.delete(household, row.id).await?;
+                self.meta.remove(household, row.id).await?;
+                let deletion = Deletion { household, id: row.id, kind: row.kind, at: now };
+                tracing::info!(household = %uuid(household.as_u128()), object = %hex(&row.id.0), kind = "face_check_photo", "deleted a face-check photo");
+                let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+                if log.len() >= MAX_LOG {
+                    log.remove(0);
+                }
+                log.push(deletion);
+                done.push(deletion);
+            }
+            Ok(done)
+        }
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    fn media_of(api: &Api) -> ApiResult<&Arc<Media>> {
+        api.media.as_ref().ok_or(NOT_FOUND)
+    }
+
+    /// Owner and driver devices of the household only; a delegate (or anyone else) is refused.
+    fn member(caller: &Caller, h: &str) -> ApiResult<HouseholdId> {
+        let household = own_household(caller, h)?;
+        if matches!(caller.role, Role::Owner | Role::Driver) { Ok(household) } else { Err(FORBIDDEN) }
+    }
+
+    /// `POST /v1/households/{household_id}/media`.
+    pub async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>, body: Bytes) -> ApiResult<Response> {
+        let household = member(&caller, &h)?;
+        let media = media_of(&api)?;
+        let req: MediaUploadRequest = codec::parse_json(&body)?;
+        let kind = kind_from_name(&req.kind).ok_or(REFUSED_KIND)?;
+        let record = match (&req.record_device_id, req.record_seq) {
+            (None, None) => None,
+            (Some(d), Some(s)) if s >= 1 => Some(RecordId::new(codec::device_id_from_hex(d).map_err(|_| BAD_MEDIA)?, Seq::new(s))),
+            _ => return Err(BAD_MEDIA),
+        };
+        let bytes = codec::b64_decode(&req.bytes, "bytes", MAX_MEDIA_BYTES)?;
+        let id = media.put(household, kind, record, &bytes).await?;
+        Ok(Json(MediaUploadResponse { content_id: codec::hash_to_hex(&id.0) }).into_response())
+    }
+
+    /// `GET /v1/households/{household_id}/media/{content_id}`.
+    pub async fn download(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path((h, id)): Path<(String, String)>) -> ApiResult<Response> {
+        let household = member(&caller, &h)?;
+        let media = media_of(&api)?;
+        let id = ObjectId(codec::hash_from_hex(&id)?);
+        let (kind, bytes) = media.get(household, id).await?.ok_or(NOT_FOUND)?;
+        let kind = kind_name(kind).ok_or(INTERNAL)?.to_owned();
+        Ok(Json(MediaResponse { kind, bytes: codec::b64_encode(&bytes) }).into_response())
+    }
+
+    /// The daily deletion job: every `period` plus a deterministic jitter of up to a fifth, each pass in its own task so a
+    /// panic in one is logged and the next still runs. The returned handle stops the loop when aborted.
+    pub fn spawn_sweep(media: Arc<Media>, period: Duration) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(async move {
+            let mut round: u128 = 0;
+            loop {
+                round = round.wrapping_add(1);
+                tokio::time::sleep(period + jitter("media-sweep", HouseholdId::from_u128(round), period / 5)).await;
+                let media = media.clone();
+                match tokio::spawn(async move { media.sweep().await }).await {
+                    Ok(Ok(_)) => {}
+                    Ok(Err(_)) => tracing::warn!(job = "media-sweep", "pass failed"),
+                    Err(_) => tracing::warn!(job = "media-sweep", "pass panicked"),
+                }
+            }
+        })
+    }
+
+    impl super::Api {
+        /// Turns on the media routes and, with `spawn_sweep`, the deletion job.
+        #[must_use]
+        pub fn with_media(mut self, media: Arc<Media>) -> Self {
+            self.media = Some(media);
+            self
+        }
+
+        pub fn media(&self) -> Option<&Arc<Media>> {
+            self.media.as_ref()
+        }
+    }
+}
+
 /// The served app (md-x-server-main): configuration from the environment, and one function that builds the whole router and
 /// its background jobs from it. The binary (`main.rs`) and the tests (md-x-load too) go through [`build_server`]. Secrets
 /// come only from files named by the environment; none is in source, none is printed (`ServerConfig`'s `Debug` redacts).
@@ -2769,7 +3293,7 @@ pub mod app {
     use sha2::{Digest, Sha256};
 
     use super::{
-        Api, PgDirectory, PgState, PushEndpoint, PushSettings, ServerClock, flags, idem, router,
+        Api, PgDirectory, PgState, PushEndpoint, PushSettings, ServerClock, flags, idem, media, router,
         signin::{AttestationPolicy, SignIn},
     };
     use crate::{
@@ -3123,19 +3647,22 @@ pub mod app {
         let pool = connect(&database_url, pool_size).map_err(db)?;
         migrate(&pool).await.map_err(db)?;
         idem::migrate_edge(&pool).await.map_err(db)?;
+        media::migrate_media(&pool).await.map_err(db)?;
         check_app_role(&pool, md_store_pg::rls::APP_ROLE).await?;
 
         let clock = system_clock();
         let store = PgStore::new(pool.clone());
         let backend = HttpBackend::new(archive_url)
             .map_err(|_| StartError::Build("archive backend".to_owned()))?;
-        let archive = Archive::new(
+        let archive = Arc::new(Archive::new(
             backend,
             DerivedKeys(archive_master),
             ServerClock(clock.clone()),
-        );
+        ));
         let pg_state = Arc::new(PgState::new(store.clone()));
         let pg_state_for_flags = pg_state.clone();
+        let pg_state_for_media = pg_state.clone();
+        let archive_for_media = archive.clone();
         let relay = Arc::new(md_relay::channel::Relay::new());
         let mut api = Api::with_state(
             Arc::new(PgDirectory::new(store.clone())),
@@ -3145,7 +3672,7 @@ pub mod app {
             clock.clone(),
             &min_app_version,
         )
-        .with_archive(Arc::new(archive))
+        .with_archive(archive)
         .with_edge(pg_state)
         .with_anchor_signer(Arc::new(Ed25519Signer::from_seed(&signing_seed)));
         if fcm.is_some() || apns.is_some() {
@@ -3183,10 +3710,13 @@ pub mod app {
         let sign_in = Arc::new(sign_in);
         let sessions = Arc::new(Sessions::default().with_sign_in(sign_in.clone()));
 
-        api = api.with_flags(Arc::new(flags::Flags::new(pg_state_for_flags)));
+        api = api.with_flags(Arc::new(flags::Flags::new(pg_state_for_flags.clone())));
+        let media = Arc::new(media::Media::new(archive_for_media, pg_state_for_media, pg_state_for_flags, clock.clone()));
+        api = api.with_media(media.clone());
         let api = Arc::new(api);
         let mut handles = vec![jobs::spawn_token_purge(store, clock.clone(), jobs::DAILY)];
         handles.push(jobs::spawn_flag_sweep(api.clone(), flags::SWEEP_EVERY));
+        handles.push(media::spawn_sweep(media, media::SWEEP_EVERY));
         handles.push(super::live::spawn_expiry(relay, clock.clone(), super::live::EXPIRE_EVERY));
         if let Some(url) = revocation_url {
             let feed = RevocationFeed::new(&url).map_err(|e| StartError::Build(e.to_string()))?;

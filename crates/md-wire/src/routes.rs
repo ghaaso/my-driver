@@ -162,4 +162,14 @@ pub const ROUTES: &[Route] = &[
         "AnchorResponse",
     ),
     get("/v1/fuel-prices", "FuelPricesResponse"),
+    write(
+        Method::Post,
+        "/v1/households/{household_id}/media",
+        "MediaUploadRequest",
+        "MediaUploadResponse",
+    ),
+    get(
+        "/v1/households/{household_id}/media/{content_id}",
+        "MediaResponse",
+    ),
 ];
