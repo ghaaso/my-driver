@@ -11,6 +11,7 @@ mod x_server_harden;
 mod x_server_idem;
 mod x_server_main;
 mod x_server_media;
+mod x_server_metrics;
 mod x_server_pg;
 mod x_server_relay;
 mod x_server_rls;

@@ -3298,7 +3298,8 @@ pub mod app {
     };
     use crate::{
         auth::Sessions,
-        edge::{EdgeConfig, edge_stack},
+        edge::{EdgeConfig, edge_stack_with},
+        metrics::Metrics,
         feeds::{FUEL_EVERY, Fetcher, TRAFFIC_EVERY, spawn_fuel_prices, spawn_traffic},
         jobs::{self, ClockFn, RevocationFeed},
         signing::Ed25519Signer,
@@ -3344,6 +3345,8 @@ pub mod app {
         archive_url: String,
         archive_master: [u8; 32],
         pub listen: SocketAddr,
+        /// Where `GET /metrics` is served (`MD_METRICS_ADDR`, default loopback); never the public listener.
+        pub metrics_listen: SocketAddr,
         pub min_app_version: String,
         pool_size: usize,
         revocation_url: Option<String>,
@@ -3446,6 +3449,13 @@ pub mod app {
             let listen = req("MD_LISTEN_ADDR")?
                 .parse()
                 .map_err(|_| ConfigError::Invalid("MD_LISTEN_ADDR", "not an address and port"))?;
+            let metrics_listen: SocketAddr = opt("MD_METRICS_ADDR")
+                .unwrap_or_else(|| "127.0.0.1:9464".to_owned())
+                .parse()
+                .map_err(|_| ConfigError::Invalid("MD_METRICS_ADDR", "not an address and port"))?;
+            if metrics_listen == listen {
+                return Err(ConfigError::Invalid("MD_METRICS_ADDR", "must differ from MD_LISTEN_ADDR"));
+            }
             let pool_size = match opt("MD_DB_POOL") {
                 None => 16,
                 Some(v) => v
@@ -3527,6 +3537,7 @@ pub mod app {
                 archive_url,
                 archive_master,
                 listen,
+                metrics_listen,
                 min_app_version: opt("MD_MIN_APP_VERSION").unwrap_or_else(|| "0.0.0".to_owned()),
                 pool_size,
                 revocation_url,
@@ -3559,6 +3570,7 @@ pub mod app {
         pub app: Router,
         pub jobs: Vec<tokio::task::JoinHandle<()>>,
         pub pool: deadpool_postgres::Pool,
+        pub metrics: Arc<Metrics>,
     }
 
     impl Server {
@@ -3742,10 +3754,12 @@ pub mod app {
             }
             None => tracing::info!("traffic job off: MD_TRAFFIC_URL is not set"),
         }
+        let metrics = Arc::new(Metrics::new().with_pool(pool.clone()));
         Ok(Server {
-            app: edge_stack(router(api, sessions), &edge),
+            app: edge_stack_with(router(api, sessions), &edge, &metrics),
             jobs: handles,
             pool,
+            metrics,
         })
     }
 

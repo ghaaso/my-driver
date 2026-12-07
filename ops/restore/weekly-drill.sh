@@ -7,6 +7,8 @@ need() { eval "v=\${$1:-}"; [ -n "$v" ] || { echo "$0: required variable $1 is n
 need MD_BACKUP_DIR
 need MD_RESTORE_ADMIN_URL
 need MD_HEARTBEAT_FILE
+. "$(dirname "$0")/../lib/nopass.sh"
+no_password_in MD_RESTORE_ADMIN_URL
 PSQL=${MD_PSQL:-psql}
 here=$(cd "$(dirname "$0")" && pwd)
 dump=$(ls -1 "$MD_BACKUP_DIR"/md-[0-9]*.dump 2>/dev/null | sort | tail -n 1)

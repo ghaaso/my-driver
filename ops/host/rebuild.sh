@@ -17,6 +17,8 @@ need MD_OWNER_PASSWORD_FILE
 need MD_SERVER_BINARY
 need MD_ENV_FILE
 need MD_STORAGE_TARGET
+. "$(dirname "$0")/../lib/nopass.sh"
+no_password_in MD_HOST_ADMIN_URL
 PSQL=${MD_PSQL:-psql}
 conf_dir=${MD_PG_CONF_DIR:-/etc/postgresql/conf.d}
 svc_user=${MD_SERVICE_USER:-md-server}

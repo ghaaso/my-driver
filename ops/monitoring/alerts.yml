@@ -1,0 +1,37 @@
+# Prometheus symptom alert rules for md-server (ADR-004 SRV-20). Thresholds are proposals until the load test (SRV-22).
+# Metrics come from GET /metrics on the metrics listener (MD_METRICS_ADDR, loopback by default; scrape it from the host).
+# The drill heartbeat: point MD_HEARTBEAT_FILE (restore/weekly-drill.sh) at a file ending in .prom inside node_exporter's textfile
+# directory; node_exporter then exports its modification time as node_textfile_mtime_seconds, which the drill touches on success only.
+groups:
+  - name: md-server
+    rules:
+      - alert: MdHighErrorRate
+        expr: sum(rate(md_http_requests_total{class="5xx"}[5m])) / sum(rate(md_http_requests_total[5m])) > 0.05
+        for: 10m
+        labels: {severity: page}
+        annotations: {summary: "More than 5 percent of requests answered with 5xx for 10 minutes"}
+      - alert: MdSlowRequests
+        expr: histogram_quantile(0.95, sum by (le) (rate(md_http_request_duration_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: {severity: page}
+        annotations: {summary: "95th percentile request latency above 1 second for 10 minutes"}
+      - alert: MdRequestsShed
+        expr: sum(rate(md_http_requests_shed_total[5m])) > 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "The server is refusing requests under load"}
+      - alert: MdDbPoolExhausted
+        expr: md_db_pool_available == 0 and md_db_pool_waiting > 0
+        for: 5m
+        labels: {severity: ticket}
+        annotations: {summary: "Requests wait for a database connection"}
+      - alert: MdServerDown
+        expr: absent(md_http_requests_in_flight)
+        for: 3m
+        labels: {severity: page}
+        annotations: {summary: "md-server metrics are not being scraped"}
+      - alert: MdRestoreDrillMissing
+        expr: time() - node_textfile_mtime_seconds{file="md_drill.prom"} > 8 * 86400 or absent(node_textfile_mtime_seconds{file="md_drill.prom"})
+        for: 1h
+        labels: {severity: ticket}
+        annotations: {summary: "The weekly restore drill has not succeeded for 8 days (heartbeat missing or stale)"}
