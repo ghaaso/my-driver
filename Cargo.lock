@@ -1729,6 +1729,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.23.1",
  "bytes",
  "deadpool-postgres",
  "ed25519-dalek",
@@ -1737,6 +1738,7 @@ dependencies = [
  "http-body-util",
  "jiff",
  "md-identity",
+ "md-integrity",
  "md-records",
  "md-relay",
  "md-store-pg",
