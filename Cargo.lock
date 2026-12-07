@@ -1517,9 +1517,14 @@ dependencies = [
 name = "md-core"
 version = "0.0.0"
 dependencies = [
+ "jiff",
  "md-attendance",
+ "md-flags",
+ "md-identity",
+ "md-ledger",
  "md-records",
  "md-rewards",
+ "md-sensing",
  "md-sync",
  "md-types",
  "p256",
