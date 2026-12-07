@@ -7,5 +7,6 @@ pub mod monitoring;
 pub mod notices;
 pub mod ports;
 pub mod retention;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;

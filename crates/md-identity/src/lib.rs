@@ -9,5 +9,6 @@ pub mod ports;
 pub mod profile;
 pub mod revocation;
 pub mod roles;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;

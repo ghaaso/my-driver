@@ -11,5 +11,6 @@ pub mod ports;
 pub mod rounding;
 pub mod rules;
 pub mod x_record_kinds;
+pub mod x_record_kinds_2;
 #[cfg(feature = "testkit")]
 pub mod testkit;
