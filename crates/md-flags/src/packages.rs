@@ -5,6 +5,7 @@
 //! (md-records' RFC 9162 functions). The attestation chain and tree-head signatures are not checked here.
 
 use md_records::chain::Hash;
+use md_records::envelope::Envelope;
 use md_records::merkle::{leaf_hash, verify_consistency, verify_inclusion, TreeHead};
 use md_types::ids::{EventId, RecordId};
 use md_types::time::Timestamp;
@@ -23,16 +24,20 @@ pub enum PackageError {
     AnchorsOutOfOrder,
     #[error("a flagged record has no inclusion proof, or its proof is empty")]
     MissingProof,
+    #[error("a flagged record's envelope does not decode")]
+    BadEnvelope,
+    #[error("a flagged record's envelope carries a different record id than the flagged one")]
+    RecordMismatch,
     #[error("an inclusion proof does not link its record to the tree head")]
     BadInclusion,
     #[error("the consistency proof does not link the package head and the employer-held head")]
     BadConsistency,
 }
 
-/// One flagged record's leaf bytes, its position and its audit path to the package's tree head.
+/// One flagged record's signed envelope bytes (its leaf is derived from them), its position and its audit path to the package's tree head.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordProof {
-    pub leaf: Vec<u8>,
+    pub envelope: Vec<u8>,
     pub index: u64,
     pub path: Vec<Hash>,
 }
@@ -131,12 +136,18 @@ impl EvidencePackage {
         if pr.records.len() != self.records.len() {
             return Err(PackageError::MissingProof);
         }
-        for r in &pr.records {
+        for (id, r) in self.records.iter().zip(&pr.records) {
             // An empty path proves something only in a one-leaf tree.
             if r.path.is_empty() && pr.head.size != 1 {
                 return Err(PackageError::MissingProof);
             }
-            verify_inclusion(leaf_hash(&r.leaf), r.index, pr.head, &r.path).map_err(|_| PackageError::BadInclusion)?;
+            // The leaf is derived as md-records' log does on append: the hash of the full envelope encoding.
+            let env = Envelope::decode(&r.envelope).map_err(|_| PackageError::BadEnvelope)?;
+            if env.id != *id {
+                return Err(PackageError::RecordMismatch);
+            }
+            let data = env.hash().map_err(|_| PackageError::BadEnvelope)?;
+            verify_inclusion(leaf_hash(&data), r.index, pr.head, &r.path).map_err(|_| PackageError::BadInclusion)?;
         }
         let (old, new) = if pr.employer_head.size <= pr.head.size {
             (pr.employer_head, pr.head)

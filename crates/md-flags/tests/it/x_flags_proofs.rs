@@ -3,17 +3,48 @@
 use md_flags::engine::{FlagEngine, FlagKind, Host, IntegrityLevel as L, Observation};
 use md_flags::packages::{Anchors, EvidencePackage, PackageError, Proofs, RecordProof};
 use md_records::chain::Hash;
+use md_records::envelope::{AuthorId, Envelope, KeyId, TimeFields};
+use md_records::tags::{Tag, TagOwner};
 use md_records::merkle::{consistency_proof, inclusion_proof, leaf_hash, root, verify_inclusion, TreeHead};
-use md_types::ids::{DeviceId, EventId, RecordId, Seq};
+use md_types::ids::{DeviceId, EventId, HouseholdId, RecordId, Seq};
 use md_types::time::Timestamp;
 
+/// An envelope of device 7 with record number `seq`; `lamport` varies its content. Signature is not checked by verify.
+pub fn envelope(seq: u64, lamport: u64) -> Envelope {
+    Envelope {
+        id: RecordId::new(DeviceId::from_u128(7), Seq::new(seq)),
+        lamport,
+        prev_hash: [0; 32],
+        schema_version: 1,
+        tag: Tag::new(TagOwner::Records, 0),
+        household: HouseholdId::from_u128(1),
+        author: AuthorId(1),
+        key: KeyId(1),
+        rule_version: 1,
+        times: TimeFields {
+            elapsed_realtime_ms: 1000 * seq,
+            boot_id: 1,
+            wall: Timestamp::from_unix_millis(1_700_000_000_000),
+            gnss: None,
+            last_anchor: None,
+        },
+        place: None,
+        tree_head_seen: None,
+        payload: vec![seq as u8],
+        signature: vec![0; 64],
+    }
+}
+/// Leaf `i` of the test tree holds record number `i + 1`.
+pub fn leaf_of(env: &Envelope) -> Hash {
+    leaf_hash(&env.hash().unwrap())
+}
 fn bytes(i: usize) -> Vec<u8> {
-    format!("record-{i}").into_bytes()
+    envelope(i as u64 + 1, 0).encode().unwrap()
 }
-fn leaves(n: usize) -> Vec<Hash> {
-    (0..n).map(|i| leaf_hash(&bytes(i))).collect()
+pub fn leaves(n: usize) -> Vec<Hash> {
+    (0..n).map(|i| leaf_of(&envelope(i as u64 + 1, 0))).collect()
 }
-fn head(all: &[Hash]) -> TreeHead {
+pub fn head(all: &[Hash]) -> TreeHead {
     TreeHead { size: all.len() as u64, root: root(all) }
 }
 
@@ -22,7 +53,7 @@ pub fn proofs_for(k: usize) -> Proofs {
     let all = leaves(5);
     Proofs {
         records: (0..k)
-            .map(|i| RecordProof { leaf: bytes(i), index: i as u64, path: inclusion_proof(&all, i as u64).unwrap() })
+            .map(|i| RecordProof { envelope: bytes(i), index: i as u64, path: inclusion_proof(&all, i as u64).unwrap() })
             .collect(),
         head: head(&all),
         employer_head: head(&all[..3]),
@@ -70,7 +101,7 @@ fn flags_proofs_inv_002() {
 #[test]
 fn flags_proofs_inv_003() {
     let mut p = proofs_for(2);
-    p.records[1].leaf = b"altered".to_vec();
+    p.records[1].envelope = envelope(2, 99).encode().unwrap();
     assert_eq!(package(p).unwrap_err(), PackageError::BadInclusion);
 }
 
