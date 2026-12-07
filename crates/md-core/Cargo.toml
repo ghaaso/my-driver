@@ -26,6 +26,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 md-records = { workspace = true, features = ["testkit"] }
+md-ffi.workspace = true
 
 [lints]
 workspace = true
