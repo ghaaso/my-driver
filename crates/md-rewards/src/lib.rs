@@ -6,5 +6,6 @@ pub mod ports;
 pub mod progress;
 pub mod rewards;
 pub mod streaks;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;

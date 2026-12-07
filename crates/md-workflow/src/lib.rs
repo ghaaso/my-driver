@@ -9,5 +9,6 @@ pub mod templates;
 pub mod transitions;
 pub mod waivers;
 pub mod wizard;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;

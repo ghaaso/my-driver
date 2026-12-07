@@ -7,5 +7,6 @@ pub mod odometer;
 pub mod ports;
 pub mod price;
 pub mod vehicles;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;

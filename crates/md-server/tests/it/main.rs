@@ -4,6 +4,7 @@ mod server_api;
 mod server_edge;
 mod x_load;
 mod x_ops_scripts;
+mod x_record_kinds_2;
 mod x_server_archive;
 mod x_server_evidence;
 mod x_server_evidence_2;

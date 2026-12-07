@@ -7,5 +7,6 @@ pub mod geofence;
 pub mod ports;
 pub mod release_pin;
 pub mod wifi;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;
