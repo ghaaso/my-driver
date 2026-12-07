@@ -7,7 +7,7 @@ use md_records::ports::{Store, StoreError};
 use md_types::ids::{DeviceId, HouseholdId, RecordId, Seq};
 
 use crate::pool::PgError;
-use crate::rls::{TxFuture, begin, uuid_text};
+use crate::rls::{TxFuture, begin, begin_device_lookup, uuid_text};
 
 pub use md_records::ports::Appended;
 
@@ -399,6 +399,152 @@ impl PgStore {
                     )
                     .await?;
                 row.map(|r| Ok((r.get(0), DeviceId::from_u128(id_from_db(r.get(1))?), r.get(2)))).transpose()
+            })
+        })
+        .await
+    }
+}
+
+/// The live invite of a household (md-x-server-signin): only the hash of its code is stored.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InviteRow {
+    pub code_hash: Vec<u8>,
+    pub created_ms: i64,
+    pub wrong_tries: u8,
+    pub used: bool,
+}
+
+/// Enrols a device inside an open household transaction, unless that device id is already enrolled in any household
+/// (a device belongs to one household: a refresh finds the household from the device alone). `Ok(false)` = refused.
+/// Call it under `serialized`; a lock on the device id also orders two households racing for the same id.
+pub async fn tx_enrol_device(tx: &Transaction<'_>, household: HouseholdId, device: DeviceId, role: &str, public_key: &[u8]) -> Result<bool, PgError> {
+    let (hh, dev) = (uuid_text(household.as_u128()), uuid_text(device.as_u128()));
+    tx.execute("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7002))", &[&dev]).await?;
+    tx.query_one("SELECT set_config('app.device_id', $1, true)", &[&dev]).await?;
+    if tx.query_opt("SELECT 1 FROM md_devices WHERE device_id = $1::text::uuid", &[&dev]).await?.is_some() {
+        return Ok(false);
+    }
+    tx.execute(
+        "INSERT INTO md_devices (household_id, device_id, role, public_key) VALUES ($1::text::uuid, $2::text::uuid, $3, $4)",
+        &[&hh, &dev, &role, &public_key],
+    )
+    .await?;
+    Ok(true)
+}
+
+/// Stores the SHA-256 of an access token (only the hash), inside an open household transaction.
+pub async fn tx_add_token_hash(tx: &Transaction<'_>, household: HouseholdId, device: DeviceId, hash: &[u8; 32]) -> Result<(), PgError> {
+    let (hh, dev, hash) = (uuid_text(household.as_u128()), uuid_text(device.as_u128()), hash.to_vec());
+    tx.execute("INSERT INTO md_tokens (household_id, token_hash, device_id) VALUES ($1::text::uuid, $2, $3::text::uuid)", &[&hh, &hash, &dev]).await?;
+    Ok(())
+}
+
+/// Stores the SHA-256 of a refresh token (only the hash) and when it stops being valid.
+pub async fn tx_add_refresh(tx: &Transaction<'_>, household: HouseholdId, device: DeviceId, hash: &[u8; 32], expires_ms: i64) -> Result<(), PgError> {
+    let (hh, dev, hash) = (uuid_text(household.as_u128()), uuid_text(device.as_u128()), hash.to_vec());
+    tx.execute(
+        "INSERT INTO md_refresh_tokens (household_id, token_hash, device_id, expires_ms) VALUES ($1::text::uuid, $2, $3::text::uuid, $4)",
+        &[&hh, &hash, &dev, &expires_ms],
+    )
+    .await?;
+    Ok(())
+}
+
+/// Spends a refresh token: the stored hash and its device if the token exists, is unused, unexpired at `now_ms` and its
+/// device is active; `None` otherwise. The caller compares the returned hash with its own in constant time. A second
+/// call for the same token finds it used.
+pub async fn tx_take_refresh(tx: &Transaction<'_>, hash: &[u8; 32], now_ms: i64) -> Result<Option<(Vec<u8>, DeviceId)>, PgError> {
+    let hash = hash.to_vec();
+    let row = tx
+        .query_opt(
+            "UPDATE md_refresh_tokens t SET used = true
+             WHERE t.token_hash = $1 AND NOT t.used AND t.expires_ms > $2
+               AND EXISTS (SELECT 1 FROM md_devices d WHERE d.household_id = t.household_id AND d.device_id = t.device_id AND NOT d.revoked)
+             RETURNING t.token_hash, t.device_id::text",
+            &[&hash, &now_ms],
+        )
+        .await?;
+    row.map(|r| Ok((r.get(0), DeviceId::from_u128(id_from_db(r.get(1))?)))).transpose()
+}
+
+/// Makes `code_hash` the household's one live invite (an older one stops working).
+pub async fn tx_put_invite(tx: &Transaction<'_>, household: HouseholdId, code_hash: &[u8; 32], created_ms: i64) -> Result<(), PgError> {
+    let (hh, hash) = (uuid_text(household.as_u128()), code_hash.to_vec());
+    tx.execute(
+        "INSERT INTO md_invites (household_id, code_hash, created_ms) VALUES ($1::text::uuid, $2, $3)
+         ON CONFLICT (household_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_ms = EXCLUDED.created_ms, wrong_tries = 0, used = false",
+        &[&hh, &hash, &created_ms],
+    )
+    .await?;
+    Ok(())
+}
+
+/// The household's invite, if it ever made one.
+pub async fn tx_invite(tx: &Transaction<'_>, household: HouseholdId) -> Result<Option<InviteRow>, PgError> {
+    let hh = uuid_text(household.as_u128());
+    let row = tx.query_opt("SELECT code_hash, created_ms, wrong_tries, used FROM md_invites WHERE household_id = $1::text::uuid", &[&hh]).await?;
+    row.map(|r| {
+        let tries: i32 = r.get(2);
+        Ok(InviteRow { code_hash: r.get(0), created_ms: r.get(1), wrong_tries: u8::try_from(tries).unwrap_or(u8::MAX), used: r.get(3) })
+    })
+    .transpose()
+}
+
+/// Counts one wrong try against the household's invite.
+pub async fn tx_invite_wrong(tx: &Transaction<'_>, household: HouseholdId) -> Result<(), PgError> {
+    let hh = uuid_text(household.as_u128());
+    tx.execute("UPDATE md_invites SET wrong_tries = wrong_tries + 1 WHERE household_id = $1::text::uuid", &[&hh]).await?;
+    Ok(())
+}
+
+/// Marks the household's invite used.
+pub async fn tx_invite_spend(tx: &Transaction<'_>, household: HouseholdId) -> Result<(), PgError> {
+    let hh = uuid_text(household.as_u128());
+    tx.execute("UPDATE md_invites SET used = true WHERE household_id = $1::text::uuid", &[&hh]).await?;
+    Ok(())
+}
+
+/// Stores the owner's passkey (credential id and public key).
+pub async fn tx_owner_passkey(tx: &Transaction<'_>, household: HouseholdId, credential_id: &[u8], public_key: &[u8]) -> Result<(), PgError> {
+    let hh = uuid_text(household.as_u128());
+    tx.execute("INSERT INTO md_owner_passkeys (household_id, credential_id, public_key) VALUES ($1::text::uuid, $2, $3)", &[&hh, &credential_id, &public_key]).await?;
+    Ok(())
+}
+
+/// Stores the result of an attestation check as evidence (one per device, the latest wins). Never a gate.
+pub async fn tx_attestation(tx: &Transaction<'_>, household: HouseholdId, device: DeviceId, outcome: &str, level: &str, detail: &str, at_ms: i64) -> Result<(), PgError> {
+    let (hh, dev) = (uuid_text(household.as_u128()), uuid_text(device.as_u128()));
+    tx.execute(
+        "INSERT INTO md_attestations (household_id, device_id, outcome, level, detail, at_ms) VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6)
+         ON CONFLICT (household_id, device_id) DO UPDATE SET outcome = EXCLUDED.outcome, level = EXCLUDED.level, detail = EXCLUDED.detail, at_ms = EXCLUDED.at_ms",
+        &[&hh, &dev, &outcome, &level, &detail, &at_ms],
+    )
+    .await?;
+    Ok(())
+}
+
+impl PgStore {
+    /// The household an active device belongs to, found from the device id alone (the `device_lookup` policy). `None` for
+    /// an unknown or revoked device, and for an id that more than one household holds.
+    pub async fn device_household(&self, device: DeviceId) -> Result<Option<HouseholdId>, PgError> {
+        let mut client = self.pool.get().await?;
+        let tx = begin_device_lookup(&mut client, device.as_u128()).await?;
+        let dev = uuid_text(device.as_u128());
+        let rows = tx.query("SELECT household_id::text FROM md_devices WHERE device_id = $1::text::uuid AND NOT revoked", &[&dev]).await?;
+        tx.commit().await?;
+        match rows.as_slice() {
+            [row] => Ok(Some(HouseholdId::from_u128(id_from_db(row.get(0))?))),
+            _ => Ok(None),
+        }
+    }
+
+    /// The attestation evidence of a device as `(outcome, level, detail)`.
+    pub async fn attestation(&self, household: HouseholdId, device: DeviceId) -> Result<Option<(String, String, String)>, PgError> {
+        let dev = uuid_text(device.as_u128());
+        self.scoped(household, move |tx| {
+            Box::pin(async move {
+                let row = tx.query_opt("SELECT outcome, level, detail FROM md_attestations WHERE device_id = $1::text::uuid", &[&dev]).await?;
+                Ok(row.map(|r| (r.get(0), r.get(1), r.get(2))))
             })
         })
         .await

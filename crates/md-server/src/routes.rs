@@ -1,7 +1,7 @@
 //! Owner unit: md-server-api
 //! Module `routes` of md-server: the handlers of the md-wire `/v1` routes. Deny by default: every household route checks the
 //! caller's household against the path, and every route that changes or reveals another person's data checks the caller's
-//! role (md-identity `Role`) first. The four sign-in routes answer 501 until a passkey verifier and token issuer exist.
+//! role (md-identity `Role`) first. The four sign-in routes and the invites route are in `signin` (md-x-server-signin).
 // The acceptance order, upload times, push tokens and notices live behind `ServerState`: `PgState` (md-store-pg) in the
 // server, `MemState` for tests. Chunks are still in memory (md-x-server-archive). The `Idempotency-Key` header is required
 // but replays are not cached: uploads are idempotent per (device, seq) by themselves.
@@ -755,10 +755,6 @@ async fn min_version(State(api): State<Arc<Api>>) -> Json<MinVersionResponse> {
     Json(MinVersionResponse { min_app_version: api.min_app_version.clone() })
 }
 
-async fn not_implemented() -> ApiError {
-    ApiError(StatusCode::NOT_IMPLEMENTED, "not-implemented", "Sign-in is not available on this server yet")
-}
-
 /// Every mutating request carries an `Idempotency-Key` (ADR-004 D9).
 async fn require_idempotency_key(req: Request, next: Next) -> Response {
     if req.method() != axum::http::Method::GET {
@@ -792,6 +788,7 @@ async fn resolve_caller(State(api): State<Arc<Api>>, mut req: Request, next: Nex
 
 /// The `/v1` router. Wrap it with `edge::edge_stack` for the edge limits.
 pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
+    let sessions_for_signin = sessions.clone();
     let authed = Router::new()
         .route("/v1/households/{household_id}/records", post(upload).get(pull))
         .route("/v1/households/{household_id}/tree-head", get(tree_head_route))
@@ -807,10 +804,414 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .layer(from_fn_with_state(sessions, require_bearer));
     Router::new()
         .route("/v1/min-version", get(min_version))
-        .route("/v1/enrol/owner", post(not_implemented))
-        .route("/v1/enrol/driver", post(not_implemented))
-        .route("/v1/auth/nonce", post(not_implemented))
-        .route("/v1/auth/refresh", post(not_implemented))
+        .merge(signin::routes(api.clone(), sessions_for_signin))
         .merge(authed)
         .with_state(api)
+}
+
+/// Sign-in (md-x-server-signin; ARCHITECTURE F10, ADR-007 D1, D8, D9): owner and driver enrolment, nonces, refresh, and the
+/// owner's invites. Nothing here parses or signs on its own: passkeys and invites are md-identity's, attestation is
+/// md-integrity's, signatures are p256's, and every row lives in PostgreSQL behind row level security.
+pub mod signin {
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex, PoisonError},
+    };
+
+    use axum::{
+        Extension, Json, Router,
+        body::Bytes,
+        extract::{Path, State},
+        http::{HeaderMap, StatusCode, header},
+        middleware::{from_fn, from_fn_with_state},
+        response::{IntoResponse, Response},
+        routing::post,
+    };
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+    use md_identity::{
+        invite::{Invite, InviteError, parse_qr},
+        passkey::OwnerAccount,
+    };
+    use md_integrity::attestation::{Expected, RevocationCache, TrustRoot, assess, verify};
+    use md_store_pg::store::{
+        InviteRow, PgStore, tx_add_refresh, tx_add_token_hash, tx_attestation, tx_enrol_device, tx_invite, tx_invite_spend, tx_invite_wrong,
+        tx_owner_passkey, tx_put_invite, tx_take_refresh,
+    };
+    use md_types::{
+        ids::{DeviceId, HouseholdId},
+        time::Timestamp,
+    };
+    use md_wire::dto::{EnrolDriverRequest, EnrolOwnerRequest, InviteResponse, NonceResponse, RefreshRequest, SessionTokens};
+    use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
+    use serde::Deserialize;
+
+    use super::{ApiError, ApiResult, Caller, INTERNAL, codec, owner_household, require_idempotency_key, resolve_caller, unavailable};
+    use crate::auth::{Session, Sessions, ct_eq, require_bearer, token_hash};
+
+    /// Access tokens work this long.
+    pub const ACCESS_TTL_S: u32 = 900;
+    const REFRESH_TTL_MS: i64 = 30 * 24 * 3_600_000;
+    const NONCE_TTL_MS: i64 = 5 * 60_000;
+    /// Nonces are handed to anyone, so the table that holds them is bounded.
+    const MAX_NONCES: usize = 10_000;
+    const MAX_CREDENTIAL_BYTES: usize = 1024;
+    const MAX_KEY_BYTES: usize = 128;
+    const MAX_CERT_BYTES: usize = 16 * 1024;
+    const MAX_CHAIN: usize = 8;
+    const INVITE_TTL_S: u32 = 600;
+    /// 32 symbols (no 0, 1, I, O), so a random byte maps to one without bias.
+    const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    const NOT_CONFIGURED: ApiError = ApiError(StatusCode::SERVICE_UNAVAILABLE, "sign-in-unavailable", "Sign-in is not configured on this server");
+    const CREDENTIAL_REFUSED: ApiError = ApiError(StatusCode::UNAUTHORIZED, "credential-refused", "Passkey credential refused");
+    const INVITE_REFUSED: ApiError = ApiError(StatusCode::FORBIDDEN, "invite-refused", "Invite refused");
+    const REFRESH_REFUSED: ApiError = ApiError(StatusCode::UNAUTHORIZED, "refresh-refused", "Refresh refused");
+    const DEVICE_EXISTS: ApiError = ApiError(StatusCode::CONFLICT, "device-exists", "This device id is already enrolled");
+    const BAD_DEVICE_KEY: ApiError = ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-device-key", "Device public key refused");
+    const TOO_MANY_NONCES: ApiError = ApiError(StatusCode::TOO_MANY_REQUESTS, "too-many-nonces", "Too many open nonces, retry later");
+
+    /// What the server checks an enrolment's attestation against; it is passed in when the server is built.
+    // shortcut: the revocation list is fixed at build time; wrap it in a lock and refresh it daily (UR-15) when the fetcher exists.
+    pub struct AttestationPolicy {
+        pub roots: Vec<TrustRoot>,
+        pub revocation: RevocationCache,
+        pub package_name: String,
+        pub signing_cert_sha256: [u8; 32],
+    }
+
+    /// The result of an attestation check, kept as evidence. Never a gate (ARCHITECTURE F11, ADR-007 P-2).
+    struct Evidence {
+        outcome: &'static str,
+        level: String,
+        detail: String,
+    }
+
+    /// The server side of sign-in: the database, the clock, the optional attestation policy, and the open nonces (hashes
+    /// only, in memory: a nonce lives five minutes and a restart just makes the device ask again).
+    pub struct SignIn {
+        store: PgStore,
+        clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
+        attestation: Option<AttestationPolicy>,
+        nonces: Mutex<HashMap<[u8; 32], i64>>,
+    }
+
+    impl SignIn {
+        pub fn new(store: PgStore, clock: Arc<dyn Fn() -> Timestamp + Send + Sync>) -> Self {
+            Self { store, clock, attestation: None, nonces: Mutex::default() }
+        }
+
+        #[must_use]
+        pub fn with_attestation(mut self, policy: AttestationPolicy) -> Self {
+            self.attestation = Some(policy);
+            self
+        }
+
+        pub(crate) fn now_ms(&self) -> i64 {
+            (self.clock)().unix_millis()
+        }
+
+        fn issue_nonce(&self) -> ApiResult<[u8; 32]> {
+            let nonce = random32()?;
+            let now = self.now_ms();
+            let mut open = self.nonces.lock().unwrap_or_else(PoisonError::into_inner);
+            open.retain(|_, expires| *expires > now);
+            if open.len() >= MAX_NONCES {
+                return Err(TOO_MANY_NONCES);
+            }
+            open.insert(token_hash(&nonce), now + NONCE_TTL_MS);
+            Ok(nonce)
+        }
+
+        /// Spends a nonce: true once, and only before it expires.
+        fn take_nonce(&self, nonce: &[u8]) -> bool {
+            let now = self.now_ms();
+            let expires = self.nonces.lock().unwrap_or_else(PoisonError::into_inner).remove(&token_hash(nonce));
+            expires.is_some_and(|e| e > now)
+        }
+
+        /// Checks an enrolment's attestation (a JSON `{"nonce", "chain"}`); `None` if the request carried none.
+        fn check_attestation(&self, raw: Option<&str>) -> Option<Evidence> {
+            let raw = raw?;
+            let failed = |detail: &str| Some(Evidence { outcome: "failed", level: "None".to_owned(), detail: detail.to_owned() });
+            let Some(policy) = &self.attestation else {
+                return Some(Evidence { outcome: "not_checked", level: "None".to_owned(), detail: "no attestation policy is configured".to_owned() });
+            };
+            let Ok(doc) = codec::parse_json::<AttestationDoc>(raw.as_bytes()) else { return failed("malformed attestation") };
+            let Ok(nonce) = codec::b64_decode(&doc.nonce, "nonce", 32) else { return failed("malformed challenge") };
+            if doc.chain.len() > MAX_CHAIN {
+                return failed("chain too long");
+            }
+            let Ok(chain) = doc.chain.iter().map(|c| codec::b64_decode(c, "certificate", MAX_CERT_BYTES)).collect::<Result<Vec<_>, _>>() else {
+                return failed("malformed certificate");
+            };
+            if !self.take_nonce(&nonce) {
+                return failed("challenge was not issued, is used or expired");
+            }
+            let refs: Vec<&[u8]> = chain.iter().map(Vec::as_slice).collect();
+            let expected = Expected { challenge: &nonce, package_name: &policy.package_name, signing_cert_sha256: policy.signing_cert_sha256 };
+            let result = verify(&refs, &policy.roots, &policy.revocation, &expected, (self.clock)());
+            let level = format!("{:?}", assess(&result).level);
+            Some(match result {
+                Ok(_) => Evidence { outcome: "verified", level, detail: String::new() },
+                Err(e) => Evidence { outcome: "failed", level, detail: e.to_string() },
+            })
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct AttestationDoc {
+        nonce: String,
+        chain: Vec<String>,
+    }
+
+    /// The text of `EnrolOwnerRequest.passkey_credential`: the credential manager's output, the recovery codes the phone made,
+    /// and the passkey's signature over a nonce from `/v1/auth/nonce`.
+    #[derive(Deserialize)]
+    struct PasskeyCredential {
+        credential_id: String,
+        public_key: String,
+        recovery_codes: Vec<String>,
+        nonce: String,
+        assertion: String,
+    }
+
+    fn random32() -> ApiResult<[u8; 32]> {
+        let mut b = [0u8; 32];
+        getrandom::fill(&mut b).map_err(|_| INTERNAL)?;
+        Ok(b)
+    }
+
+    fn random_token() -> ApiResult<String> {
+        Ok(URL_SAFE_NO_PAD.encode(random32()?))
+    }
+
+    fn random_code() -> ApiResult<String> {
+        let mut b = [0u8; 10];
+        getrandom::fill(&mut b).map_err(|_| INTERNAL)?;
+        Ok(b.iter().map(|x| char::from(CODE_ALPHABET.get(usize::from(x & 31)).copied().unwrap_or(b'A'))).collect())
+    }
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// A device public key as the SEC1 bytes, only if it is a valid P-256 point.
+    fn device_key(b64: &str) -> ApiResult<Vec<u8>> {
+        let bytes = codec::b64_decode(b64, "device_public_key", MAX_KEY_BYTES)?;
+        VerifyingKey::from_sec1_bytes(&bytes).map_err(|_| BAD_DEVICE_KEY)?;
+        Ok(bytes)
+    }
+
+    fn bearer(headers: &HeaderMap) -> Option<&[u8]> {
+        headers.get(header::AUTHORIZATION)?.as_bytes().strip_prefix(b"Bearer ")
+    }
+
+    /// The router state: the handlers need the `Api` (directory) and the sessions (and through them the sign-in).
+    #[derive(Clone)]
+    struct Cx {
+        api: Arc<super::Api>,
+        sessions: Arc<Sessions>,
+    }
+
+    impl Cx {
+        fn sign_in(&self) -> ApiResult<Arc<SignIn>> {
+            self.sessions.sign_in().cloned().ok_or(NOT_CONFIGURED)
+        }
+    }
+
+    /// Mints an access and a refresh token for `device` inside the open household transaction (hashes only reach the database).
+    async fn store_tokens(
+        tx: &deadpool_postgres::Transaction<'_>,
+        household: HouseholdId,
+        device: DeviceId,
+        access: &str,
+        refresh: &str,
+        now_ms: i64,
+    ) -> Result<(), md_store_pg::pool::PgError> {
+        tx_add_token_hash(tx, household, device, &token_hash(access.as_bytes())).await?;
+        tx_add_refresh(tx, household, device, &token_hash(refresh.as_bytes()), now_ms + REFRESH_TTL_MS).await
+    }
+
+    /// The tokens as the response, with the access token admitted to the sessions at once.
+    fn respond(si: &SignIn, sessions: &Sessions, household: HouseholdId, access: String, refresh: String, now_ms: i64) -> Response {
+        let expires = now_ms + i64::from(ACCESS_TTL_S) * 1000;
+        sessions.issue(token_hash(access.as_bytes()), Session { household }, expires, si.now_ms());
+        Json(SessionTokens { access_token: access, refresh_token: refresh, expires_in_s: ACCESS_TTL_S, household_id: codec::id_to_hex(household.as_u128()) })
+            .into_response()
+    }
+
+    async fn run_attestation(si: &Arc<SignIn>, raw: Option<String>) -> ApiResult<Option<Evidence>> {
+        let si = si.clone();
+        tokio::task::spawn_blocking(move || si.check_attestation(raw.as_deref())).await.map_err(|_| INTERNAL)
+    }
+
+    async fn enrol_owner(State(cx): State<Cx>, body: Bytes) -> ApiResult<Response> {
+        let req: EnrolOwnerRequest = codec::parse_json(&body)?;
+        let si = cx.sign_in()?;
+        let device = codec::device_id_from_hex(&req.device_id)?;
+        let key = device_key(&req.device_public_key)?;
+        // The passkey: md-identity checks the credential, then the passkey must sign a server nonce (single use).
+        let cred: PasskeyCredential = codec::parse_json(req.passkey_credential.as_bytes()).map_err(|_| CREDENTIAL_REFUSED)?;
+        let credential_id = codec::b64_decode(&cred.credential_id, "credential_id", MAX_CREDENTIAL_BYTES).map_err(|_| CREDENTIAL_REFUSED)?;
+        let passkey_key = codec::b64_decode(&cred.public_key, "public_key", MAX_KEY_BYTES).map_err(|_| CREDENTIAL_REFUSED)?;
+        let nonce = codec::b64_decode(&cred.nonce, "nonce", 32).map_err(|_| CREDENTIAL_REFUSED)?;
+        let assertion = codec::b64_decode(&cred.assertion, "assertion", MAX_KEY_BYTES).map_err(|_| CREDENTIAL_REFUSED)?;
+        let account = OwnerAccount::sign_up(&credential_id, &passkey_key, &cred.recovery_codes).map_err(|_| CREDENTIAL_REFUSED)?;
+        if !si.take_nonce(&nonce) || account.verify_assertion(&nonce, &assertion).is_err() {
+            return Err(CREDENTIAL_REFUSED);
+        }
+        let evidence = run_attestation(&si, req.attestation).await?;
+        let household = HouseholdId::from_u128(u128::from_be_bytes(random32()?.first_chunk().copied().ok_or(INTERNAL)?));
+        let (access, refresh) = (random_token()?, random_token()?);
+        let now = si.now_ms();
+        let (a, r) = (access.clone(), refresh.clone());
+        let done = si
+            .store
+            .serialized(household, move |tx| {
+                Box::pin(async move {
+                    if !tx_enrol_device(tx, household, device, "owner", &key).await? {
+                        return Ok(Err(DEVICE_EXISTS));
+                    }
+                    tx_owner_passkey(tx, household, &credential_id, &passkey_key).await?;
+                    if let Some(e) = evidence {
+                        tx_attestation(tx, household, device, e.outcome, &e.level, &e.detail, now).await?;
+                    }
+                    store_tokens(tx, household, device, &a, &r, now).await?;
+                    Ok(Ok(()))
+                })
+            })
+            .await
+            .map_err(unavailable)?;
+        done?;
+        Ok(respond(&si, &cx.sessions, household, access, refresh, now))
+    }
+
+    /// The invite as md-identity checks it: the stored hash of the code stands in for the code (64 hex digits are a valid
+    /// code), and the wrong tries already spent are replayed, so `redeem` keeps the 10-minute and 5-try rules.
+    fn rebuild_invite(household: HouseholdId, row: &InviteRow) -> Option<Invite> {
+        let created = Timestamp::from_unix_millis(row.created_ms);
+        let mut invite = Invite::issue(household, &hex(&row.code_hash), created).ok()?;
+        for _ in 0..row.wrong_tries {
+            let _ = invite.redeem("", created);
+        }
+        Some(invite)
+    }
+
+    async fn enrol_driver(State(cx): State<Cx>, body: Bytes) -> ApiResult<Response> {
+        let req: EnrolDriverRequest = codec::parse_json(&body)?;
+        let si = cx.sign_in()?;
+        let device = codec::device_id_from_hex(&req.device_id)?;
+        let key = device_key(&req.device_public_key)?;
+        // The invite code is the text of the QR (it names the household); a bare code cannot say which household it is for.
+        let (household, code) = parse_qr(&req.invite_code).map_err(|_| INVITE_REFUSED)?;
+        let presented = hex(&token_hash(code.as_bytes()));
+        let evidence = run_attestation(&si, req.attestation).await?;
+        let (access, refresh) = (random_token()?, random_token()?);
+        let now = si.now_ms();
+        let (a, r) = (access.clone(), refresh.clone());
+        let done = si
+            .store
+            .serialized(household, move |tx| {
+                Box::pin(async move {
+                    let Some(row) = tx_invite(tx, household).await? else { return Ok(Err(INVITE_REFUSED)) };
+                    let Some(mut invite) = rebuild_invite(household, &row).filter(|_| !row.used) else { return Ok(Err(INVITE_REFUSED)) };
+                    match invite.redeem(&presented, Timestamp::from_unix_millis(now)) {
+                        Ok(_) => {}
+                        Err(InviteError::WrongCode) => {
+                            tx_invite_wrong(tx, household).await?; // committed: the try is spent even though the request fails
+                            return Ok(Err(INVITE_REFUSED));
+                        }
+                        Err(_) => return Ok(Err(INVITE_REFUSED)),
+                    }
+                    if !tx_enrol_device(tx, household, device, "driver", &key).await? {
+                        return Ok(Err(DEVICE_EXISTS));
+                    }
+                    tx_invite_spend(tx, household).await?;
+                    if let Some(e) = evidence {
+                        tx_attestation(tx, household, device, e.outcome, &e.level, &e.detail, now).await?;
+                    }
+                    store_tokens(tx, household, device, &a, &r, now).await?;
+                    Ok(Ok(()))
+                })
+            })
+            .await
+            .map_err(unavailable)?;
+        done?;
+        Ok(respond(&si, &cx.sessions, household, access, refresh, now))
+    }
+
+    async fn nonce(State(cx): State<Cx>) -> ApiResult<Response> {
+        let nonce = cx.sign_in()?.issue_nonce()?;
+        Ok(Json(NonceResponse { nonce: codec::b64_encode(&nonce) }).into_response())
+    }
+
+    /// Refresh: the device's P-256 signature over a fresh nonce, plus the current refresh token as the bearer. Every refusal
+    /// is the same answer. The refresh token is single use: the new pair replaces it.
+    async fn refresh(State(cx): State<Cx>, headers: HeaderMap, body: Bytes) -> ApiResult<Response> {
+        let req: RefreshRequest = codec::parse_json(&body)?;
+        let si = cx.sign_in()?;
+        let device = codec::device_id_from_hex(&req.device_id)?;
+        let nonce = codec::b64_decode(&req.nonce, "nonce", 32).map_err(|_| REFRESH_REFUSED)?;
+        let signature = codec::b64_decode(&req.signature, "signature", MAX_KEY_BYTES).map_err(|_| REFRESH_REFUSED)?;
+        let presented = token_hash(bearer(&headers).ok_or(REFRESH_REFUSED)?);
+        let household = si.store.device_household(device).await.map_err(unavailable)?.ok_or(REFRESH_REFUSED)?;
+        let key = cx.api.directory.device_key(household, device).await.ok_or(REFRESH_REFUSED)?;
+        // The nonce is spent before the signature is checked, so a replayed request never gets a second try.
+        if !si.take_nonce(&nonce) {
+            return Err(REFRESH_REFUSED);
+        }
+        let signature = Signature::from_slice(&signature).map_err(|_| REFRESH_REFUSED)?;
+        key.verify(&nonce, &signature).map_err(|_| REFRESH_REFUSED)?;
+        let (access, refresh) = (random_token()?, random_token()?);
+        let now = si.now_ms();
+        let (a, r) = (access.clone(), refresh.clone());
+        let done = si
+            .store
+            .serialized(household, move |tx| {
+                Box::pin(async move {
+                    match tx_take_refresh(tx, &presented, now).await? {
+                        Some((stored, owner)) if owner == device && ct_eq(&stored, &presented) => {}
+                        _ => return Ok(Err(REFRESH_REFUSED)),
+                    }
+                    store_tokens(tx, household, device, &a, &r, now).await?;
+                    Ok(Ok(()))
+                })
+            })
+            .await
+            .map_err(unavailable)?;
+        done?;
+        Ok(respond(&si, &cx.sessions, household, access, refresh, now))
+    }
+
+    /// `POST /v1/households/{household_id}/invites`: the household owner makes the one live invite (an older one stops working).
+    async fn create_invite(State(cx): State<Cx>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> ApiResult<Response> {
+        let household = owner_household(&caller, &h)?;
+        let si = cx.sign_in()?;
+        let code = random_code()?;
+        let now = si.now_ms();
+        let invite = Invite::issue(household, &code, Timestamp::from_unix_millis(now)).map_err(|_| INTERNAL)?;
+        let hash = token_hash(code.as_bytes());
+        si.store
+            .serialized(household, move |tx| Box::pin(async move { tx_put_invite(tx, household, &hash, now).await }))
+            .await
+            .map_err(unavailable)?;
+        Ok(Json(InviteResponse { code, qr_payload: invite.qr_payload(), expires_in_s: INVITE_TTL_S }).into_response())
+    }
+
+    /// The five sign-in routes, to merge into the `/v1` router.
+    pub fn routes(api: Arc<super::Api>, sessions: Arc<Sessions>) -> Router<Arc<super::Api>> {
+        let cx = Cx { api: api.clone(), sessions: sessions.clone() };
+        let open = Router::new()
+            .route("/v1/enrol/owner", post(enrol_owner))
+            .route("/v1/enrol/driver", post(enrol_driver))
+            .route("/v1/auth/nonce", post(nonce))
+            .route("/v1/auth/refresh", post(refresh))
+            .layer(from_fn(require_idempotency_key));
+        let invites = Router::new()
+            .route("/v1/households/{household_id}/invites", post(create_invite))
+            .layer(from_fn(require_idempotency_key))
+            .layer(from_fn_with_state(api, resolve_caller))
+            .layer(from_fn_with_state(sessions, require_bearer));
+        open.merge(invites).with_state(cx)
+    }
 }

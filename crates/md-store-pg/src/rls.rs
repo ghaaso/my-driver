@@ -128,7 +128,64 @@ GRANT SELECT, INSERT ON md_records TO md_app;",
             "SELECT, INSERT, UPDATE"
         ),
     },
+    // 1010 to 1014: sign-in (md-x-server-signin). Single-use refresh tokens (hashes only), the one live invite per
+    // household (hash of the code only), the owner's passkey, attestation evidence, and the device lookup.
+    Migration {
+        number: 1010,
+        sql: tenant_table!(
+            "md_refresh_tokens",
+            "household_id uuid NOT NULL, token_hash bytea NOT NULL CHECK (length(token_hash) = 32), device_id uuid NOT NULL,
+  expires_ms bigint NOT NULL, used boolean NOT NULL DEFAULT false, PRIMARY KEY (household_id, token_hash)",
+            "SELECT, INSERT, UPDATE"
+        ),
+    },
+    Migration {
+        number: 1011,
+        sql: tenant_table!(
+            "md_invites",
+            "household_id uuid NOT NULL PRIMARY KEY, code_hash bytea NOT NULL CHECK (length(code_hash) = 32), created_ms bigint NOT NULL,
+  wrong_tries integer NOT NULL DEFAULT 0, used boolean NOT NULL DEFAULT false",
+            "SELECT, INSERT, UPDATE"
+        ),
+    },
+    Migration {
+        number: 1012,
+        sql: tenant_table!(
+            "md_owner_passkeys",
+            "household_id uuid NOT NULL, credential_id bytea NOT NULL, public_key bytea NOT NULL, PRIMARY KEY (household_id, credential_id)",
+            "SELECT, INSERT"
+        ),
+    },
+    Migration {
+        number: 1013,
+        sql: tenant_table!(
+            "md_attestations",
+            "household_id uuid NOT NULL, device_id uuid NOT NULL, outcome text NOT NULL, level text NOT NULL, detail text NOT NULL,
+  at_ms bigint NOT NULL, PRIMARY KEY (household_id, device_id)",
+            "SELECT, INSERT, UPDATE"
+        ),
+    },
+    // A refresh names only the device: a transaction that set `app.device_id` (and no household) may read that device's
+    // row, which tells it the household. Reads only; every other statement still needs the household.
+    Migration {
+        number: 1014,
+        sql: "
+CREATE POLICY device_lookup ON md_devices FOR SELECT
+  USING (device_id = nullif(current_setting('app.device_id', true), '')::uuid);",
+    },
 ];
+
+/// The transaction setting the `device_lookup` policy reads.
+pub const DEVICE_SETTING: &str = "app.device_id";
+
+/// A transaction as the non-owner role with no household, only `app.device_id` set: it can read that device's row (and no
+/// other row of any table) to learn the household.
+pub(crate) async fn begin_device_lookup(client: &mut deadpool_postgres::Object, device: u128) -> Result<Transaction<'_>, PgError> {
+    let tx = client.transaction().await?;
+    tx.batch_execute(&format!("SET LOCAL ROLE {APP_ROLE}")).await?;
+    tx.query_one("SELECT set_config($1, $2, true)", &[&DEVICE_SETTING, &uuid_text(device)]).await?;
+    Ok(tx)
+}
 
 /// A transaction body: borrows the open transaction and returns a boxed future (std only, no extra crate).
 pub type TxFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, PgError>> + Send + 'a>>;
