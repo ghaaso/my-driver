@@ -97,9 +97,10 @@ pub trait Directory: Send + Sync {
     fn owner_devices(&self, _household: HouseholdId) -> BoxFuture<'_, Vec<DeviceId>> {
         Box::pin(async { Vec::new() })
     }
-    /// The role of an active device of the household (md-x-server-evidence: the evidence reader uses a record only when a
-    /// device of the right role signed it). The default knows none, so a directory of fixed tokens gives every record the
-    /// "wrong role" answer and the reader skips it.
+    /// The role of a device of the household, active or since revoked (the evidence reader uses a record only when a device of
+    /// the right role signed it; a revoked device can no longer upload, so what it signed was stored while it was active).
+    /// `None` for a device never in the household. The default knows none, so a directory of fixed tokens gives every record
+    /// the "wrong role" answer and the reader skips it.
     fn device_role(&self, _household: HouseholdId, _device: DeviceId) -> BoxFuture<'_, Option<Role>> {
         Box::pin(async { None })
     }
@@ -608,9 +609,19 @@ impl Directory for PgDirectory {
 
     fn device_role(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<Role>> {
         Box::pin(async move {
-            // The lookup runs scoped to the household (row-level security): a device of another household is not found.
-            let row = self.store.active_device(household, device).await.ok()??;
-            role_from_db(&row.role)
+            // Scoped to the household (row-level security): a device of another household is not found. Revoked rows count.
+            // shortcut: the table keeps no revocation time, so every record of a revoked device keeps its role.
+            let dev = format!("{:032x}", device.as_u128());
+            let role: Option<String> = self
+                .store
+                .scoped(household, move |tx| {
+                    Box::pin(async move {
+                        Ok(tx.query_opt("SELECT role FROM md_devices WHERE device_id = $1::text::uuid", &[&dev]).await?.map(|r| r.get(0)))
+                    })
+                })
+                .await
+                .ok()?;
+            role_from_db(&role?)
         })
     }
 }
@@ -1949,7 +1960,30 @@ GRANT ", $grants, " ON ", $table, " TO md_app;"
                 "SELECT, INSERT, UPDATE (closed_ms)"
             ),
         ),
+        // 2004 (md-x-server-evidence-2): lets the server find every household at start without the app role reading across
+        // them (the pattern of migrations 1015 and 1017); it returns household ids and nothing else.
+        (
+            2004,
+            "CREATE FUNCTION md_all_households() RETURNS SETOF uuid
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ SELECT DISTINCT household_id FROM public.md_devices $f$;
+REVOKE ALL ON FUNCTION md_all_households() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION md_all_households() TO md_app;",
+        ),
     ];
+
+    /// Every household that has a device, for the flag pass's restart seed.
+    pub async fn all_households(store: &md_store_pg::store::PgStore) -> Result<Vec<HouseholdId>, PgError> {
+        // Scoped to no real household: the function reads across households itself and returns only their ids.
+        let ids: Vec<String> = store
+            .scoped(HouseholdId::from_u128(0), move |tx| {
+                Box::pin(async move { Ok(tx.query("SELECT md_all_households()::text", &[]).await?.iter().map(|r| r.get(0)).collect()) })
+            })
+            .await?;
+        ids.iter()
+            .map(|i| u128::from_str_radix(&i.replace('-', ""), 16).map(HouseholdId::from_u128).map_err(|_| PgError::Refused("household id".into())))
+            .collect()
+    }
 
     /// Applies this area's migrations not yet applied (run md-store-pg's `migrate` first: it creates the `md_app` role).
     pub async fn migrate_edge(pool: &Pool) -> Result<usize, PgError> {
@@ -2712,6 +2746,18 @@ pub mod flags {
                 planned.remove(&household);
             }
             evidence
+        }
+
+        /// After a restart: reads each household's stored log once so the sweep covers every household with a shift plan, with
+        /// no new upload. The open-duty set is not rebuilt: duty state is kept only in memory (the duty route stores nothing), so
+        /// the no-location watch starts again with the driver's next duty start. A household that cannot be read is logged.
+        pub async fn seed(&self, api: &Api, households: &[HouseholdId]) {
+            for household in households {
+                match api.state.records(*household).await {
+                    Ok(envs) => drop(self.read(api, *household, &envs, (api.clock)()).await),
+                    Err(e) => tracing::warn!("flag seed could not read a household: {}", e.2),
+                }
+            }
         }
 
         /// Raises one observation through the owner watchdog. If it starts a push, every owner device of the household gets
@@ -4028,6 +4074,9 @@ pub mod app {
         let media = Arc::new(media::Media::new(archive_for_media, pg_state_for_media, pg_state_for_flags, clock.clone()));
         api = api.with_media(media.clone());
         let api = Arc::new(api);
+        if let Some(flags) = api.flags() {
+            flags.seed(&api, &idem::all_households(&store).await.map_err(db)?).await;
+        }
         let mut handles = vec![jobs::spawn_token_purge(store, clock.clone(), jobs::DAILY)];
         handles.push(jobs::spawn_flag_sweep(api.clone(), flags::SWEEP_EVERY));
         handles.push(media::spawn_sweep(media, media::SWEEP_EVERY));
