@@ -1,0 +1,38 @@
+{
+  "unit": "md-x-server-evidence",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-core-records"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "a real `EvidenceReader` for md-x-server-flags' flag pass (`with_reader`, crates/md-server/src/routes.rs), made the default in `build_server`, that decodes the md-x-record-kinds kinds from the household's stored envelopes and still includes today's chain-break check (`chain_evidence`): evidence packages are checked with `EvidencePackage::verify` (a package that fails is a hard observation, never trusted); flag raised and flag closed records give the stored flag open and close times and the photos each flag cites; duty started records plus the owner's latest shift plan raise `md_notify` `Kind::NoDutyStart` when duty has not started by the planned time (injected clock); a failed face-check result raises `Kind::FailedFaceCheck`. Everything still goes through the Watchdog, and the server still writes no household record (ADR-009 AD-8 conflict 7)",
+    "md-x-server-media's deletion job then works on real data: a face-check photo cited by a stored open flag is kept, one cited by a closed flag goes 30 days after the close; the 30-days-after-upload backstop stays for photos no flag cites",
+    "final pay (ADR-009 AD-8 conflict 6): when an upload contains a final-pay record, the server recomputes `md_ledger::final_pay::settle` from its signed `FinalInput` and refuses the upload with 409 and a stable problem type if the figure differs; nothing from that upload is stored",
+    "a record of a kind the server does not know, or a newer version, is stored as today and skipped by the reader, never refused, so newer phones keep syncing",
+    "md-server gains md-attendance, md-face and md-ledger as path dependencies if missing (workspace crates; no new external crate). A migration, only if needed, goes in md-server-edge's range (raise `used` from 4)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_evidence.rs",
+    "ids": [
+      "server_evidence_inv_001",
+      "server_evidence_inv_002",
+      "server_evidence_inv_003",
+      "server_evidence_inv_004",
+      "server_evidence_inv_005",
+      "server_evidence_inv_006"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, cap 460 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-x-server-flags' hand-back notes (b) and (c) and ADR-009 AD-8 conflict 6. Tests build their records with md-x-core-records' md-core functions, so they prove what a real phone writes is what the server reads: server_evidence_inv_001 = a flag raised then closed by the owner's device gives stored open and close times, and a face-check photo it cites is kept while open and deleted 30 days after the close (injected clock); server_evidence_inv_002 = with a shift plan and no duty start by the planned time, each owner device gets one NoDutyStart notice, and none when duty started in time; server_evidence_inv_003 = a failed face-check result gives one FailedFaceCheck notice; server_evidence_inv_004 = an evidence package that fails `verify` gives a hard observation and is not trusted; server_evidence_inv_005 = an upload whose final-pay figure differs from `settle` of its input is refused with 409 and nothing is stored, while a matching one is accepted; server_evidence_inv_006 = a record of an unknown kind or newer version is stored and skipped, and the upload succeeds. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}
