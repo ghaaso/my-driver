@@ -1499,6 +1499,7 @@ version = "0.0.0"
 dependencies = [
  "insta",
  "jiff",
+ "md-records",
  "md-types",
  "thiserror 2.0.21",
 ]
@@ -1537,6 +1538,7 @@ name = "md-face"
 version = "0.0.0"
 dependencies = [
  "insta",
+ "md-records",
  "md-types",
  "thiserror 2.0.21",
 ]
@@ -1612,6 +1614,7 @@ name = "md-ledger"
 version = "0.0.0"
 dependencies = [
  "insta",
+ "md-records",
  "md-types",
  "proptest",
  "sha2",
@@ -1682,6 +1685,11 @@ dependencies = [
  "ecdsa",
  "hex",
  "insta",
+ "jiff",
+ "md-attendance",
+ "md-face",
+ "md-flags",
+ "md-ledger",
  "md-types",
  "minicbor",
  "p256",
