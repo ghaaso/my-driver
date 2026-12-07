@@ -10,6 +10,9 @@ crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
 md-types.workspace = true
+md-core.workspace = true
+md-records.workspace = true
+p256.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
