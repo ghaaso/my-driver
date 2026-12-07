@@ -2,18 +2,14 @@
 //! Module `store` of md-store-pg: the household-scoped record store, and the per-household single writer (G-16).
 
 use deadpool_postgres::{Pool, Transaction};
+use tokio::runtime::Handle;
+use md_records::ports::{Store, StoreError};
 use md_types::ids::{DeviceId, HouseholdId, RecordId, Seq};
 
 use crate::pool::PgError;
 use crate::rls::{TxFuture, begin, uuid_text};
 
-/// What an append did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Appended {
-    New,
-    /// The same `(device_id, seq)` with the same bytes was already there (idempotent apply).
-    Duplicate,
-}
+pub use md_records::ports::Appended;
 
 /// The PostgreSQL record store. Every call names its household; the database, not this code, keeps households apart.
 #[derive(Clone)]
@@ -112,5 +108,42 @@ impl PgStore {
             })
         })
         .await
+    }
+}
+
+/// `PgStore` bound to one household, as the sync `Store` port needs: each call blocks on the runtime `Handle`.
+/// Call it only from a thread that is not a runtime worker (`spawn_blocking` or a plain thread); `Handle::block_on` panics inside one.
+#[derive(Clone)]
+pub struct HouseholdStore {
+    store: PgStore,
+    household: HouseholdId,
+    handle: Handle,
+}
+
+impl HouseholdStore {
+    pub fn new(store: PgStore, household: HouseholdId, handle: Handle) -> Self {
+        Self { store, household, handle }
+    }
+}
+
+fn port_error(e: PgError) -> StoreError {
+    match e {
+        PgError::Conflict(id) => StoreError::Conflict(id),
+        PgError::Refused(why) => StoreError::Refused(why),
+        PgError::Create(_) | PgError::Pool(_) | PgError::Db(_) => StoreError::Unavailable,
+    }
+}
+
+impl Store for HouseholdStore {
+    fn append(&self, id: RecordId, bytes: &[u8]) -> Result<Appended, StoreError> {
+        self.handle.block_on(self.store.append(self.household, id, bytes)).map_err(port_error)
+    }
+
+    fn get(&self, id: RecordId) -> Result<Option<Vec<u8>>, StoreError> {
+        self.handle.block_on(self.store.get(self.household, id)).map_err(port_error)
+    }
+
+    fn last_seq(&self, device: DeviceId) -> Result<Option<Seq>, StoreError> {
+        self.handle.block_on(self.store.last_seq(self.household, device)).map_err(port_error)
     }
 }

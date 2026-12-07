@@ -5,9 +5,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use deadpool_postgres::{Pool, Transaction};
-use md_store_pg::pool::{PgError, connect};
+use md_store_pg::pool::connect;
 use md_store_pg::rls::{MIGRATIONS, TxFuture, migrate};
-use md_store_pg::store::{Appended, PgStore};
+use md_records::testkit::contract_store;
+use md_store_pg::store::{Appended, HouseholdStore, PgStore};
 use md_types::ids::{DeviceId, HouseholdId, RecordId, Seq};
 
 /// A household id no other test (or earlier run) uses.
@@ -152,23 +153,13 @@ async fn rls_isolates_households() {
     assert_eq!(store.get(a, id).await.expect("a get"), Some(b"a-bytes".to_vec()));
 }
 
-/// The store behaves as the `Store` port contract says (mirrors `md_records::testkit::contract_store`, which needs a manifest line).
+/// The household-bound store passes the `Store` port's own contract (`md_records::testkit::contract_store`).
 #[tokio::test]
 #[ignore = "needs MD_PG_URL"]
 async fn store_follows_the_port_contract() {
     let (_pool, store) = setup().await;
-    let h = fresh_household();
-    let dev = DeviceId::from_u128(1);
-    let (id1, id2) = (RecordId::new(dev, Seq::FIRST), RecordId::new(dev, Seq::new(2)));
-    assert_eq!(store.last_seq(h, dev).await.expect("last"), None);
-    assert_eq!(store.get(h, id1).await.expect("get"), None);
-    assert_eq!(store.append(h, id1, b"a").await.expect("a"), Appended::New);
-    assert_eq!(store.append(h, id1, b"a").await.expect("a again"), Appended::Duplicate);
-    assert!(matches!(store.append(h, id1, b"b").await, Err(PgError::Conflict(c)) if c == id1));
-    assert_eq!(store.get(h, id1).await.expect("get"), Some(b"a".to_vec()));
-    assert_eq!(store.append(h, id2, b"c").await.expect("c"), Appended::New);
-    assert_eq!(store.last_seq(h, dev).await.expect("last"), Some(Seq::new(2)));
-    assert_eq!(store.last_seq(h, DeviceId::from_u128(2)).await.expect("other"), None);
+    let bound = HouseholdStore::new(store, fresh_household(), tokio::runtime::Handle::current());
+    tokio::task::spawn_blocking(move || contract_store(&bound)).await.expect("contract");
 }
 
 /// Migrating twice applies nothing the second time, and the numbers stay inside the area's range 1000..=1999.
