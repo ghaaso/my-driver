@@ -1,0 +1,37 @@
+{
+  "unit": "md-x-core-consent",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-record-kinds-2"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "C",
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "md-core uses md-consent and the profile terms: consent entries, the monitoring contract and withdrawal are records; duty start checks consent, the signed contract and the accepted terms, and refuses when one is missing (PRV-024, PROF-002, `may_start_duty`); a withdrawal raises an owner-visible flag (PRV-006)",
+    "joining: `JoinRequest` carries a date of birth and `admit_driver` refuses an under-18 driver (PRV-025)",
+    "exports: `driver_export` and `household_export` are reachable through md-ffi and a server route for the right person only (PRV-017, PRV-018); a breach notice is stored as a record and the notices go out within the 72-hour deadline (PRV-019)",
+    "md-ffi exports each action. new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`); `lib.rs`, `bridge.rs` and `routes.rs` gain only `mod` and route-registration lines. Phone writes follow crates/md-core/src/x_records.rs (build, role rule before signing, sign via `SecureKeyStore`, apply via `HouseholdStore::apply`); exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs (`take::<Kind>(rec, role, Role::X)`, unknown or undecodable records stored and skipped). Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_core_consent.rs",
+    "ids": [
+      "core_consent_inv_001",
+      "core_consent_inv_002",
+      "core_consent_inv_003",
+      "core_consent_inv_004",
+      "core_consent_inv_005"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (2026-12-07), approved by the user's 'Yes, cap 650 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ (partly built rows named in each test). core_consent_inv_001 (end to end) = a driver with consent, contract and accepted terms starts duty, and the records reach the owner through the server; without any one of them duty start is refused (PRV-024, PROF-002); core_consent_inv_002 (end to end) = a withdrawal gives one owner-visible flag (PRV-006); core_consent_inv_003 = an under-18 date of birth is refused at admission (PRV-025); core_consent_inv_004 (end to end) = the driver gets their own export and the owner the household export through the server, and neither gets the other's (PRV-017, PRV-018); core_consent_inv_005 = a breach notice record is stored and its notices are due within 72 hours (PRV-019). End-to-end means: the md-core function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

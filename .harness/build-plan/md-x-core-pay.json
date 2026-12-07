@@ -1,0 +1,38 @@
+{
+  "unit": "md-x-core-pay",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-record-kinds-2"
+  ],
+  "expected_M": 10,
+  "limit_M": 20,
+  "skills": [
+    "C",
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "the pay book is persisted and synced: posted ledger transactions are written as pay-book transaction records and merged by sync (PAY-006, PAY-026); `PendingRelease` posts its stated entries as `Book` transactions (PAY-009); closed pay periods go into md-archive and are fetched on demand from the server (PAY-021, PAY-025)",
+    "the driver phone's pay check turns a `Mismatch` into a signed mismatch event, and the server raises an integrity flag for the owner (PAY-038, OA-12); a statement answer is a signed record delivered to the driver, with its digest item through md-notify (PAY-044)",
+    "rewards use the ledger: a `RewardEntry` is posted as a ledger entry and `ConfirmedFlag` links to md-flags (RWD-06); budget and cap are stored before their period starts (RWD-07); `fund` runs when the ledger records a reward payment (RWD-08); the daily figure is computed from the ledger with the day ending after the shift (RWD-20); `check_threshold` runs in goal proposal and accept with the weekly rate taken from recorded data (RWD-22). Choices no document defines (for example pay-run versus pay-now) are listed as builder-designed",
+    "md-ffi exports each action; the server stores and reads these records. new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`); `lib.rs`, `bridge.rs` and `routes.rs` gain only `mod` and route-registration lines. Phone writes follow crates/md-core/src/x_records.rs (build, role rule before signing, sign via `SecureKeyStore`, apply via `HouseholdStore::apply`); exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs (`take::<Kind>(rec, role, Role::X)`, unknown or undecodable records stored and skipped). Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_core_pay.rs",
+    "ids": [
+      "core_pay_inv_001",
+      "core_pay_inv_002",
+      "core_pay_inv_003",
+      "core_pay_inv_004",
+      "core_pay_inv_005",
+      "core_pay_inv_006"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (2026-12-07), approved by the user's 'Yes, cap 650 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ (partly built rows named in each test). core_pay_inv_001 (end to end) = a transaction posted on the owner phone reaches the driver phone through the server, and both books balance the same (PAY-006, PAY-026); core_pay_inv_002 = a pending release posts its entries as book transactions (PAY-009); core_pay_inv_003 (end to end) = a closed period is archived and fetched back byte-identical from the server (PAY-021, PAY-025); core_pay_inv_004 (end to end) = a pay mismatch on the driver phone becomes a signed event and one owner-visible integrity flag (PAY-038); core_pay_inv_005 (end to end) = a statement answer reaches the driver signed, with one digest item (PAY-044); core_pay_inv_006 = a confirmed reward posts a ledger entry, a budget published after its period starts is refused, and a goal above the recorded weekly rate is refused (RWD-06, RWD-07, RWD-08, RWD-20, RWD-22). End-to-end means: the md-core function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}
