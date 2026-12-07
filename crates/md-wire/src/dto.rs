@@ -32,6 +32,9 @@ pub const NAMES: &[&str] = &[
     "AnchorRequest",
     "AnchorResponse",
     "FuelPricesResponse",
+    "MediaUploadRequest",
+    "MediaUploadResponse",
+    "MediaResponse",
 ];
 
 /// A body with no members.
@@ -286,4 +289,31 @@ pub struct FuelPriceDto {
 pub struct FuelPricesResponse {
     pub fetched_at_ms: i64,
     pub prices: Vec<FuelPriceDto>,
+}
+
+/// A photo or document for the household archive (md-x-server-media). `kind` is `selfie`, `document`, `fuel_photo` or
+/// `face_check_photo`; `bytes` is the file, base64, at most 5 MiB decoded. A face-check photo may name the record it is
+/// evidence for (`record_device_id`, 32 hex digits, with `record_seq`; both or neither): a flag citing that record keeps the
+/// photo until 30 days after the flag closes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaUploadRequest {
+    pub kind: String,
+    pub bytes: String,
+    #[serde(default)]
+    pub record_device_id: Option<String>,
+    #[serde(default)]
+    pub record_seq: Option<u64>,
+}
+
+/// The object's content id: the SHA-256 of its bytes, 64 lower-case hex digits. The same bytes always give the same id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaUploadResponse {
+    pub content_id: String,
+}
+
+/// A stored photo or document read back: its kind and its bytes (base64).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MediaResponse {
+    pub kind: String,
+    pub bytes: String,
 }

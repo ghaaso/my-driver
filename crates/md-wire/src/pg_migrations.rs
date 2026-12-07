@@ -52,6 +52,6 @@ pub const RANGES: &[MigrationRange] = &[
         area: "md-archive",
         first: 5000,
         last: 5999,
-        used: 0,
+        used: 1,
     },
 ];
