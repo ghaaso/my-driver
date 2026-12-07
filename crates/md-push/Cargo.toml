@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 md-types.workspace = true
+md-notify.workspace = true
 thiserror.workspace = true
 p256.workspace = true
 rsa.workspace = true
@@ -15,6 +16,9 @@ reqwest.workspace = true
 rustls.workspace = true
 tokio.workspace = true
 bytes.workspace = true
+
+[dev-dependencies]
+md-notify = { workspace = true, features = ["testkit"] }
 
 [lints]
 workspace = true

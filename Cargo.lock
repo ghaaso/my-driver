@@ -1483,9 +1483,11 @@ dependencies = [
  "aes-gcm",
  "bytes",
  "getrandom 0.4.3",
+ "md-core",
  "md-types",
  "reqwest",
  "rustls",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "zeroize",
@@ -1572,6 +1574,7 @@ dependencies = [
  "insta",
  "md-types",
  "p256",
+ "sha2",
  "thiserror 2.0.21",
  "zeroize",
 ]
@@ -1625,6 +1628,7 @@ dependencies = [
  "insta",
  "md-types",
  "proptest",
+ "sha2",
  "thiserror 2.0.21",
 ]
 
@@ -1643,6 +1647,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "md-notify",
  "md-types",
  "p256",
  "reqwest",
@@ -1717,6 +1722,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-postgres",
  "tokio-tungstenite 0.30.0",
  "tokio-util",
  "tower",
@@ -1731,6 +1737,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "deadpool-postgres",
+ "md-records",
  "md-types",
  "postgres-types",
  "thiserror 2.0.21",
