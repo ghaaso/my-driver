@@ -161,4 +161,5 @@ pub const ROUTES: &[Route] = &[
         "AnchorRequest",
         "AnchorResponse",
     ),
+    get("/v1/fuel-prices", "FuelPricesResponse"),
 ];

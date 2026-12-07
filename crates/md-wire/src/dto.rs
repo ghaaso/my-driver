@@ -31,6 +31,7 @@ pub const NAMES: &[&str] = &[
     "WaiverRequest",
     "AnchorRequest",
     "AnchorResponse",
+    "FuelPricesResponse",
 ];
 
 /// A body with no members.
@@ -269,4 +270,20 @@ pub struct AnchorResponse {
     pub server_time_ms: i64,
     pub radius_ms: u32,
     pub signature: String,
+}
+
+/// One notified fuel price (md-x-server-feeds): `fuel_type` is `petrol`, `high_octane`, `diesel` or `cng`; the price per litre
+/// is in paisa and holds from `effective_from_ms` (Unix milliseconds) until the next entry of the same fuel type.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FuelPriceDto {
+    pub fuel_type: String,
+    pub effective_from_ms: i64,
+    pub per_litre_paise: i64,
+}
+
+/// The current official fuel-price list (`GET /v1/fuel-prices`) and when the server fetched it. 404 until a list was fetched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FuelPricesResponse {
+    pub fetched_at_ms: i64,
+    pub prices: Vec<FuelPriceDto>,
 }
