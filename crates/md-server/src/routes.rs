@@ -27,6 +27,7 @@ use axum::{
 use md_identity::roles::Role;
 use md_records::{
     envelope::Envelope,
+    kind::RecordKind,
     log::{Correction, EventLog, LogError, tree_head},
     ports::{Appended, ServerSigner, Store, StoreError},
 };
@@ -300,10 +301,10 @@ async fn pg_accept(
             wanted.extend(env.payload_as::<Correction>().ok().map(|c| c.superseded()));
         }
         for id in wanted {
-            if !overlay.has(id) {
-                if let Some(old) = tx_get(tx, id).await? {
-                    overlay.put(id, old);
-                }
+            if !overlay.has(id)
+                && let Some(old) = tx_get(tx, id).await?
+            {
+                overlay.put(id, old);
             }
         }
         match log.append(&bytes, key) {
