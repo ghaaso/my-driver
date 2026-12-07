@@ -11,12 +11,16 @@ use md_core::employer::{self, PhoneNumber};
 use md_core::effects::Effect;
 use md_core::session as core_session;
 use md_core::store::HouseholdStore;
+use md_core::x_records::{self, Actor, DeviceRole};
+use md_records::envelope::{AuthorId, KeyId, TimeFields};
+use md_types::geometry::Metres;
+use md_types::time::Timestamp;
 use md_records::ports::{Appended, Store as RecordStore, StoreError};
 use md_types::geometry::{LatLon, Latitude, Longitude};
 use md_types::ids::{DeviceId, HouseholdId, RecordId, Seq};
 use p256::ecdsa::VerifyingKey;
 
-use crate::bridge::{ClockBridge, ClockFfi, TelephonyBridge, TelephonyFfi};
+use crate::bridge::{ClockBridge, ClockFfi, FfiPosition, SecureKeyStoreBridge, SecureKeyStoreFfi, TelephonyBridge, TelephonyFfi};
 use crate::errors::{FfiError, guard};
 
 /// One record is at most this many bytes when it comes from the shell.
@@ -162,6 +166,63 @@ impl Core {
     }
 }
 
+#[derive(uniffi::Enum)]
+pub enum FfiDeviceRole {
+    Driver,
+    Owner,
+}
+
+/// Who writes a record: ids are 16 big-endian bytes.
+#[derive(uniffi::Record)]
+pub struct FfiActor {
+    pub role: FfiDeviceRole,
+    pub device: Vec<u8>,
+    pub household: Vec<u8>,
+    pub author: Vec<u8>,
+    pub key_id: u32,
+    pub rule_version: u32,
+}
+
+/// The envelope's time fields; `boot_id` is 16 bytes.
+#[derive(uniffi::Record)]
+pub struct FfiTimes {
+    pub elapsed_realtime_ms: u64,
+    pub boot_id: Vec<u8>,
+    pub wall_unix_ms: i64,
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiArrivalWarning {
+    pub distance_m: u32,
+    pub radius_m: u32,
+}
+
+/// A duty start as the driver app reports it.
+#[derive(uniffi::Record)]
+pub struct FfiDutyStarted {
+    pub at_unix_ms: i64,
+    pub position: FfiPosition,
+    pub accuracy_m: Option<u32>,
+    pub is_mock: bool,
+    /// Six colon-separated hex pairs.
+    pub bssid: Option<String>,
+    pub warning: Option<FfiArrivalWarning>,
+}
+
+fn actor(a: &FfiActor) -> Result<Actor, FfiError> {
+    Ok(Actor {
+        role: match a.role {
+            FfiDeviceRole::Driver => DeviceRole::Driver,
+            FfiDeviceRole::Owner => DeviceRole::Owner,
+        },
+        device: DeviceId::from_u128(id128(&a.device)?),
+        household: HouseholdId::from_u128(id128(&a.household)?),
+        author: AuthorId(id128(&a.author)?),
+        key: KeyId(a.key_id),
+        rule_version: a.rule_version,
+    })
+}
+
 /// What the shell must carry out after a call.
 #[derive(uniffi::Record)]
 pub struct FfiUpload {
@@ -199,6 +260,29 @@ impl Session {
                 }
             }
             Ok(outcome == Appended::New)
+        })
+    }
+
+    /// Driver: writes the duty-started record (next sequence, previous hash, signed by the shell's key store) and applies it,
+    /// so an upload is queued; `true` when it was new.
+    pub fn write_duty_started(&self, keys: Arc<dyn SecureKeyStoreFfi>, actor_of: FfiActor, times: FfiTimes, duty: FfiDutyStarted) -> Result<bool, FfiError> {
+        guard(|| {
+            let a = actor(&actor_of)?;
+            let times = TimeFields {
+                elapsed_realtime_ms: times.elapsed_realtime_ms,
+                boot_id: id128(&times.boot_id)?,
+                wall: Timestamp::from_unix_millis(times.wall_unix_ms),
+                gnss: None,
+                last_anchor: None,
+            };
+            let pos = LatLon::new(Latitude::from_e7(duty.position.lat_e7).map_err(bad)?, Longitude::from_e7(duty.position.lon_e7).map_err(bad)?);
+            let warning = duty.warning.map(|w| (Metres::new(w.distance_m), Metres::new(w.radius_m)));
+            let kind = x_records::duty_started_kind(Timestamp::from_unix_millis(duty.at_unix_ms), pos, duty.accuracy_m.map(Metres::new), duty.is_mock, duty.bssid.as_deref(), warning).map_err(core_err)?;
+            let bytes = {
+                let core = lock(&self.core.0);
+                x_records::build_duty_started(&a, core.store(), &SecureKeyStoreBridge::new(keys), times, &kind).map_err(core_err)?
+            };
+            self.apply(bytes)
         })
     }
 

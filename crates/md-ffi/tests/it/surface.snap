@@ -12,10 +12,16 @@ bindings.rs: impl Core
 bindings.rs:   pub fn new
 bindings.rs:   pub fn register_device
 bindings.rs:   pub fn session
+bindings.rs: pub enum FfiDeviceRole
+bindings.rs: pub struct FfiActor
+bindings.rs: pub struct FfiTimes
+bindings.rs: pub struct FfiArrivalWarning
+bindings.rs: pub struct FfiDutyStarted
 bindings.rs: pub struct FfiUpload
 bindings.rs: pub struct Session
 bindings.rs: impl Session
 bindings.rs:   pub fn apply
+bindings.rs:   pub fn write_duty_started
 bindings.rs:   pub fn replay
 bindings.rs:   pub fn take_uploads
 bridge.rs: pub struct FfiPosition
