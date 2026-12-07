@@ -8,4 +8,7 @@ pub mod metrics;
 pub mod routes;
 pub mod signing;
 pub mod tenant;
+pub mod x_consent;
+pub mod x_fuel;
+pub mod x_location;
 pub mod x_workflow;

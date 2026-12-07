@@ -8,6 +8,9 @@
 pub mod bindings;
 pub mod bridge;
 pub mod errors;
+pub mod x_consent;
+pub mod x_fuel;
+pub mod x_location;
 pub mod x_workflow;
 
 uniffi::setup_scaffolding!();
