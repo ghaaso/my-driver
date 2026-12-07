@@ -1115,6 +1115,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/cars/{car_id}/fix", get(car_fix))
         .route("/v1/households/{household_id}/waivers", post(idem::waivers))
         .route("/v1/households/{household_id}/anchors", post(idem::anchors))
+        .route("/v1/households/{household_id}/pay-book", get(crate::x_pay::pay_book))
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))
@@ -2738,7 +2739,8 @@ pub mod flags {
                     roles.insert(device, role);
                 }
             }
-            let evidence = super::evidence::read_evidence(household, envs, &roles, now);
+            let mut evidence = super::evidence::read_evidence(household, envs, &roles, now);
+            crate::x_pay::extend_evidence(&mut evidence, envs, &roles);
             let mut planned = lock(&self.planned);
             if evidence.planned {
                 planned.insert(household);

@@ -2,6 +2,7 @@
 
 mod server_api;
 mod server_edge;
+mod x_core_pay;
 mod x_load;
 mod x_ops_scripts;
 mod x_record_kinds_2;

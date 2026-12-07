@@ -70,12 +70,12 @@ pub enum RecordWriteError {
 /// shortcut: a fixed worst case, replace if the wire form gains an optional accuracy.
 const UNKNOWN_ACCURACY_M: u32 = 65_535;
 
-fn log(e: SessionError) -> RecordWriteError {
+pub(crate) fn log(e: SessionError) -> RecordWriteError {
     RecordWriteError::Log(Box::new(e))
 }
 
 /// Builds, signs and encodes the next record of this device's chain; nothing is written.
-fn build<S: Store, K: SecureKeyStore, R: RecordKind>(
+pub(crate) fn build<S: Store, K: SecureKeyStore, R: RecordKind>(
     a: &Actor,
     store: &HouseholdStore<S>,
     keys: &K,
@@ -100,12 +100,12 @@ fn build<S: Store, K: SecureKeyStore, R: RecordKind>(
     env.encode().map_err(RecordWriteError::Cbor)
 }
 
-fn refuse_unless(a: &Actor, allowed: bool, what: &'static str) -> Result<(), RecordWriteError> {
+pub(crate) fn refuse_unless(a: &Actor, allowed: bool, what: &'static str) -> Result<(), RecordWriteError> {
     if allowed || a.role == DeviceRole::Owner { Ok(()) } else { Err(RecordWriteError::RoleRefused { role: a.role, what }) }
 }
 
 /// Mirror rule: duty and face-check records are the driver's own evidence (MOV-001, FACE-11), so an owner device is refused.
-fn refuse_owner(a: &Actor, what: &'static str) -> Result<(), RecordWriteError> {
+pub(crate) fn refuse_owner(a: &Actor, what: &'static str) -> Result<(), RecordWriteError> {
     if a.role == DeviceRole::Owner { Err(RecordWriteError::RoleRefused { role: a.role, what }) } else { Ok(()) }
 }
 
@@ -113,7 +113,7 @@ fn place_of(f: &DutyFix) -> Fix {
     Fix { position: f.pos, accuracy: f.accuracy.unwrap_or(Metres::new(UNKNOWN_ACCURACY_M)) }
 }
 
-fn write<S: Store, K: SecureKeyStore, R: RecordKind>(
+pub(crate) fn write<S: Store, K: SecureKeyStore, R: RecordKind>(
     a: &Actor,
     store: &HouseholdStore<S>,
     keys: &K,

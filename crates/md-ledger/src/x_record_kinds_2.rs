@@ -18,7 +18,9 @@ fn at(r: &mut Reader<'_>) -> Result<Timestamp, CborError> {
     r.i64().map(Timestamp::from_unix_millis)
 }
 
-/// One pay-book transaction: entries of (account code 0-5 in `Account` order, side 0 debit / 1 credit, amount above zero).
+/// One pay-book transaction: entries of (account code, side 0 debit / 1 credit, amount above zero). Codes 0-5 are the
+/// household accounts in `Account` order; 6-11 (appended by md-x-core-pay) are OpeningEquity and the household driver's five
+/// per-driver accounts (WagesPayable, AdvancesReceivable, LoansReceivable, ExpenseFloat, UnallocatedCredit).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PayBookTransaction {
     pub id: EventId,
@@ -47,7 +49,7 @@ record_kind!(PayBookTransaction, owner: TagOwner::Ledger, offset: 1, version: 1,
         let entries = get_list(r, |r| {
             r.array(3)?;
             let (a, s, m) = (r.u64()?, r.u64()?, r.i64()?);
-            if a > 5 || s > 1 || m <= 0 {
+            if a > 11 || s > 1 || m <= 0 {
                 return Err(BAD("a pay-book entry has a known account and side and an amount above zero"));
             }
             Ok((a as u8, s as u8, Money::from_minor(m)))
