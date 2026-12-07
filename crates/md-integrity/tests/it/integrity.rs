@@ -73,24 +73,25 @@ const OID_EC_KEY: &[u8] = &[0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01];
 const OID_P256: &[u8] = &[0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07];
 const OID_P384: &[u8] = &[0x2B, 0x81, 0x04, 0x00, 0x22];
 const OID_BASIC: &[u8] = &[0x55, 0x1D, 0x13];
+const OID_KEY_USAGE: &[u8] = &[0x55, 0x1D, 0x0F];
 const OID_KEYDESC: &[u8] = &[0x2B, 0x06, 0x01, 0x04, 0x01, 0xD6, 0x79, 0x02, 0x01, 0x11];
 const OID_SHA1_RSA: &[u8] = &[0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x05];
 
 const NOW_MS: i64 = 1_796_601_600_000; // 2026-12-07T00:00:00Z
-fn now() -> Timestamp {
+pub(crate) fn now() -> Timestamp {
     Timestamp::from_unix_millis(NOW_MS)
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Alg {
+pub(crate) enum Alg {
     EcP256,
     EcP384,
     Rsa,
 }
 
-struct Key {
-    alg: Alg,
-    secret: u8,
+pub(crate) struct Key {
+    pub(crate) alg: Alg,
+    pub(crate) secret: u8,
 }
 
 impl Key {
@@ -155,21 +156,44 @@ fn name(cn: &str) -> Vec<u8> {
     seq(&[set(&[seq(&[oid(&[0x55, 0x04, 0x03]), tlv(&[0x0C], cn.as_bytes())])])])
 }
 
-#[derive(Clone)]
-struct CertSpec<'a> {
-    serial: u64,
-    issuer: &'a str,
-    subject: &'a str,
-    subject_key: &'a Key,
-    ca: bool,
-    key_description: Option<Vec<u8>>,
-    not_after: &'a str,
+#[derive(Clone, Copy)]
+pub(crate) enum KeyUsageSpec {
+    /// Critical KeyUsage asserting keyCertSign (the default for CA fixtures).
+    CertSign,
+    /// No KeyUsage extension.
+    Absent,
+    /// Critical KeyUsage with only digitalSignature.
+    NoCertSign,
 }
 
-fn cert(spec: &CertSpec<'_>, signer: &Key) -> Vec<u8> {
+#[derive(Clone)]
+pub(crate) struct CertSpec<'a> {
+    pub(crate) serial: u64,
+    pub(crate) issuer: &'a str,
+    pub(crate) subject: &'a str,
+    pub(crate) subject_key: &'a Key,
+    pub(crate) ca: bool,
+    pub(crate) key_description: Option<Vec<u8>>,
+    pub(crate) not_after: &'a str,
+    pub(crate) key_usage: KeyUsageSpec,
+    pub(crate) path_len: Option<u64>,
+}
+
+pub(crate) fn cert(spec: &CertSpec<'_>, signer: &Key) -> Vec<u8> {
     let mut exts = vec![];
     if spec.ca {
-        exts.push(seq(&[oid(OID_BASIC), boolean(true), oct(&seq(&[boolean(true)]))]));
+        let mut bc = vec![boolean(true)];
+        bc.extend(spec.path_len.map(int));
+        exts.push(seq(&[oid(OID_BASIC), boolean(true), oct(&seq(&bc))]));
+        // KeyUsage bits: keyCertSign is bit 5 (0x04, 2 unused bits); digitalSignature is bit 0 (0x80, 7 unused).
+        let ku = match spec.key_usage {
+            KeyUsageSpec::CertSign => Some([0x03, 0x02, 0x02, 0x04]),
+            KeyUsageSpec::NoCertSign => Some([0x03, 0x02, 0x07, 0x80]),
+            KeyUsageSpec::Absent => None,
+        };
+        if let Some(ku) = ku {
+            exts.push(seq(&[oid(OID_KEY_USAGE), boolean(true), oct(&ku)]));
+        }
     }
     if let Some(kd) = &spec.key_description {
         exts.push(seq(&[oid(OID_KEYDESC), oct(kd)]));
@@ -193,7 +217,7 @@ fn cert(spec: &CertSpec<'_>, signer: &Key) -> Vec<u8> {
 // ---- the attestation extension ----
 
 #[derive(Clone)]
-struct Kd {
+pub(crate) struct Kd {
     attestation_level: u8,
     challenge: Vec<u8>,
     package: &'static str,
@@ -210,10 +234,10 @@ const PACKAGE: &str = "pk.mydriver.app";
 const APP_DIGEST: [u8; 32] = [7; 32];
 
 impl Kd {
-    fn good() -> Self {
+    pub(crate) fn good() -> Self {
         Kd { attestation_level: 1, challenge: CHALLENGE.to_vec(), package: PACKAGE, digest: APP_DIGEST, locked: true, boot: 0, root_of_trust: true, patch: 202_611, unique_id: vec![] }
     }
-    fn der(&self) -> Vec<u8> {
+    pub(crate) fn der(&self) -> Vec<u8> {
         let app_id = seq(&[set(&[seq(&[oct(self.package.as_bytes()), int(1)])]), set(&[oct(&self.digest)])]);
         let software = seq(&[tlv(&[0xBF, 0x85, 0x45], &oct(&app_id))]);
         let mut tee = vec![];
@@ -226,22 +250,22 @@ impl Kd {
     }
 }
 
-struct Pki {
-    root: Vec<u8>,
-    inter: Vec<u8>,
-    leaf: Vec<u8>,
+pub(crate) struct Pki {
+    pub(crate) root: Vec<u8>,
+    pub(crate) inter: Vec<u8>,
+    pub(crate) leaf: Vec<u8>,
 }
 
-const FAR: &str = "491231235959Z";
+pub(crate) const FAR: &str = "491231235959Z";
 
 /// RSA root -> P-256 intermediate (RSA-signed) -> P-256 leaf carrying `kd`.
-fn pki(kd: &Kd) -> Pki {
+pub(crate) fn pki(kd: &Kd) -> Pki {
     let root_key = Key { alg: Alg::Rsa, secret: 0 };
     let inter_key = Key { alg: Alg::EcP256, secret: 2 };
     let leaf_key = Key { alg: Alg::EcP256, secret: 3 };
-    let root = cert(&CertSpec { serial: 1, issuer: "Root", subject: "Root", subject_key: &root_key, ca: true, key_description: None, not_after: FAR }, &root_key);
-    let inter = cert(&CertSpec { serial: 2, issuer: "Root", subject: "Inter", subject_key: &inter_key, ca: true, key_description: None, not_after: FAR }, &root_key);
-    let leaf = cert(&CertSpec { serial: 0x1234_5678, issuer: "Inter", subject: "Leaf", subject_key: &leaf_key, ca: false, key_description: Some(kd.der()), not_after: FAR }, &inter_key);
+    let root = cert(&CertSpec { serial: 1, issuer: "Root", subject: "Root", subject_key: &root_key, ca: true, key_description: None, not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &root_key);
+    let inter = cert(&CertSpec { serial: 2, issuer: "Root", subject: "Inter", subject_key: &inter_key, ca: true, key_description: None, not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &root_key);
+    let leaf = cert(&CertSpec { serial: 0x1234_5678, issuer: "Inter", subject: "Leaf", subject_key: &leaf_key, ca: false, key_description: Some(kd.der()), not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &inter_key);
     Pki { root, inter, leaf }
 }
 
@@ -253,7 +277,7 @@ fn cache() -> RevocationCache {
     RevocationCache::new(RevocationList::new(Vec::<&str>::new(), ListSource::Pinned, Timestamp::from_unix_millis(NOW_MS - 86_400_000)))
 }
 
-fn run(chain: &[&[u8]], roots: &[Vec<u8>]) -> Result<md_integrity::attestation::Verified, AttestationError> {
+pub(crate) fn run(chain: &[&[u8]], roots: &[Vec<u8>]) -> Result<md_integrity::attestation::Verified, AttestationError> {
     let roots: Vec<TrustRoot> = roots.iter().map(|r| TrustRoot(r.clone())).collect();
     verify(chain, &roots, &cache(), &expected(), now())
 }
@@ -316,8 +340,8 @@ fn int_02() {
     // A P-384 root signing a P-384 intermediate also works (ECDSA P-384 root).
     let k384 = Key { alg: Alg::EcP384, secret: 9 };
     let leaf_key = Key { alg: Alg::EcP256, secret: 3 };
-    let root384 = cert(&CertSpec { serial: 1, issuer: "R384", subject: "R384", subject_key: &k384, ca: true, key_description: None, not_after: FAR }, &k384);
-    let leaf384 = cert(&CertSpec { serial: 5, issuer: "R384", subject: "L", subject_key: &leaf_key, ca: false, key_description: Some(Kd::good().der()), not_after: FAR }, &k384);
+    let root384 = cert(&CertSpec { serial: 1, issuer: "R384", subject: "R384", subject_key: &k384, ca: true, key_description: None, not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &k384);
+    let leaf384 = cert(&CertSpec { serial: 5, issuer: "R384", subject: "L", subject_key: &leaf_key, ca: false, key_description: Some(Kd::good().der()), not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &k384);
     assert!(run(&[&leaf384, &root384], std::slice::from_ref(&root384)).is_ok());
 
     // Defective fixtures.
@@ -327,7 +351,7 @@ fn int_02() {
     let other = pki(&Kd { ..Kd::good() });
     let rogue_root = {
         let k = Key { alg: Alg::EcP256, secret: 11 };
-        cert(&CertSpec { serial: 1, issuer: "Root", subject: "Root", subject_key: &k, ca: true, key_description: None, not_after: FAR }, &k)
+        cert(&CertSpec { serial: 1, issuer: "Root", subject: "Root", subject_key: &k, ca: true, key_description: None, not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &k)
     };
     assert_eq!(run(&[&other.leaf, &other.inter, &other.root], &[rogue_root]), Err(AttestationError::UntrustedRoot));
     assert_eq!(good_chain_result(&Kd { challenge: b"fedcba9876543210".to_vec(), ..Kd::good() }), Err(AttestationError::ChallengeMismatch));
@@ -351,11 +375,11 @@ fn int_02() {
     let ik = Key { alg: Alg::EcP256, secret: 2 };
     let rk = Key { alg: Alg::Rsa, secret: 0 };
     let lk = Key { alg: Alg::EcP256, secret: 3 };
-    let inter_no_ca = cert(&CertSpec { serial: 2, issuer: "Root", subject: "Inter", subject_key: &ik, ca: false, key_description: None, not_after: FAR }, &rk);
+    let inter_no_ca = cert(&CertSpec { serial: 2, issuer: "Root", subject: "Inter", subject_key: &ik, ca: false, key_description: None, not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &rk);
     assert_eq!(run(&[&p.leaf, &inter_no_ca, &p.root], std::slice::from_ref(&p.root)), Err(AttestationError::IssuerNotCa));
-    let inter_ext = cert(&CertSpec { serial: 2, issuer: "Root", subject: "Inter", subject_key: &ik, ca: true, key_description: Some(Kd::good().der()), not_after: FAR }, &rk);
+    let inter_ext = cert(&CertSpec { serial: 2, issuer: "Root", subject: "Inter", subject_key: &ik, ca: true, key_description: Some(Kd::good().der()), not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &rk);
     assert_eq!(run(&[&p.leaf, &inter_ext, &p.root], std::slice::from_ref(&p.root)), Err(AttestationError::ExtensionPlacement));
-    let leaf_plain = cert(&CertSpec { serial: 3, issuer: "Inter", subject: "Leaf", subject_key: &lk, ca: false, key_description: None, not_after: FAR }, &ik);
+    let leaf_plain = cert(&CertSpec { serial: 3, issuer: "Inter", subject: "Leaf", subject_key: &lk, ca: false, key_description: None, not_after: FAR, key_usage: KeyUsageSpec::CertSign, path_len: None }, &ik);
     assert_eq!(run(&[&leaf_plain, &p.inter, &p.root], std::slice::from_ref(&p.root)), Err(AttestationError::ExtensionPlacement));
     // A signature algorithm outside the three accepted ones is refused.
     let mut sha1 = p.leaf.clone();

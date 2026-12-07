@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use x509_cert::Certificate;
 use x509_cert::der::asn1::ObjectIdentifier;
 use x509_cert::der::{Decode, Encode};
-use x509_cert::ext::pkix::BasicConstraints;
+use x509_cert::ext::pkix::{BasicConstraints, KeyUsage, KeyUsages};
 use x509_cert::spki::SubjectPublicKeyInfoOwned;
 
 use md_types::time::Timestamp;
@@ -41,6 +41,10 @@ pub enum AttestationError {
     BrokenLinkage,
     #[error("a certificate that signs another is not a CA")]
     IssuerNotCa,
+    #[error("a certificate that signs another has a KeyUsage without keyCertSign")]
+    IssuerNoKeyCertSign,
+    #[error("the chain has more intermediates than an issuer's pathLenConstraint allows")]
+    PathLenExceeded,
     #[error("unsupported signature algorithm")]
     UnsupportedAlgorithm,
     #[error("a signature in the chain does not verify")]
@@ -454,8 +458,26 @@ fn serial_hex(cert: &Certificate) -> String {
     normalise_serial(&hex)
 }
 
-fn is_ca(cert: &Certificate) -> bool {
-    matches!(cert.tbs_certificate().get_extension::<BasicConstraints>(), Ok(Some((_, bc))) if bc.ca)
+/// RFC 5280 6.1.4 (l, m, n) for one issuer: `below` is the number of non-self-issued intermediates under it.
+fn check_issuer(issuer: &Certificate, below: usize) -> Result<(), AttestationError> {
+    let tbs = issuer.tbs_certificate();
+    let Ok(Some((_, bc))) = tbs.get_extension::<BasicConstraints>() else { return Err(AttestationError::IssuerNotCa) };
+    if !bc.ca {
+        return Err(AttestationError::IssuerNotCa);
+    }
+    if let Some((_, ku)) = tbs.get_extension::<KeyUsage>().map_err(|_| AttestationError::Malformed)?
+        && !ku.0.contains(KeyUsages::KeyCertSign)
+    {
+        return Err(AttestationError::IssuerNoKeyCertSign);
+    }
+    if bc.path_len_constraint.is_some_and(|max| below > usize::from(max)) {
+        return Err(AttestationError::PathLenExceeded);
+    }
+    Ok(())
+}
+
+fn self_issued(c: &Certificate) -> bool {
+    c.tbs_certificate().issuer() == c.tbs_certificate().subject()
 }
 
 fn valid_at(cert: &Certificate, now: Timestamp) -> bool {
@@ -495,14 +517,14 @@ pub fn verify(
             return Err(AttestationError::Revoked);
         }
     }
-    for pair in certs.windows(2) {
+    for (i, pair) in certs.windows(2).enumerate() {
         let [child, issuer] = pair else { return Err(AttestationError::Malformed) };
         if child.tbs_certificate().issuer() != issuer.tbs_certificate().subject() {
             return Err(AttestationError::BrokenLinkage);
         }
-        if !is_ca(issuer) {
-            return Err(AttestationError::IssuerNotCa);
-        }
+        // Intermediates below this issuer are certs[1..=i].
+        let below = certs.iter().skip(1).take(i).filter(|c| !self_issued(c)).count();
+        check_issuer(issuer, below)?;
         verify_signature(child, issuer.tbs_certificate().subject_public_key_info())?;
     }
     // The top of the chain is a pinned root, or is signed by one.
@@ -516,7 +538,7 @@ pub fn verify(
         }
         let Ok(root_cert) = Certificate::from_der(&root.0) else { continue };
         if top.tbs_certificate().issuer() == root_cert.tbs_certificate().subject()
-            && is_ca(&root_cert)
+            && check_issuer(&root_cert, certs.iter().skip(1).filter(|c| !self_issued(c)).count()).is_ok()
             && valid_at(&root_cert, now)
             && verify_signature(top, root_cert.tbs_certificate().subject_public_key_info()).is_ok()
         {
