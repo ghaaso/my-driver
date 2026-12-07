@@ -48,7 +48,7 @@ fn term_from(c: u64) -> Result<TermKind, CborError> {
     })
 }
 
-fn put_line(w: &mut Writer, l: &PayLine) -> Result<(), CborError> {
+pub fn put_line(w: &mut Writer, l: &PayLine) -> Result<(), CborError> {
     w.array(6)?.u64(match l.kind {
         LineKind::Base => 0,
         LineKind::Rewards => 1,
@@ -79,7 +79,7 @@ fn put_line(w: &mut Writer, l: &PayLine) -> Result<(), CborError> {
     Ok(())
 }
 
-fn get_line(r: &mut Reader<'_>) -> Result<PayLine, CborError> {
+pub fn get_line(r: &mut Reader<'_>) -> Result<PayLine, CborError> {
     r.array(6)?;
     let kind = match r.u64()? {
         0 => LineKind::Base,

@@ -53,6 +53,8 @@ pub struct BudgetPublished {
     pub id: EventId,
     pub period_start: Timestamp,
     pub period_end: Timestamp,
+    /// The period's whole budget (added by md-x-core-pay: `RewardBudget::fund` needs it, RWD-08).
+    pub budget: Money,
     pub cap: Money,
     pub rules: Vec<(u64, u8, u32, Money)>,
     pub published_at: Timestamp,
@@ -60,8 +62,8 @@ pub struct BudgetPublished {
 
 record_kind!(BudgetPublished, owner: TagOwner::Rewards, offset: 1, version: 1, requires_place: false,
     encode: |c: &BudgetPublished, w: &mut Writer| {
-        w.array(6)?.u128(c.id.as_u128())?.i64(c.period_start.unix_millis())?.i64(c.period_end.unix_millis())?;
-        w.i64(c.cap.minor())?;
+        w.array(7)?.u128(c.id.as_u128())?.i64(c.period_start.unix_millis())?.i64(c.period_end.unix_millis())?;
+        w.i64(c.budget.minor())?.i64(c.cap.minor())?;
         put_list(w, &c.rules, |w, (id, metric, threshold, reward)| {
             w.array(4)?.u64(*id)?.u64(u64::from(*metric))?.u64(u64::from(*threshold))?.i64(reward.minor()).map(drop)
         })?;
@@ -69,10 +71,10 @@ record_kind!(BudgetPublished, owner: TagOwner::Rewards, offset: 1, version: 1, r
         Ok(())
     },
     decode: |r: &mut Reader<'_>| {
-        r.array(6)?;
+        r.array(7)?;
         let id = EventId::from_u128(r.u128()?);
         let (period_start, period_end) = (at(r)?, at(r)?);
-        let cap = Money::from_minor(r.i64()?);
+        let (budget, cap) = (Money::from_minor(r.i64()?), Money::from_minor(r.i64()?));
         let rules = get_list(r, |r| {
             r.array(4)?;
             let (id, metric, threshold) = (r.u64()?, r.u64()?, r.u32()?);
@@ -85,7 +87,7 @@ record_kind!(BudgetPublished, owner: TagOwner::Rewards, offset: 1, version: 1, r
         if period_end <= period_start || published_at > period_start {
             return Err(BAD("a budget is published before its period starts"));
         }
-        Ok(BudgetPublished { id, period_start, period_end, cap, rules, published_at })
+        Ok(BudgetPublished { id, period_start, period_end, budget, cap, rules, published_at })
     });
 
 /// The employer's proposal; a goal exists only once it is accepted.

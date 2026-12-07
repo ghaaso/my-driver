@@ -5,6 +5,7 @@ mod server_edge;
 mod x_core_consent;
 mod x_core_fuel;
 mod x_core_location;
+mod x_core_pay;
 mod x_core_workflow;
 mod x_load;
 mod x_ops_scripts;

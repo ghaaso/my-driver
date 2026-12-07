@@ -167,6 +167,7 @@ fn samples(v: &mut impl Visitor) {
             id: eid(41),
             period_start: ts(100),
             period_end: ts(200),
+            budget: Money::from_minor(100_0000),
             cap: Money::from_minor(20_0000),
             rules: vec![(1, 0, 9_000, Money::from_minor(30_000)), (2, 1, 5, Money::from_minor(20_000))],
             published_at: ts(24),
