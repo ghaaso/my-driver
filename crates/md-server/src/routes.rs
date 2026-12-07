@@ -878,6 +878,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> ApiResult<T> + Send + '
     tokio::task::spawn_blocking(f).await.map_err(|_| INTERNAL)?
 }
 
+const ERRAND_REFUSED: ApiError = ApiError(StatusCode::CONFLICT, "errand-transition-refused", "An errand move is not allowed from the errand's current state");
 const FINAL_PAY_MISMATCH: ApiError = ApiError(StatusCode::CONFLICT, "final-pay-mismatch", "A final-pay record's figure is not what its signed input settles to, or it cannot be read");
 
 /// ADR-009 AD-8 conflict 6: money is never taken on a phone's word. Each final-pay record in the upload is recomputed with
@@ -905,6 +906,9 @@ async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
     }
     let key = api.directory.device_key(household, up.device).await.ok_or(FORBIDDEN)?;
     final_pay_check(&up.records)?;
+    if crate::x_workflow::errand_refused(&*api.state, household, &up.records).await? {
+        return Err(ERRAND_REFUSED);
+    }
     // A presented head is untrusted: checked before anything is stored.
     let seen = witness_check(&api, household, caller.device, req_seen.as_ref()).await?;
     let now = (api.clock)().unix_millis();
@@ -1119,6 +1123,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/anchors", post(idem::anchors))
         .merge(crate::x_consent::routes())
         .route("/v1/households/{household_id}/fuel-stations", get(crate::x_fuel::stations))
+        .route("/v1/households/{household_id}/workflow", get(crate::x_workflow::workflow))
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))
