@@ -3,6 +3,8 @@
 mod server_api;
 mod server_edge;
 mod x_core_consent;
+mod x_core_fuel;
+mod x_core_location;
 mod x_load;
 mod x_ops_scripts;
 mod x_record_kinds_2;
