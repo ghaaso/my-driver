@@ -1,7 +1,8 @@
 //! Owner unit: md-server-edge
 //! Module `jobs` of md-server: the jobs table and the in-process runner of ADR-004 D6 and SRV-15. Single replica; a job is
 //! idempotent per trigger (kind, household, due time); every trigger carries the household zone; one failing, panicking or
-//! timed-out job never stops the others; retries are bounded; jitter is deterministic.
+//! timed-out job never stops the others; retries are bounded; jitter is deterministic. The daily jobs of md-x-server-harden
+//! are at the end: the token purge and the attestation revocation list refresh, each run by `spawn_every`.
 
 use std::{
     collections::HashMap,
@@ -10,7 +11,12 @@ use std::{
 };
 
 use futures_util::future::BoxFuture;
-use md_types::ids::HouseholdId;
+use md_integrity::attestation::{ListSource, RevocationList};
+use md_store_pg::store::PgStore;
+use md_types::{ids::HouseholdId, time::Timestamp};
+use serde::Deserialize;
+
+use crate::routes::signin::SignIn;
 
 /// The table, created in a migration. RLS is added with `tenant::rls_sql("jobs")`. A job staged in the transaction of the
 /// change that causes it commits or rolls back with it; `dedupe_key` makes a second stage of the same trigger a no-op.
@@ -180,4 +186,130 @@ pub fn jitter(kind: &str, household: HouseholdId, max: Duration) -> Duration {
     }
     let max_ms = u64::try_from(max.as_millis()).unwrap_or(u64::MAX);
     Duration::from_millis(h.checked_rem(max_ms).unwrap_or(0))
+}
+
+/// The injected clock, as the sign-in and the API take it.
+pub type ClockFn = Arc<dyn Fn() -> Timestamp + Send + Sync>;
+
+/// Once a day (the period of both jobs below).
+pub const DAILY: Duration = Duration::from_secs(24 * 3600);
+
+/// Runs `job` now and then every `period`, each run in its own task, so a failing or panicking run is logged and the next
+/// one still happens. The returned handle stops the loop when aborted.
+pub fn spawn_every<F>(name: &'static str, period: Duration, job: F) -> tokio::task::JoinHandle<()>
+where
+    F: Fn() -> BoxFuture<'static, Result<(), JobError>> + Send + Sync + 'static,
+{
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(period);
+        loop {
+            tick.tick().await;
+            match tokio::spawn(job()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(e)) => tracing::warn!(job = name, "job failed: {e}"),
+                Err(_) => tracing::warn!(job = name, "job panicked"),
+            }
+        }
+    })
+}
+
+/// Deletes access tokens that expired and refresh tokens that are used or expired, by the injected clock. Returns
+/// `(access tokens, refresh tokens)` deleted. Nonces are in memory and need no purge.
+pub async fn purge_expired_tokens(store: &PgStore, clock: &ClockFn) -> Result<(u64, u64), JobError> {
+    store.purge_expired_tokens(clock().unix_millis()).await.map_err(|e| JobError::Failed(format!("token purge: {e}")))
+}
+
+/// The daily token purge, every `period`.
+pub fn spawn_token_purge(store: PgStore, clock: ClockFn, period: Duration) -> tokio::task::JoinHandle<()> {
+    spawn_every("token-purge", period, move || {
+        let (store, clock) = (store.clone(), clock.clone());
+        Box::pin(async move { purge_expired_tokens(&store, &clock).await.map(drop) })
+    })
+}
+
+const MAX_LIST_BYTES: usize = 2 * 1024 * 1024;
+const MAX_LIST_ENTRIES: usize = 200_000;
+const MAX_SERIAL_HEX: usize = 64;
+const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Where the attestation revocation list comes from. The URL is configuration (never in source, never logged); it must be
+/// `https`, except that `http` is accepted for a loopback host so tests can use a local stub.
+pub struct RevocationFeed {
+    client: reqwest::Client,
+    url: reqwest::Url,
+}
+
+impl RevocationFeed {
+    pub fn new(url: &str) -> Result<Self, JobError> {
+        let url = reqwest::Url::parse(url).map_err(|_| JobError::Failed("revocation list url is not a url".to_owned()))?;
+        let loopback = url
+            .host_str()
+            .is_some_and(|h| h.eq_ignore_ascii_case("localhost") || h.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback()));
+        if url.scheme() != "https" && !(url.scheme() == "http" && loopback) {
+            return Err(JobError::Failed("revocation list url must be https".to_owned()));
+        }
+        // Idempotent: an Err only means a provider is already installed (the workspace builds rustls with `ring` only).
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::Client::builder()
+            .timeout(FETCH_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|_| JobError::Failed("could not build the http client".to_owned()))?;
+        Ok(Self { client, url })
+    }
+
+    /// One fetch: the parsed list and the `Cache-Control` the server sent. Any failure is an `Err` and changes nothing.
+    pub async fn fetch(&self, now: Timestamp) -> Result<(RevocationList, String), JobError> {
+        let fail = |what: &str| JobError::Failed(format!("revocation list: {what}"));
+        let mut resp = self.client.get(self.url.clone()).send().await.map_err(|_| fail("fetch failed"))?;
+        if !resp.status().is_success() {
+            return Err(fail("the server did not answer 200"));
+        }
+        let cache_control = resp.headers().get(reqwest::header::CACHE_CONTROL).and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+        let mut body = Vec::new();
+        while let Some(chunk) = resp.chunk().await.map_err(|_| fail("read failed"))? {
+            if body.len() + chunk.len() > MAX_LIST_BYTES {
+                return Err(fail("the list is too large"));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok((parse_revocation_list(&body, now)?, cache_control))
+    }
+}
+
+#[derive(Deserialize)]
+struct ListDoc {
+    entries: HashMap<String, serde::de::IgnoredAny>,
+}
+
+/// Reads the list: a JSON object `{"entries": {"<certificate serial, hex>": {..}, ..}}` (Google's attestation status list;
+/// what an entry says is not read, because every listed serial is distrusted). The whole list is refused if it is empty, too
+/// large, or holds a key that is not a hex serial: a list that cannot be read in full must not replace a good one.
+pub fn parse_revocation_list(body: &[u8], now: Timestamp) -> Result<RevocationList, JobError> {
+    let bad = |what: &str| JobError::Failed(format!("revocation list: {what}"));
+    let doc: ListDoc = serde_json::from_slice(body).map_err(|_| bad("not the expected json"))?;
+    if doc.entries.is_empty() || doc.entries.len() > MAX_LIST_ENTRIES {
+        return Err(bad("empty or too many entries"));
+    }
+    if doc.entries.keys().any(|k| k.is_empty() || k.len() > MAX_SERIAL_HEX || !k.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return Err(bad("an entry is not a hex serial"));
+    }
+    Ok(RevocationList::new(doc.entries.keys(), ListSource::Fetched, now))
+}
+
+/// Fetches the list and, only if it was read in full, makes it the list every attestation check uses. On any failure the
+/// previous list stays in force and the error is returned.
+pub async fn refresh_revocation(feed: &RevocationFeed, sign_in: &SignIn, clock: &ClockFn) -> Result<(), JobError> {
+    let (list, cache_control) = feed.fetch(clock()).await?;
+    sign_in.update_revocation(list, &cache_control);
+    Ok(())
+}
+
+/// The daily revocation list refresh (ADR-004 SRV-19, UR-15), every `period`.
+pub fn spawn_revocation_refresh(feed: Arc<RevocationFeed>, sign_in: Arc<SignIn>, clock: ClockFn, period: Duration) -> tokio::task::JoinHandle<()> {
+    spawn_every("revocation-refresh", period, move || {
+        let (feed, sign_in, clock) = (feed.clone(), sign_in.clone(), clock.clone());
+        Box::pin(async move { refresh_revocation(&feed, &sign_in, &clock).await })
+    })
 }

@@ -166,24 +166,69 @@ GRANT SELECT, INSERT ON md_records TO md_app;",
         ),
     },
     // A refresh names only the device: a transaction that set `app.device_id` (and no household) may read that device's
-    // row, which tells it the household. Reads only; every other statement still needs the household.
+    // row, which tells it the household. Reads only. Replaced by the function of 1015 (the policy is dropped there).
     Migration {
         number: 1014,
         sql: "
 CREATE POLICY device_lookup ON md_devices FOR SELECT
   USING (device_id = nullif(current_setting('app.device_id', true), '')::uuid);",
     },
+    // 1015 to 1017 (md-x-server-harden). The server's cross-household reads are SECURITY DEFINER functions of the table owner
+    // with a fixed search_path; each returns one household id and the app role gets EXECUTE only. The owner's own policies
+    // (they name the migrating role, never `md_app`) let the functions read past FORCE; a superuser owner bypasses them anyway.
+    // 1015: the read-only `device_lookup` policy of 1014 is gone; a device's household comes from `md_device_household`.
+    Migration {
+        number: 1015,
+        sql: "
+DROP POLICY IF EXISTS device_lookup ON md_devices;
+DO $$ BEGIN
+  EXECUTE format('CREATE POLICY owner_read ON md_devices FOR SELECT TO %I USING (true)', current_user);
+END $$;
+CREATE FUNCTION md_device_household(p_device uuid) RETURNS uuid
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ SELECT household_id FROM public.md_devices WHERE device_id = p_device AND NOT revoked LIMIT 1 $f$;
+REVOKE ALL ON FUNCTION md_device_household(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION md_device_household(uuid) TO md_app;",
+    },
+    // 1016: a device id belongs to one household, enforced by the database.
+    Migration { number: 1016, sql: "CREATE UNIQUE INDEX md_devices_device_id_key ON md_devices (device_id);" },
+    // 1017: access tokens carry their expiry (NULL = an operator-provisioned token that never expires); the household of a
+    // token is found from its hash (`md_token_household`); expired tokens and used or expired refresh tokens are deleted by
+    // `md_purge_expired_tokens`, so the app role needs no DELETE grant and no cross-household access.
+    Migration {
+        number: 1017,
+        sql: "
+ALTER TABLE md_tokens ADD COLUMN expires_ms bigint;
+CREATE INDEX md_tokens_hash ON md_tokens (token_hash);
+DO $$ BEGIN
+  EXECUTE format('CREATE POLICY owner_read ON md_tokens FOR SELECT TO %I USING (true)', current_user);
+  EXECUTE format('CREATE POLICY owner_purge ON md_tokens FOR DELETE TO %I USING (true)', current_user);
+  EXECUTE format('CREATE POLICY owner_purge ON md_refresh_tokens FOR DELETE TO %I USING (true)', current_user);
+  EXECUTE format('CREATE POLICY owner_read ON md_refresh_tokens FOR SELECT TO %I USING (true)', current_user);
+END $$;
+CREATE FUNCTION md_token_household(p_hash bytea, p_now bigint) RETURNS uuid
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ SELECT t.household_id FROM public.md_tokens t
+         JOIN public.md_devices d ON d.household_id = t.household_id AND d.device_id = t.device_id
+         WHERE t.token_hash = p_hash AND NOT d.revoked AND (t.expires_ms IS NULL OR t.expires_ms > p_now) LIMIT 1 $f$;
+CREATE FUNCTION md_purge_expired_tokens(p_now bigint, OUT access_deleted bigint, OUT refresh_deleted bigint)
+  LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ BEGIN
+    DELETE FROM public.md_tokens WHERE expires_ms IS NOT NULL AND expires_ms <= p_now;
+    GET DIAGNOSTICS access_deleted = ROW_COUNT;
+    DELETE FROM public.md_refresh_tokens WHERE used OR expires_ms <= p_now;
+    GET DIAGNOSTICS refresh_deleted = ROW_COUNT;
+  END $f$;
+REVOKE ALL ON FUNCTION md_token_household(bytea, bigint), md_purge_expired_tokens(bigint) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION md_token_household(bytea, bigint), md_purge_expired_tokens(bigint) TO md_app;",
+    },
 ];
 
-/// The transaction setting the `device_lookup` policy reads.
-pub const DEVICE_SETTING: &str = "app.device_id";
-
-/// A transaction as the non-owner role with no household, only `app.device_id` set: it can read that device's row (and no
-/// other row of any table) to learn the household.
-pub(crate) async fn begin_device_lookup(client: &mut deadpool_postgres::Object, device: u128) -> Result<Transaction<'_>, PgError> {
+/// A transaction as the non-owner role with no household set: it sees no tenant row, and reaches across households only
+/// through the SECURITY DEFINER functions of migrations 1015 and 1017.
+pub(crate) async fn begin_unscoped(client: &mut deadpool_postgres::Object) -> Result<Transaction<'_>, PgError> {
     let tx = client.transaction().await?;
     tx.batch_execute(&format!("SET LOCAL ROLE {APP_ROLE}")).await?;
-    tx.query_one("SELECT set_config($1, $2, true)", &[&DEVICE_SETTING, &uuid_text(device)]).await?;
     Ok(tx)
 }
 
