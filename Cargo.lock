@@ -1751,7 +1751,9 @@ dependencies = [
 name = "md-store-sqlite"
 version = "0.0.0"
 dependencies = [
+ "md-records",
  "md-types",
+ "md-wire",
  "rusqlite",
  "thiserror 2.0.21",
 ]
