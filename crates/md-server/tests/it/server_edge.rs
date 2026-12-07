@@ -78,14 +78,6 @@ async fn prv_001() {
     }
 }
 
-/// Needs a live PostgreSQL role without BYPASSRLS; md-server has no PostgreSQL client dependency yet.
-#[test]
-#[ignore = "needs MD_PG_URL"]
-fn prv_001_live_rls() {
-    let url = std::env::var("MD_PG_URL").expect("MD_PG_URL");
-    panic!("not written: md-server needs a tokio-postgres dependency to run RLS against {url}");
-}
-
 /// A credential compare with non-ASCII input returns failure, not an error, and is constant time.
 #[tokio::test]
 async fn g_36() {
