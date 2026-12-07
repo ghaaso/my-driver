@@ -9,11 +9,12 @@ use md_ffi::bridge::*;
 use md_ffi::errors::*;
 use uniffi::UnexpectedUniFFICallbackError;
 
-const SRC: [(&str, &str); 4] = [
+const SRC: [(&str, &str); 5] = [
     ("lib.rs", include_str!("../../src/lib.rs")),
     ("bindings.rs", include_str!("../../src/bindings.rs")),
     ("bridge.rs", include_str!("../../src/bridge.rs")),
     ("errors.rs", include_str!("../../src/errors.rs")),
+    ("x_location.rs", include_str!("../../src/x_location.rs")),
 ];
 
 struct FixedClock(i64);

@@ -1772,6 +1772,7 @@ dependencies = [
  "md-records",
  "md-relay",
  "md-rewards",
+ "md-sensing",
  "md-store-pg",
  "md-traffic",
  "md-types",

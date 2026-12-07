@@ -54,6 +54,7 @@ tokio-tungstenite.workspace = true
 http-body-util.workspace = true
 tokio-postgres.workspace = true
 md-location.workspace = true
+md-sensing.workspace = true
 md-consent.workspace = true
 md-rewards.workspace = true
 

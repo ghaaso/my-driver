@@ -72,3 +72,12 @@ errors.rs: foreign_error!(/// Error of `GeofenceSourceFfi`.
 errors.rs: foreign_error!(/// Error of `ActivitySourceFfi`.
 errors.rs: foreign_error!(/// Error of `WifiSourceFfi`.
 errors.rs: foreign_error!(/// Error of `CameraFramesFfi`.
+x_location.rs: pub struct FfiFixData
+x_location.rs: pub struct FfiFindNotice
+x_location.rs: pub fn location_find_notice
+x_location.rs: impl Session
+x_location.rs:   pub fn write_duty_event
+x_location.rs:   pub fn write_parked_fix
+x_location.rs:   pub fn write_find_record
+x_location.rs:   pub fn write_harsh_driving
+x_location.rs:   pub fn write_emergency
