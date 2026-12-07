@@ -10,6 +10,7 @@ testkit = []
 
 [dependencies]
 md-types.workspace = true
+md-records.workspace = true
 thiserror.workspace = true
 sha2.workspace = true
 
