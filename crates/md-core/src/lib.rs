@@ -7,6 +7,7 @@ pub mod ports;
 pub mod session;
 pub mod store;
 pub mod transaction;
+pub mod x_consent;
 pub mod x_records;
 #[cfg(feature = "testkit")]
 pub mod testkit;

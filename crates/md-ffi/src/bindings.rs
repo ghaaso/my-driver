@@ -107,7 +107,7 @@ impl Store {
     }
 }
 
-struct SharedStore(Arc<Store>);
+pub(crate) struct SharedStore(Arc<Store>);
 
 impl RecordStore for SharedStore {
     fn append(&self, id: RecordId, bytes: &[u8]) -> Result<Appended, StoreError> {
@@ -301,5 +301,12 @@ impl Session {
     /// Takes the uploads queued so far.
     pub fn take_uploads(&self) -> Vec<FfiUpload> {
         std::mem::take(&mut *lock(&self.effects))
+    }
+}
+
+impl Session {
+    /// Runs `f` on the household store while the core lock is held (md-x-core-consent builds records from it); `f` must not call back into the session.
+    pub(crate) fn with_store<R>(&self, f: impl FnOnce(&HouseholdStore<SharedStore>) -> R) -> R {
+        f(lock(&self.core.0).store())
     }
 }
