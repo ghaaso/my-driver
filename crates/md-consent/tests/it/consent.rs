@@ -85,7 +85,7 @@ fn rec(h: u128, kind: &str, v: &str) -> ExportRecord {
 /// A driver export request produces JSON, CSV and a summary without any employer action.
 #[test]
 fn prv_017() {
-    let e = driver_export(&[rec(1, "trip", "a \"b\""), rec(1, "pay", "=SUM(1)")]);
+    let e = driver_export(&[rec(1, "trip", "a \"b\""), rec(1, "=SUM(1)", "x")]);
     assert!(e.json.starts_with('[') && e.json.contains("\\\"b\\\""));
     assert!(e.csv.starts_with("household,kind,at,fields\n") && e.csv.contains("'=SUM(1)"));
     assert_eq!(e.summary, "2 records");
