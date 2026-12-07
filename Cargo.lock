@@ -1523,8 +1523,10 @@ dependencies = [
  "md-attendance",
  "md-face",
  "md-flags",
+ "md-fuel",
  "md-identity",
  "md-ledger",
+ "md-maps",
  "md-records",
  "md-rewards",
  "md-sensing",
@@ -1558,6 +1560,7 @@ name = "md-ffi"
 version = "0.0.0"
 dependencies = [
  "md-core",
+ "md-fuel",
  "md-records",
  "md-types",
  "p256",

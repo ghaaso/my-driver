@@ -1115,6 +1115,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/cars/{car_id}/fix", get(car_fix))
         .route("/v1/households/{household_id}/waivers", post(idem::waivers))
         .route("/v1/households/{household_id}/anchors", post(idem::anchors))
+        .route("/v1/households/{household_id}/fuel-stations", get(crate::x_fuel::stations))
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))
@@ -3066,6 +3067,7 @@ pub mod evidence {
                 out.skipped.push(Skipped { record: rec.id, why });
             }
         }
+        crate::x_fuel::read(envs, roles, &mut out);
         for k in &seen.raised {
             // A flag that cites a face-check photo by its content id cites the record that holds that photo.
             let photos = k.media.iter().filter(|m| m.kind == EvidenceKind::FaceCheckPhoto).filter_map(|m| seen.photos.get(&m.content_id).copied());
