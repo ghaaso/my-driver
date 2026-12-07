@@ -46,6 +46,7 @@ reqwest.workspace = true
 rustls.workspace = true
 md-fuel.workspace = true
 md-traffic.workspace = true
+md-location.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
@@ -53,6 +54,7 @@ tokio-tungstenite.workspace = true
 http-body-util.workspace = true
 tokio-postgres.workspace = true
 md-location.workspace = true
+md-sensing.workspace = true
 md-consent.workspace = true
 md-rewards.workspace = true
 

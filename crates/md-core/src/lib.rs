@@ -8,6 +8,7 @@ pub mod session;
 pub mod store;
 pub mod transaction;
 pub mod x_fuel;
+pub mod x_location;
 pub mod x_records;
 #[cfg(feature = "testkit")]
 pub mod testkit;

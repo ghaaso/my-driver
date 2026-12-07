@@ -38,11 +38,11 @@ fn fix(elapsed_ms: u64, lat_e7: i32) -> Fix {
 
 const ON_DUTY: Context = Context { on_duty: true, employer_watching_live: false, find_open_since_ms: None };
 
-/// In the moving state the sampler requests HIGH priority at about 5 s, with batching allowed when no employer is watching live.
+/// In the moving state the sampler requests HIGH priority every 1 s (OA-11; the stored trail keeps a fix about every 5 s), with batching allowed when no employer is watching live.
 #[test]
 fn mov_006() {
     let s = Sampler::new(SamplerState::Moving);
-    let high = |batching_allowed| Some(SamplerRequest { priority: Priority::High, interval_ms: 5_000, batching_allowed });
+    let high = |batching_allowed| Some(SamplerRequest { priority: Priority::High, interval_ms: 1_000, batching_allowed });
     assert_eq!(s.request(ON_DUTY, 0), high(true));
     let live = Context { employer_watching_live: true, ..ON_DUTY };
     assert_eq!(s.request(live, 0), high(false));

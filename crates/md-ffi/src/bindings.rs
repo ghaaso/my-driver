@@ -30,20 +30,20 @@ pub const MAX_REPLAY_RECORDS: usize = 100_000;
 /// A SEC1-encoded P-256 public key is 33 or 65 bytes.
 const MAX_KEY_BYTES: usize = 65;
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn bad(msg: impl std::fmt::Display) -> FfiError {
+pub(crate) fn bad(msg: impl std::fmt::Display) -> FfiError {
     FfiError::InvalidInput(msg.to_string())
 }
 
-fn id128(bytes: &[u8]) -> Result<u128, FfiError> {
+pub(crate) fn id128(bytes: &[u8]) -> Result<u128, FfiError> {
     let b: [u8; 16] = bytes.try_into().map_err(|_| bad(format!("an id is 16 bytes, got {}", bytes.len())))?;
     Ok(u128::from_be_bytes(b))
 }
 
-fn core_err(e: impl std::fmt::Display) -> FfiError {
+pub(crate) fn core_err(e: impl std::fmt::Display) -> FfiError {
     FfiError::Core(crate::errors::cap(e.to_string()))
 }
 
@@ -209,7 +209,7 @@ pub struct FfiDutyStarted {
     pub warning: Option<FfiArrivalWarning>,
 }
 
-fn actor(a: &FfiActor) -> Result<Actor, FfiError> {
+pub(crate) fn actor(a: &FfiActor) -> Result<Actor, FfiError> {
     Ok(Actor {
         role: match a.role {
             FfiDeviceRole::Driver => DeviceRole::Driver,
