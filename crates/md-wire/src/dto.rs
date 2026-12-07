@@ -101,27 +101,51 @@ pub struct MinVersionResponse {
 }
 
 /// Records of one device, each canonical CBOR in base64, in sequence order.
+///
+/// `seen_head` (optional, ADR-004 SRV-27): the last tree head this phone got from the server (a `tree_head` of an earlier
+/// upload response or of `GET .../tree-head`), kept as the server sent it, signature included. The server refuses the
+/// upload with 409 `witness-split-view` (storing nothing) if the head is not signed by it or is not a prefix of this
+/// household's log, and the phone then shows the split-view warning. Otherwise the response carries `consistency_proof`
+/// from that head to the new `tree_head`. A phone that sends no `seen_head` gets today's response.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UploadRequest {
     pub device_id: String,
     pub first_seq: u64,
     pub records: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_head: Option<TreeHeadDto>,
 }
 
 /// How many records the server accepted and the next sequence it expects.
+///
+/// `consistency_proof` is present only if the request had a `seen_head`: the RFC 9162 consistency proof, hashes as 64 hex
+/// digits, from `seen_head` to `tree_head`. The phone checks the server signature on `tree_head`, then
+/// `md_records::merkle::verify_consistency(seen, new, proof)`; a failure is a split view, and the phone keeps its old head.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UploadResponse {
     pub accepted: u32,
     pub next_seq: u64,
     pub tree_head: TreeHeadDto,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consistency_proof: Option<Vec<String>>,
 }
 
 /// A page of the household log after a cursor.
+///
+/// The pull request may carry the query parameter `seen_head`: the JSON text of a [`TreeHeadDto`] as described on
+/// [`UploadRequest`] (URL-encoded). Then the response also has `tree_head`, the server-signed head of the whole log now, and
+/// `consistency_proof`, the hashes (64 hex digits each) from `seen_head` to it; the phone checks them as described on
+/// [`UploadResponse`] before it trusts the page. A bad `seen_head` is refused with 409 `witness-split-view`. Without the
+/// parameter both fields are absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PullResponse {
     pub records: Vec<String>,
     pub next_cursor: String,
     pub more: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tree_head: Option<TreeHeadDto>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consistency_proof: Option<Vec<String>>,
 }
 
 /// A signed Merkle tree head.

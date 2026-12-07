@@ -92,6 +92,11 @@ pub trait Directory: Send + Sync {
     fn owns_car(&self, household: HouseholdId, car: u128) -> BoxFuture<'_, bool>;
     /// Marks the device revoked; false if it was not an active device of the household.
     fn revoke(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, bool>;
+    /// The active owner devices of the household, for notices to the employer. The default knows none (a directory of fixed
+    /// tokens), so no notice is queued.
+    fn owner_devices(&self, _household: HouseholdId) -> BoxFuture<'_, Vec<DeviceId>> {
+        Box::pin(async { Vec::new() })
+    }
 }
 
 /// What a stored upload reports.
@@ -590,6 +595,10 @@ impl Directory for PgDirectory {
     fn revoke(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, bool> {
         Box::pin(async move { self.store.revoke_device(household, device).await.unwrap_or(false) })
     }
+
+    fn owner_devices(&self, household: HouseholdId) -> BoxFuture<'_, Vec<DeviceId>> {
+        Box::pin(async move { self.store.owner_devices(household).await.unwrap_or_default() })
+    }
 }
 
 pub struct Api {
@@ -791,30 +800,76 @@ fn signed_head(signer: &dyn ServerSigner, envs: &[Envelope]) -> ApiResult<TreeHe
     Ok(codec::tree_head_to_wire(&head, &sig))
 }
 
+const SPLIT_VIEW: ApiError = ApiError(StatusCode::CONFLICT, "witness-split-view", "Presented tree head is not a signed prefix of this household's log");
+
+/// ADR-004 SRV-27: a head a device presents (`seen_head`) is accepted only if this server signed it and it is a prefix of the
+/// household's log now. `Ok(None)` when no head was presented; `Ok(Some(old))` when it passed. A head that fails is refused
+/// with 409, and each owner device gets one outbox notice; nothing is stored by the caller (this runs before any write).
+/// A head that is not well formed is a plain 400 and raises no notice.
+async fn witness_check(api: &Api, household: HouseholdId, seen: Option<&TreeHeadDto>) -> ApiResult<Option<md_records::merkle::TreeHead>> {
+    let Some(dto) = seen else { return Ok(None) };
+    let (old, sig) = codec::tree_head_from_wire(dto)?;
+    let envs = api.state.records(household).await?;
+    let signer = api.signer.clone();
+    let ok = blocking(move || {
+        // Ed25519 signatures are deterministic: signing the presented head again must give the presented bytes.
+        let ours = signer.sign_tree_head(&old).map_err(|_| UNAVAILABLE)?;
+        if !crate::auth::ct_eq(&ours, &sig) {
+            return Ok(false);
+        }
+        let now = tree_head(&envs)?;
+        Ok(md_records::log::head_proof(&envs, old.size).is_ok_and(|p| md_records::merkle::verify_consistency(old, now, &p).is_ok()))
+    })
+    .await?;
+    if ok {
+        return Ok(Some(old));
+    }
+    let body = "A device presented a log head this server did not sign or that does not belong to this household's log. The log may have been split or rewritten.";
+    for owner in api.directory.owner_devices(household).await {
+        if api.enqueue_notice(household, owner, "urgent", body).await.is_err() {
+            tracing::warn!("could not queue a split-view notice");
+        }
+    }
+    Err(SPLIT_VIEW)
+}
+
+/// The hex hashes of the consistency proof from `seen` to the log `envs` (as now stored); `None` without a presented head.
+fn witness_proof(envs: &[Envelope], seen: Option<md_records::merkle::TreeHead>) -> ApiResult<Option<Vec<String>>> {
+    let Some(old) = seen else { return Ok(None) };
+    let proof = md_records::log::head_proof(envs, old.size).map_err(|_| INTERNAL)?;
+    Ok(Some(proof.iter().map(codec::hash_to_hex).collect()))
+}
+
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> ApiResult<T> + Send + 'static) -> ApiResult<T> {
     tokio::task::spawn_blocking(f).await.map_err(|_| INTERNAL)?
 }
 
 async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>, body: Bytes) -> ApiResult<Response> {
     let household = own_household(&caller, &h)?;
-    let up = codec::upload_from_wire(&codec::parse_json::<UploadRequest>(&body)?)?;
+    let req = codec::parse_json::<UploadRequest>(&body)?;
+    let req_seen = req.seen_head.clone();
+    let up = codec::upload_from_wire(&req)?;
     // A device uploads only its own chain.
     if up.device != caller.device {
         return Err(FORBIDDEN);
     }
     let key = api.directory.device_key(household, up.device).await.ok_or(FORBIDDEN)?;
+    // A presented head is untrusted: checked before anything is stored.
+    let seen = witness_check(&api, household, req_seen.as_ref()).await?;
     let now = (api.clock)().unix_millis();
     let stored = api.state.upload(household, up.device, key, up.records, now).await?;
     let envs = api.state.records(household).await?;
     let signer = api.signer.clone();
-    let tree_head = blocking(move || signed_head(&*signer, &envs)).await?;
-    let out = UploadResponse { accepted: stored.accepted, next_seq: stored.next_seq, tree_head };
+    let (tree_head, consistency_proof) = blocking(move || Ok((signed_head(&*signer, &envs)?, witness_proof(&envs, seen)?))).await?;
+    let out = UploadResponse { accepted: stored.accepted, next_seq: stored.next_seq, tree_head, consistency_proof };
     Ok(Json(out).into_response())
 }
 
 #[derive(Deserialize)]
 struct PullQuery {
     cursor: Option<String>,
+    /// JSON text of a `TreeHeadDto` (see `PullResponse`).
+    seen_head: Option<String>,
 }
 
 async fn pull(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>, Query(q): Query<PullQuery>) -> ApiResult<Response> {
@@ -824,9 +879,23 @@ async fn pull(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>,
         None | Some("") => 0,
         Some(c) => c.parse().map_err(|_| ApiError(StatusCode::BAD_REQUEST, "bad-request", "Malformed cursor"))?,
     };
+    let seen_dto = match q.seen_head.as_deref() {
+        None | Some("") => None,
+        Some(text) => Some(codec::parse_json::<TreeHeadDto>(text.as_bytes())?),
+    };
+    let seen = witness_check(&api, household, seen_dto.as_ref()).await?;
     let page = api.state.page(household, after).await?;
     let records = page.records.iter().map(|bytes| codec::b64_encode(bytes)).collect();
-    Ok(Json(PullResponse { records, next_cursor: page.last.to_string(), more: page.more }).into_response())
+    let (tree_head, consistency_proof) = match seen {
+        None => (None, None),
+        Some(_) => {
+            let envs = api.state.records(household).await?;
+            let signer = api.signer.clone();
+            let (head, proof) = blocking(move || Ok((signed_head(&*signer, &envs)?, witness_proof(&envs, seen)?))).await?;
+            (Some(head), proof)
+        }
+    };
+    Ok(Json(PullResponse { records, next_cursor: page.last.to_string(), more: page.more, tree_head, consistency_proof }).into_response())
 }
 
 async fn tree_head_route(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> ApiResult<Response> {

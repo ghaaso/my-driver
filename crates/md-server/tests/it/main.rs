@@ -10,3 +10,4 @@ mod x_server_main;
 mod x_server_pg;
 mod x_server_rls;
 mod x_server_signin;
+mod x_server_witness;

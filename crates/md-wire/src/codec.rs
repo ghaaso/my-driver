@@ -239,6 +239,7 @@ pub fn upload_to_wire(up: &Upload) -> Result<UploadRequest, WireError> {
             .iter()
             .map(record_to_wire)
             .collect::<Result<_, _>>()?,
+        seen_head: None,
     })
 }
 

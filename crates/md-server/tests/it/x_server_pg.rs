@@ -164,7 +164,7 @@ fn upload_body(device: DeviceId, household: HouseholdId, n: u64) -> String {
         prev = e.hash().expect("hash");
         records.push(codec::record_to_wire(&e).expect("wire"));
     }
-    serde_json::to_string(&UploadRequest { device_id: codec::id_to_hex(device.as_u128()), first_seq: 1, records }).expect("json")
+    serde_json::to_string(&UploadRequest { device_id: codec::id_to_hex(device.as_u128()), first_seq: 1, records, seen_head: None }).expect("json")
 }
 
 fn uri(h: HouseholdId, tail: &str) -> String {
