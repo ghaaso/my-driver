@@ -2,6 +2,7 @@
 //! Retention: the archive keeps everything (UR-8, UR-9, RL-13). The one deletion is the face-check evidence photo (RL-17);
 //! phones drop a record only after the archive's acknowledgement, 90 days after it was made (OA-9).
 
+use md_core::ports::Clock;
 use md_types::time::{Minutes, TimeError, Timestamp};
 
 use crate::objects::{Ack, Archive, ArchiveError, KeyProvider, ObjectBackend, ObjectId, ObjectKind};
@@ -49,10 +50,8 @@ pub struct Deletion {
 }
 
 /// The deletion job: removes only objects whose deadline passed AND whose kind still allows deletion.
-pub async fn sweep<B: ObjectBackend, K: KeyProvider>(
-    archive: &Archive<B, K>,
-    now: Timestamp,
-) -> Result<Vec<Deletion>, ArchiveError> {
+pub async fn sweep<B: ObjectBackend, K: KeyProvider, C: Clock>(archive: &Archive<B, K, C>) -> Result<Vec<Deletion>, ArchiveError> {
+    let now = archive.clock.now()?;
     let mut log = Vec::new();
     for (household, id, kind) in archive.backend.expired(now).await? {
         // A deadline on a keep-forever kind is corrupt data, never a licence to delete.
