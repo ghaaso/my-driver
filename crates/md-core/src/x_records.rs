@@ -3,7 +3,7 @@
 //! Each function builds the kind's envelope with the device's next sequence and previous hash, signs it through the
 //! `SecureKeyStore` port and applies it through `HouseholdStore::apply`, so it is in the local log and goes out with the next sync.
 //! Role rule (ARCH item 11, ADR-009 AD-8 conflicts 5 and 7): a driver device writes only its own evidence; the owner-only
-//! kinds are refused on a driver device before anything is signed. Final pay is computed here by `settle`, never taken as a figure.
+//! kinds are refused on a driver device, and duty and face-check records on an owner device, before anything is signed. Final pay is computed here by `settle`, never taken as a figure.
 
 use md_attendance::duty::{DutyKind, DutyRecord, DutyStarted};
 use md_attendance::geofence::{ArrivalWarning, Bssid, Fix as DutyFix};
@@ -104,6 +104,11 @@ fn refuse_unless(a: &Actor, allowed: bool, what: &'static str) -> Result<(), Rec
     if allowed || a.role == DeviceRole::Owner { Ok(()) } else { Err(RecordWriteError::RoleRefused { role: a.role, what }) }
 }
 
+/// Mirror rule: duty and face-check records are the driver's own evidence (MOV-001, FACE-11), so an owner device is refused.
+fn refuse_owner(a: &Actor, what: &'static str) -> Result<(), RecordWriteError> {
+    if a.role == DeviceRole::Owner { Err(RecordWriteError::RoleRefused { role: a.role, what }) } else { Ok(()) }
+}
+
 fn place_of(f: &DutyFix) -> Fix {
     Fix { position: f.pos, accuracy: f.accuracy.unwrap_or(Metres::new(UNKNOWN_ACCURACY_M)) }
 }
@@ -142,6 +147,7 @@ pub fn build_duty_started<S: Store, K: SecureKeyStore>(
     times: TimeFields,
     duty: &DutyStarted,
 ) -> Result<Vec<u8>, RecordWriteError> {
+    refuse_owner(a, "duty started")?;
     build(a, store, keys, times, Some(place_of(&duty.record.fix)), duty, false)
 }
 
@@ -153,6 +159,7 @@ pub fn duty_started<S: Store, K: SecureKeyStore>(
     times: TimeFields,
     duty: &DutyStarted,
 ) -> Result<Committed, RecordWriteError> {
+    refuse_owner(a, "duty started")?;
     write(a, store, keys, times, Some(place_of(&duty.record.fix)), duty, false)
 }
 
@@ -164,6 +171,7 @@ pub fn duty_ended<S: Store, K: SecureKeyStore>(
     times: TimeFields,
     ended: &DutyEnded,
 ) -> Result<Committed, RecordWriteError> {
+    refuse_owner(a, "duty ended")?;
     write(a, store, keys, times, Some(place_of(&ended.record.fix)), ended, false)
 }
 
@@ -175,6 +183,7 @@ pub fn face_check_result<S: Store, K: SecureKeyStore>(
     times: TimeFields,
     result: &FaceCheckResult,
 ) -> Result<Committed, RecordWriteError> {
+    refuse_owner(a, "a face-check result")?;
     write(a, store, keys, times, None, result, false)
 }
 
