@@ -1530,6 +1530,7 @@ dependencies = [
  "md-sensing",
  "md-sync",
  "md-types",
+ "md-workflow",
  "p256",
  "thiserror 2.0.21",
  "tracing",
@@ -1604,6 +1605,7 @@ name = "md-integrity"
 version = "0.0.0"
 dependencies = [
  "insta",
+ "md-attendance",
  "md-records",
  "md-types",
  "p256",
