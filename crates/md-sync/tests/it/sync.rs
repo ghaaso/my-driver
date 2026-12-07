@@ -11,8 +11,10 @@ fn rid(d: u128, s: u64) -> RecordId {
     RecordId::new(DeviceId::from_u128(d), Seq::new(s))
 }
 
+type Log = (Vec<Vec<u8>>, Vec<Vec<u8>>);
+
 #[derive(Default)]
-struct Net(Mutex<(Vec<Vec<u8>>, Vec<Vec<u8>>)>);
+struct Net(Mutex<Log>);
 
 impl NetTransport for Net {
     fn send(&self, request: &[u8]) -> Result<Vec<u8>, NetTransportError> {
