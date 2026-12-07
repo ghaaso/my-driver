@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-server-archive",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-pg"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "the chunks route in crates/md-server/src/routes.rs stores sealed chunks through md-archive's `Archive` (crates/md-archive/src/objects.rs) instead of memory. The `ObjectBackend` and `KeyProvider` are passed in when the server is built (`HttpBackend` in deployment, `MemoryBackend` in tests); retention is as md-archive defines it",
+    "queued notices are also sent as pushes through md-push (the request builders in crates/md-push/src/apns.rs and fcm.rs) to the device's stored push token, using the workspace `reqwest` (an allowed manifest line). Push credentials and endpoints come from configuration passed in when the server is built, never from source. With none configured, no push is sent and the notice stays in the outbox. A failed push never loses the notice",
+    "line-disjoint edits from md-x-server-signin, which may run at the same time on crates/md-server/src/routes.rs"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_archive.rs",
+    "ids": [
+      "server_archive_inv_001",
+      "server_archive_inv_002",
+      "server_archive_inv_003",
+      "server_archive_inv_004"
+    ],
+    "ids_source": "parent session decision 2026-12-07 on the user's 'Yes, add them' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-server-api's hand-back gap 'md-archive, md-push not wired': server_archive_inv_001 = a chunk posted through the router reaches the archive backend sealed, and the backend never sees the plaintext; server_archive_inv_002 = a chunk posted to another household's path is refused and nothing is stored; server_archive_inv_003 = a queued notice for a device with a push token produces one push request, built by md-push, to a local fake push endpoint; server_archive_inv_004 = with the push endpoint failing or not configured, the notice stays in the outbox. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

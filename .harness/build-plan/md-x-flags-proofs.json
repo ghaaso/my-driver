@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-flags-proofs",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-flags-evidence",
+    "md-core-employer"
+  ],
+  "expected_M": 5,
+  "limit_M": 12,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "contract",
+  "owns": [
+    "md-records src/merkle.rs, additions only: RFC 9162 section 2.1.3 inclusion proofs (the audit path for leaf m in a tree of size n, and its verification against a TreeHead), using the existing leaf/node hashing; existing fns and their behaviour unchanged; the module doc's 'inclusion-free' wording updated",
+    "md-records (workspace dependency) in the md-flags manifest, and md-flags' resulting Cargo.lock entries only",
+    "EvidencePackage (md-flags src/packages.rs) gains the proof fields of INTEGRITY.md section 2.11 (D11) and ADR-010: for each flagged record its leaf index and inclusion proof to the package's tree head; that tree head; the employer-held tree head; the consistency proof between the two heads. No Option or default lets verify skip a proof: a missing or empty proof fails verify",
+    "EvidencePackage::verify checks every inclusion proof and the consistency proof with md-records' functions; its public signature stays unchanged",
+    "every place under crates/ that builds an EvidencePackage fills the new fields (line-disjoint edits only), and the matching md-wire fields if the package is a wire type",
+    "out of scope, report only: checking the signature on a tree head (ADR-007 signed tree heads) if no verifier for it exists yet"
+  ],
+  "tests": {
+    "crate": "md-flags",
+    "file": "crates/md-flags/tests/it/x_flags_proofs.rs",
+    "ids": [
+      "flags_proofs_inv_001",
+      "flags_proofs_inv_002",
+      "flags_proofs_inv_003",
+      "flags_proofs_inv_004",
+      "flags_proofs_inv_005"
+    ],
+    "ids_source": "parent session decision 2026-12-07 ~14:00 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from INTEGRITY.md section 2.11 (D11), ADR-010 line 129 and INT-13: flags_proofs_inv_001 = for every tree size 1 to 17 and every leaf, the generated inclusion proof verifies, and a wrong leaf, index or root fails; flags_proofs_inv_002 = a valid package passes verify; flags_proofs_inv_003 = a package with one altered record fails verify; flags_proofs_inv_004 = a package whose consistency proof does not link its two heads fails verify; flags_proofs_inv_005 = a package missing any inclusion proof fails verify"
+  },
+  "basis": "r57-0173"
+}

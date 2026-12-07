@@ -1,0 +1,40 @@
+{
+  "unit": "md-x-server-relay",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-main"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "find-my-driver goes live (ADR-004 D10, SRV-17): md-wire `ROUTES` gains, with DTOs, `POST /v1/households/{household_id}/cars/{car_id}/fix` (the household's driver device publishes its latest fix through `md_relay::channel::Relay::publish`; a fix refused because the gate is closed answers 409 with a stable problem type and nothing is held), `POST /v1/households/{household_id}/cars/{car_id}/duty` (the driver device opens or closes duty: `start_duty` / `stop_duty`), `POST /v1/households/{household_id}/cars/{car_id}/find` and `POST /v1/households/{household_id}/cars/{car_id}/find/close` (an owner device opens or closes a find session: `start_find` / `close_find`; a find is not limited to duty time, the 15-minute limit is md-relay's), and `GET /v1/households/{household_id}/cars/{car_id}/live`, a WebSocket for owner devices that sends the current value on connect and every later one (`Relay::subscribe`), and `null` while the gate is closed. The existing `GET .../cars/{car_id}/fix` keeps working",
+    "the WebSocket follows D10: authentication in the handshake through the same bearer-token and `PgDirectory` caller path as every route (Origin is not trusted); server pings at a fixed interval and closes a connection whose pong stops; a cap on open connections per household (beyond it the handshake is refused with 429); a size limit on incoming frames; frames are JSON of the md-wire fix DTO. Reconnect with a random 0-5 s delay then exponential backoff is the phone's job and is written as a doc comment on the DTO",
+    "roles: only the household's driver device publishes fixes and opens or closes duty; only the household's owner devices open finds and subscribe; a caller from another household is refused the same way existing routes refuse it",
+    "a timer task calls `Relay::expire` on a tick with jitter, as crates/md-server/src/jobs.rs does for its jobs, so a find session closes by itself at 15 minutes; `build_server` and the binary start it",
+    "the relay stays memory-only: no position is written to PostgreSQL, the archive or the logs (ADR-004 SRV-04's note, MOV-036)",
+    "md-c-wire tests adjusted only where they enumerate routes or DTO names; line-disjoint edits from md-x-server-witness, which may run at the same time on crates/md-server/src/routes.rs and md-wire",
+    "workspace dependencies only: axum's `ws` feature and tokio-tungstenite are already in Cargo.lock; no new crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_relay.rs",
+    "ids": [
+      "server_relay_inv_001",
+      "server_relay_inv_002",
+      "server_relay_inv_003",
+      "server_relay_inv_004",
+      "server_relay_inv_005",
+      "server_relay_inv_006"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, all 7, cap 400 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from ADR-004 D10 and SRV-17 (the coverage check found `GET .../fix` reading `api.relay.latest` with nothing feeding it): server_relay_inv_001 = a fix published by the household's on-duty driver device is returned by `GET .../fix` and arrives on an owner WebSocket opened before the publish, and a WebSocket opened afterwards gets the current value first; server_relay_inv_002 = with duty closed and no find session, a publish is refused with 409 and nothing is held (`GET .../fix` 404, the WebSocket sends null); server_relay_inv_003 = an owner's find session opens the gate outside duty and closes by itself after 15 minutes of injected-clock time through the expire tick; server_relay_inv_004 = a caller from another household, a driver subscribing or opening a find, and an owner publishing are each refused, and a WebSocket handshake without a valid token is refused before the upgrade; server_relay_inv_005 = the server pings an open WebSocket and closes one that stops answering, and a handshake over the per-household connection cap is refused with 429; server_relay_inv_006 = after several publishes no PostgreSQL table and no archive object contains the position. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

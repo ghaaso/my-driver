@@ -1,0 +1,37 @@
+{
+  "unit": "md-x-server-pg",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-server-api"
+  ],
+  "expected_M": 7,
+  "limit_M": 15,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "md-server's in-memory state (crates/md-server/src/routes.rs `State_` and the `shortcut:` comment at lines 5-7) moves to PostgreSQL through md-store-pg: accepted records and each household's acceptance order, last upload times, push tokens, outbox notices and acks. Chunks stay as they are (md-x-server-archive owns them)",
+    "a PostgreSQL implementation of md-server's `Directory` trait: devices with household, role, public key and revoked flag; car ownership; bearer tokens stored only as SHA-256 hashes and compared in constant time. `Directory` and the handlers become async where they reach PostgreSQL; no `block_on` or `Handle::block_on` inside the Tokio runtime",
+    "md-store-pg, additions only: a list operation on `PgStore` that returns a household's records in acceptance order after a position, paged. The md-records `Store` port stays unchanged",
+    "new tables are migrations in md-store-pg's range (raise `used` in crates/md-wire/src/pg_migrations.rs). Every new table has ENABLE and FORCE ROW LEVEL SECURITY and the `household_isolation` policy pattern of `md_records` (crates/md-store-pg/src/rls.rs:38-47), and the server's queries run as the non-owner role that md-x-server-rls set up",
+    "existing md-server tests adjusted only where they built `Api` with the in-memory state; their assertions keep their meaning"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_pg.rs",
+    "ids": [
+      "server_pg_inv_001",
+      "server_pg_inv_002",
+      "server_pg_inv_003",
+      "server_pg_inv_004",
+      "server_pg_inv_005"
+    ],
+    "ids_source": "parent session decision 2026-12-07 on the user's 'Yes, add them' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-server-api's hand-back gap 'server state in memory (md-store-pg, md-archive, md-push not wired)' and ADR-004 D5: server_pg_inv_001 = records uploaded through the router are returned by pull, in the same order, from a new `Api` over the same database (state survives a restart); server_pg_inv_002 = with two households in one database, pull for one never returns the other's records; server_pg_inv_003 = a push token, a queued notice and its ack survive a restart; server_pg_inv_004 = a revoked device's token is refused after a restart; server_pg_inv_005 = the tokens table holds only hashes, never the presented token bytes. These are PostgreSQL tests: `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

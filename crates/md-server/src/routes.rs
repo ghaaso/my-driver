@@ -608,6 +608,8 @@ pub struct Api {
     pub relay: Arc<Relay>,
     pub clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
     pub min_app_version: String,
+    /// The last good fuel price list and the traffic job's car registry (md-x-server-feeds).
+    pub feeds: Arc<crate::feeds::Feeds>,
     archive: Arc<dyn ChunkStore>,
     pusher: Option<Pusher>,
     edge: Option<Arc<dyn idem::EdgeStore>>,
@@ -638,7 +640,7 @@ impl Api {
     ) -> Self {
         // Default archive: in memory with random per-household keys (tests); the server passes its own with `with_archive`.
         let archive = Archive::new(MemoryBackend::default(), MemKeys::default(), ServerClock(clock.clone()));
-        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), archive: Arc::new(archive), pusher: None, edge: None, anchor: None, flags: None }
+        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), feeds: Arc::default(), archive: Arc::new(archive), pusher: None, edge: None, anchor: None, flags: None }
     }
 
     /// Stores chunks in `archive` (an `Archive` over `HttpBackend` and the server's key store in deployment).
@@ -1010,6 +1012,12 @@ async fn car_fix(State(api): State<Arc<Api>>, Extension(caller): Extension<Calle
     Ok(Json(md_wire::dto::FixDto { lat_microdeg: fix.lat_microdeg, lon_microdeg: fix.lon_microdeg, accuracy_m: fix.accuracy_m, at_ms: fix.at.unix_millis() }).into_response())
 }
 
+/// The current official fuel-price list and when it was fetched, for any signed-in device (md-x-server-feeds); 404 until a
+/// list was fetched.
+async fn fuel_prices(State(api): State<Arc<Api>>) -> ApiResult<Response> {
+    Ok(Json(api.feeds.fuel_response().ok_or(NOT_FOUND)?).into_response())
+}
+
 async fn min_version(State(api): State<Arc<Api>>) -> Json<MinVersionResponse> {
     Json(MinVersionResponse { min_app_version: api.min_app_version.clone() })
 }
@@ -1058,6 +1066,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/outbox/ack", post(outbox_ack))
         .route("/v1/devices/{device_id}/push-token", put(push_token))
         .route("/v1/devices/{device_id}", delete(revoke_device))
+        .route("/v1/fuel-prices", get(fuel_prices))
         .route("/v1/households/{household_id}/cars/{car_id}/fix", get(car_fix))
         .route("/v1/households/{household_id}/waivers", post(idem::waivers))
         .route("/v1/households/{household_id}/anchors", post(idem::anchors))
@@ -1216,7 +1225,10 @@ pub mod live {
         codec::fix_from_wire(&dto)?; // range checks of the coordinates
         let fix = Fix { lat_microdeg: dto.lat_microdeg, lon_microdeg: dto.lon_microdeg, accuracy_m: dto.accuracy_m, at: Timestamp::from_unix_millis(dto.at_ms) };
         match api.relay.publish(car, fix, (api.clock)()) {
-            Ok(()) => Ok(empty()),
+            Ok(()) => {
+                api.feeds.note_car(car, household);
+                Ok(empty())
+            }
             Err(RelayError::Closed) => Err(CLOSED),
         }
     }
@@ -2763,6 +2775,7 @@ pub mod app {
     use crate::{
         auth::Sessions,
         edge::{EdgeConfig, edge_stack},
+        feeds::{FUEL_EVERY, Fetcher, TRAFFIC_EVERY, spawn_fuel_prices, spawn_traffic},
         jobs::{self, ClockFn, RevocationFeed},
         signing::Ed25519Signer,
     };
@@ -2810,6 +2823,8 @@ pub mod app {
         pub min_app_version: String,
         pool_size: usize,
         revocation_url: Option<String>,
+        fuel_prices_url: Option<String>,
+        traffic_url: Option<String>,
         attest: Option<AttestConfig>,
         fcm: Option<(String, EndpointConfig)>,
         apns: Option<(String, EndpointConfig)>,
@@ -2919,6 +2934,14 @@ pub mod app {
             if let Some(u) = &revocation_url {
                 check_url("MD_REVOCATION_URL", u)?;
             }
+            // The two feeds: a missing URL turns that job off (build_server logs it); a given one must be https or loopback.
+            let fuel_prices_url = opt("MD_FUEL_PRICES_URL");
+            let traffic_url = opt("MD_TRAFFIC_URL");
+            for (name, url) in [("MD_FUEL_PRICES_URL", &fuel_prices_url), ("MD_TRAFFIC_URL", &traffic_url)] {
+                if let Some(u) = url {
+                    check_url(name, u)?;
+                }
+            }
             let attest = match (
                 opt("MD_ATTEST_ROOTS_FILE"),
                 opt("MD_ATTEST_PACKAGE"),
@@ -2983,6 +3006,8 @@ pub mod app {
                 min_app_version: opt("MD_MIN_APP_VERSION").unwrap_or_else(|| "0.0.0".to_owned()),
                 pool_size,
                 revocation_url,
+                fuel_prices_url,
+                traffic_url,
                 attest,
                 fcm: channel("MD_FCM_URL", "MD_FCM_PROJECT", "MD_FCM_BEARER_FILE")?,
                 apns: channel("MD_APNS_URL", "MD_APNS_TOPIC", "MD_APNS_BEARER_FILE")?,
@@ -3087,6 +3112,8 @@ pub mod app {
             min_app_version,
             pool_size,
             revocation_url,
+            fuel_prices_url,
+            traffic_url,
             attest,
             fcm,
             apns,
@@ -3151,6 +3178,8 @@ pub mod app {
                 signing_cert_sha256: a.cert_sha256,
             });
         }
+        let feeds = api.feeds.clone();
+        let clock_for_feeds = clock.clone();
         let sign_in = Arc::new(sign_in);
         let sessions = Arc::new(Sessions::default().with_sign_in(sign_in.clone()));
 
@@ -3167,6 +3196,21 @@ pub mod app {
                 clock,
                 jobs::DAILY,
             ));
+        }
+        // md-x-server-feeds: each feed job runs only when its URL is configured, and never touches a request path.
+        match fuel_prices_url {
+            Some(url) => {
+                let source = Arc::new(Fetcher::new(&url).map_err(|e| StartError::Build(e.to_string()))?);
+                handles.push(spawn_fuel_prices(feeds.clone(), source, clock_for_feeds.clone(), FUEL_EVERY));
+            }
+            None => tracing::info!("fuel price job off: MD_FUEL_PRICES_URL is not set"),
+        }
+        match traffic_url {
+            Some(url) => {
+                let source = Arc::new(Fetcher::new(&url).map_err(|e| StartError::Build(e.to_string()))?);
+                handles.push(spawn_traffic(feeds, api.clone(), source, TRAFFIC_EVERY));
+            }
+            None => tracing::info!("traffic job off: MD_TRAFFIC_URL is not set"),
         }
         Ok(Server {
             app: edge_stack(router(api, sessions), &edge),

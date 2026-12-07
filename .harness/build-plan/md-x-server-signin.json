@@ -1,0 +1,40 @@
+{
+  "unit": "md-x-server-signin",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-pg"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "the four sign-in routes in crates/md-server/src/routes.rs (`/v1/enrol/owner`, `/v1/enrol/driver`, `/v1/auth/nonce`, `/v1/auth/refresh`, which now answer `not_implemented`), following ARCHITECTURE F10, ADR-007 D1, D8 and D9 and md-wire's DTOs `EnrolOwnerRequest`, `EnrolDriverRequest`, `NonceResponse`, `RefreshRequest` and `SessionTokens`. `not_implemented` is removed",
+    "owner enrolment verifies the passkey credential with md-identity (`OwnerAccount::sign_up`, crates/md-identity/src/passkey.rs) and creates the household with the owner's device as role Owner. Driver enrolment redeems the invite with md-identity `Invite::redeem` (10-minute validity, 5 wrong tries) and enrols the device as role Driver. No new cryptographic or parsing code where md-identity, md-integrity, p256 or ed25519-dalek already provide it",
+    "an owner-only `POST /v1/households/{household_id}/invites` (role Owner of that household, Idempotency-Key) added to md-wire `ROUTES` with its DTOs: the server makes the code from the OS random source, stores the invite in md-x-server-pg's tables, and returns the code and its QR payload. md-c-wire tests adjusted only where they enumerate routes or DTO names",
+    "when an enrolment request carries `attestation`, the server verifies it with md-integrity and stores the result as evidence. A failing check is not a gate (ARCHITECTURE F11)",
+    "`/v1/auth/nonce` returns a 32-byte random nonce that is single-use and expires after 5 minutes. `/v1/auth/refresh` checks the device key's P-256 signature over that nonce with `Directory::device_key`; it refuses a used, expired or unknown nonce and a revoked device, and it rotates: the old refresh token stops working",
+    "tokens are 32 bytes from the OS random source, base64url. Access tokens expire after `expires_in_s`; refresh tokens are single-use. Both are stored only as hashes through md-x-server-pg's directory, and a newly issued token works on the authenticated routes without a restart (crates/md-server/src/auth.rs `Sessions` changes as needed)",
+    "line-disjoint edits from md-x-server-archive, which may run at the same time on crates/md-server/src/routes.rs"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_signin.rs",
+    "ids": [
+      "server_signin_inv_001",
+      "server_signin_inv_002",
+      "server_signin_inv_003",
+      "server_signin_inv_004",
+      "server_signin_inv_005",
+      "server_signin_inv_006"
+    ],
+    "ids_source": "parent session decision 2026-12-07 on the user's 'Yes, add them' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-server-api's hand-back gap '4 sign-in routes answer 501', ARCHITECTURE F10 and ADR-007 D1, D8, D9: server_signin_inv_001 = owner enrolment with a valid passkey credential returns tokens, and the access token works on that household's routes; server_signin_inv_002 = owner enrolment with an invalid credential is refused with problem+json and creates no household; server_signin_inv_003 = driver enrolment with the right invite code returns tokens with role Driver, while an expired code and any code after 5 wrong tries are refused; server_signin_inv_004 = refresh with a valid signature over a fresh nonce returns new tokens, while the old refresh token, a reused nonce and a signature by another key are refused; server_signin_inv_005 = a revoked device cannot refresh; server_signin_inv_006 = the invites route refuses a driver's token and another household's owner. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}
