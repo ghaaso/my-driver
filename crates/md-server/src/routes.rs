@@ -589,6 +589,8 @@ pub struct Api {
     pub min_app_version: String,
     archive: Arc<dyn ChunkStore>,
     pusher: Option<Pusher>,
+    edge: Option<Arc<dyn idem::EdgeStore>>,
+    anchor: Option<Arc<crate::signing::Ed25519Signer>>,
 }
 
 impl Api {
@@ -614,7 +616,7 @@ impl Api {
     ) -> Self {
         // Default archive: in memory with random per-household keys (tests); the server passes its own with `with_archive`.
         let archive = Archive::new(MemoryBackend::default(), MemKeys::default(), ServerClock(clock.clone()));
-        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), archive: Arc::new(archive), pusher: None }
+        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), archive: Arc::new(archive), pusher: None, edge: None, anchor: None }
     }
 
     /// Stores chunks in `archive` (an `Archive` over `HttpBackend` and the server's key store in deployment).
@@ -844,8 +846,14 @@ async fn chunks(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
     if codec::device_id_from_hex(&req.device_id)? != caller.device {
         return Err(FORBIDDEN);
     }
-    codec::id_from_hex(&req.chunk_id)?; // a well-formed label; the archive names the object by its hash
+    let chunk_id = codec::id_from_hex(&req.chunk_id)?;
     let sealed = codec::b64_decode(&req.sealed, "sealed", MAX_CHUNK_BYTES)?;
+    // Append-only by name: a chunk_id keeps the content hash it was first stored under (md-x-server-idem).
+    if let Some(edge) = &api.edge
+        && !edge.name_chunk(household, chunk_id, Sha256::digest(&sealed).into()).await?
+    {
+        return Err(ApiError(StatusCode::CONFLICT, "chunk-conflict", "Chunk already holds other bytes"));
+    }
     let stored = api.archive.store(household, &sealed).await?;
     Ok(Json(ChunkUploadResponse { chunk_id: req.chunk_id, stored }).into_response())
 }
@@ -960,6 +968,9 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/devices/{device_id}/push-token", put(push_token))
         .route("/v1/devices/{device_id}", delete(revoke_device))
         .route("/v1/households/{household_id}/cars/{car_id}/fix", get(car_fix))
+        .route("/v1/households/{household_id}/waivers", post(idem::waivers))
+        .route("/v1/households/{household_id}/anchors", post(idem::anchors))
+        .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))
         .layer(from_fn_with_state(sessions, require_bearer));
@@ -1374,5 +1385,395 @@ pub mod signin {
             .layer(from_fn_with_state(api, resolve_caller))
             .layer(from_fn_with_state(sessions, require_bearer));
         open.merge(invites).with_state(cx)
+    }
+}
+
+/// `Idempotency-Key` replay, waivers, time anchors and the append-only chunk names (md-x-server-idem; ADR-004 D9, SRV-12,
+/// SRV-28, INT-09). Rows live in PostgreSQL behind row level security (migrations 2000..: `md-server-edge`'s range) and are
+/// reached through [`EdgeStore`], which `PgState` implements; an `Api` without one keeps the earlier behaviour.
+pub mod idem {
+    use std::sync::Arc;
+
+    use axum::{
+        Extension, Json,
+        body::{Body, Bytes, to_bytes},
+        extract::{Path, Request, State},
+        http::{StatusCode, header},
+        middleware::Next,
+        response::{IntoResponse, Response},
+    };
+    use deadpool_postgres::Pool;
+    use futures_util::future::BoxFuture;
+    use md_store_pg::pool::PgError;
+    use md_types::ids::{DeviceId, HouseholdId};
+    use md_wire::dto::{AnchorRequest, AnchorResponse, WaiverRequest};
+    use md_workflow::waivers::{InstanceRef, Target, Waivers};
+    use sha2::{Digest, Sha256};
+
+    use super::{ApiError, ApiResult, Caller, INTERNAL, PgState, UNAVAILABLE, codec, owner_household, own_household, unavailable, waive};
+    use crate::auth::ct_eq;
+
+    /// Entries older than this are reaped (ADR-004 D9: 72 hours).
+    pub const IDEMPOTENCY_TTL_MS: i64 = 72 * 3_600_000;
+    /// The server clock's stated uncertainty on an anchor.
+    pub const ANCHOR_RADIUS_MS: u32 = 1000;
+    const MAX_REASON_CHARS: usize = 500;
+
+    /// A response kept for replay.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Stored {
+        pub status: u16,
+        pub content_type: String,
+        pub body: Vec<u8>,
+    }
+
+    /// What a key means at the moment it is presented.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Claim {
+        /// First sight: the caller now holds the key and must run the handler, then `complete` or `release`.
+        New,
+        /// Same key, same request, finished earlier: answer with this and run nothing.
+        Replay(Stored),
+        /// Same key, different request.
+        Mismatch,
+        /// Same key, same request, still running (or its outcome was never stored).
+        InFlight,
+    }
+
+    /// The rows of this unit, always inside one household.
+    pub trait EdgeStore: Send + Sync {
+        /// Reaps this household's entries older than 72 hours, then claims `key` for the request with `request_hash`.
+        fn claim(&self, household: HouseholdId, key: String, request_hash: [u8; 32], now_ms: i64) -> BoxFuture<'_, ApiResult<Claim>>;
+        fn complete(&self, household: HouseholdId, key: String, response: Stored) -> BoxFuture<'_, ApiResult<()>>;
+        /// Gives the key up (the handler failed): a retry runs it again.
+        fn release(&self, household: HouseholdId, key: String) -> BoxFuture<'_, ApiResult<()>>;
+        /// Removes this household's entries older than 72 hours; returns how many.
+        fn reap(&self, household: HouseholdId, now_ms: i64) -> BoxFuture<'_, ApiResult<u64>>;
+        /// Records the content hash of `chunk_id` if it has none. `false` if it already has a different one.
+        fn name_chunk(&self, household: HouseholdId, chunk_id: u128, content_hash: [u8; 32]) -> BoxFuture<'_, ApiResult<bool>>;
+        fn store_waiver(&self, household: HouseholdId, by: DeviceId, target: Target, reason: String, at_ms: i64) -> BoxFuture<'_, ApiResult<()>>;
+    }
+
+    macro_rules! edge_table {
+        ($table:literal, $columns:literal, $grants:literal) => {
+            concat!(
+                "CREATE TABLE ", $table, " (", $columns, ");
+ALTER TABLE ", $table, " ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ", $table, " FORCE ROW LEVEL SECURITY;
+CREATE POLICY household_isolation ON ", $table, "
+  USING (household_id = nullif(current_setting('app.household_id', true), '')::uuid)
+  WITH CHECK (household_id = nullif(current_setting('app.household_id', true), '')::uuid);
+GRANT ", $grants, " ON ", $table, " TO md_app;"
+            )
+        };
+    }
+
+    /// Migrations 2000.. (md-wire `pg_migrations`, area `md-server-edge`); `used` there equals this list's length.
+    pub const MIGRATIONS: &[(u32, &str)] = &[
+        (
+            2000,
+            edge_table!(
+                "md_idempotency",
+                "household_id uuid NOT NULL, idem_key text NOT NULL CHECK (char_length(idem_key) BETWEEN 1 AND 128),
+  request_hash bytea NOT NULL CHECK (octet_length(request_hash) = 32), status integer, content_type text, body bytea,
+  created_ms bigint NOT NULL, PRIMARY KEY (household_id, idem_key)",
+                "SELECT, INSERT, UPDATE, DELETE"
+            ),
+        ),
+        (
+            2001,
+            edge_table!(
+                "md_waivers",
+                "household_id uuid NOT NULL, waiver_id bigint GENERATED ALWAYS AS IDENTITY, by_device uuid NOT NULL, instance uuid NOT NULL,
+  step integer CHECK (step >= 0), reason text NOT NULL CHECK (char_length(reason) BETWEEN 1 AND 500), at_ms bigint NOT NULL,
+  PRIMARY KEY (household_id, waiver_id)",
+                "SELECT, INSERT"
+            ),
+        ),
+        (
+            2002,
+            edge_table!(
+                "md_chunk_names",
+                "household_id uuid NOT NULL, chunk_id uuid NOT NULL, content_hash bytea NOT NULL CHECK (octet_length(content_hash) = 32),
+  PRIMARY KEY (household_id, chunk_id)",
+                "SELECT, INSERT"
+            ),
+        ),
+    ];
+
+    /// Applies this area's migrations not yet applied (run md-store-pg's `migrate` first: it creates the `md_app` role).
+    pub async fn migrate_edge(pool: &Pool) -> Result<usize, PgError> {
+        let mut client = pool.get().await?;
+        let tx = client.transaction().await?;
+        // The same lock key as md-store-pg's `migrate`, so two processes migrating at once queue.
+        tx.execute("SELECT pg_advisory_xact_lock(7001000)", &[]).await?;
+        tx.batch_execute("CREATE TABLE IF NOT EXISTS md_schema_migrations (number integer PRIMARY KEY)").await?;
+        let mut ran = 0;
+        for (number, sql) in MIGRATIONS {
+            let number = i32::try_from(*number).map_err(|_| PgError::Refused("migration number".into()))?;
+            if tx.query_opt("SELECT 1 FROM md_schema_migrations WHERE number = $1", &[&number]).await?.is_none() {
+                tx.batch_execute(sql).await?;
+                tx.execute("INSERT INTO md_schema_migrations (number) VALUES ($1)", &[&number]).await?;
+                ran += 1;
+            }
+        }
+        tx.commit().await?;
+        Ok(ran)
+    }
+
+    fn uuid(id: u128) -> String {
+        format!("{id:032x}")
+    }
+
+    impl EdgeStore for PgState {
+        fn claim(&self, household: HouseholdId, key: String, request_hash: [u8; 32], now_ms: i64) -> BoxFuture<'_, ApiResult<Claim>> {
+            Box::pin(async move {
+                let (hh, hash) = (uuid(household.as_u128()), request_hash.to_vec());
+                let oldest = now_ms.saturating_sub(IDEMPOTENCY_TTL_MS);
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            tx.execute("DELETE FROM md_idempotency WHERE created_ms < $1", &[&oldest]).await?;
+                            let inserted = tx
+                                .execute(
+                                    "INSERT INTO md_idempotency (household_id, idem_key, request_hash, created_ms)
+                                     VALUES ($1::text::uuid, $2, $3, $4) ON CONFLICT DO NOTHING",
+                                    &[&hh, &key, &hash, &now_ms],
+                                )
+                                .await?;
+                            if inserted == 1 {
+                                return Ok(Claim::New);
+                            }
+                            let row = tx
+                                .query_opt("SELECT request_hash, status, content_type, body FROM md_idempotency WHERE idem_key = $1", &[&key])
+                                .await?;
+                            // The row vanished between the conflict and the read (released or reaped): let the client retry.
+                            let Some(row) = row else { return Ok(Claim::InFlight) };
+                            let stored: Vec<u8> = row.get(0);
+                            if !ct_eq(&stored, &hash) {
+                                return Ok(Claim::Mismatch);
+                            }
+                            let (status, content_type, body): (Option<i32>, Option<String>, Option<Vec<u8>>) = (row.get(1), row.get(2), row.get(3));
+                            Ok(match (status.and_then(|s| u16::try_from(s).ok()), content_type, body) {
+                                (Some(status), Some(content_type), Some(body)) => Claim::Replay(Stored { status, content_type, body }),
+                                _ => Claim::InFlight,
+                            })
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn complete(&self, household: HouseholdId, key: String, response: Stored) -> BoxFuture<'_, ApiResult<()>> {
+            Box::pin(async move {
+                let status = i32::from(response.status);
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            tx.execute(
+                                "UPDATE md_idempotency SET status = $2, content_type = $3, body = $4 WHERE idem_key = $1 AND status IS NULL",
+                                &[&key, &status, &response.content_type, &response.body],
+                            )
+                            .await?;
+                            Ok(())
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn release(&self, household: HouseholdId, key: String) -> BoxFuture<'_, ApiResult<()>> {
+            Box::pin(async move {
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            tx.execute("DELETE FROM md_idempotency WHERE idem_key = $1 AND status IS NULL", &[&key]).await?;
+                            Ok(())
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn reap(&self, household: HouseholdId, now_ms: i64) -> BoxFuture<'_, ApiResult<u64>> {
+            Box::pin(async move {
+                let oldest = now_ms.saturating_sub(IDEMPOTENCY_TTL_MS);
+                self.store
+                    .scoped(household, move |tx| Box::pin(async move { Ok(tx.execute("DELETE FROM md_idempotency WHERE created_ms < $1", &[&oldest]).await?) }))
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn name_chunk(&self, household: HouseholdId, chunk_id: u128, content_hash: [u8; 32]) -> BoxFuture<'_, ApiResult<bool>> {
+            Box::pin(async move {
+                let (hh, chunk, hash) = (uuid(household.as_u128()), uuid(chunk_id), content_hash.to_vec());
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            tx.execute(
+                                "INSERT INTO md_chunk_names (household_id, chunk_id, content_hash) VALUES ($1::text::uuid, $2::text::uuid, $3)
+                                 ON CONFLICT DO NOTHING",
+                                &[&hh, &chunk, &hash],
+                            )
+                            .await?;
+                            let row = tx.query_one("SELECT content_hash FROM md_chunk_names WHERE chunk_id = $1::text::uuid", &[&chunk]).await?;
+                            let stored: Vec<u8> = row.get(0);
+                            Ok(ct_eq(&stored, &hash))
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn store_waiver(&self, household: HouseholdId, by: DeviceId, target: Target, reason: String, at_ms: i64) -> BoxFuture<'_, ApiResult<()>> {
+            Box::pin(async move {
+                let (instance, step) = match target {
+                    Target::Instance(InstanceRef(i)) => (i, None),
+                    Target::Step(InstanceRef(i), s) => (i, Some(i32::try_from(s).map_err(|_| UNAVAILABLE)?)),
+                };
+                let (hh, by, instance) = (uuid(household.as_u128()), uuid(by.as_u128()), uuid(instance));
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            tx.execute(
+                                "INSERT INTO md_waivers (household_id, by_device, instance, step, reason, at_ms)
+                                 VALUES ($1::text::uuid, $2::text::uuid, $3::text::uuid, $4, $5, $6)",
+                                &[&hh, &by, &instance, &step, &reason, &at_ms],
+                            )
+                            .await?;
+                            Ok(())
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+    }
+
+    impl super::Api {
+        /// Turns on `Idempotency-Key` replay, waivers and chunk names, kept in `edge`.
+        #[must_use]
+        pub fn with_edge(mut self, edge: Arc<dyn EdgeStore>) -> Self {
+            self.edge = Some(edge);
+            self
+        }
+
+        /// The key the anchors route signs with. Without it that route answers 503.
+        #[must_use]
+        pub fn with_anchor_signer(mut self, signer: Arc<crate::signing::Ed25519Signer>) -> Self {
+            self.anchor = Some(signer);
+            self
+        }
+    }
+
+    fn part(h: &mut Sha256, bytes: &[u8]) {
+        h.update((bytes.len() as u64).to_be_bytes());
+        h.update(bytes);
+    }
+
+    /// Runs after authentication and the key's format check. A key seen before with the same request (same method, path and
+    /// query, body, and calling device) gets the stored response and the handler does not run; with another request, 422.
+    /// Only successful (2xx) responses are kept; a failure gives the key up so a retry runs again.
+    pub(super) async fn replay(State(api): State<Arc<super::Api>>, Extension(caller): Extension<Caller>, req: Request, next: Next) -> Response {
+        let key = req.headers().get(super::IDEMPOTENCY_KEY_HEADER).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let (Some(edge), Some(key)) = (api.edge.clone(), key) else { return next.run(req).await };
+        if req.method() == axum::http::Method::GET {
+            return next.run(req).await;
+        }
+        let (parts, body) = req.into_parts();
+        let Ok(bytes) = to_bytes(body, codec::MAX_BODY_BYTES).await else {
+            return ApiError(StatusCode::PAYLOAD_TOO_LARGE, "too-large", "Body too large").into_response();
+        };
+        let mut h = Sha256::new();
+        part(&mut h, parts.method.as_str().as_bytes());
+        part(&mut h, parts.uri.path_and_query().map_or(parts.uri.path(), |p| p.as_str()).as_bytes());
+        part(&mut h, &caller.device.as_u128().to_be_bytes());
+        part(&mut h, &bytes);
+        let now_ms = (api.clock)().unix_millis();
+        match edge.claim(caller.household, key.clone(), h.finalize().into(), now_ms).await {
+            Err(e) => e.into_response(),
+            Ok(Claim::Mismatch) => ApiError(StatusCode::UNPROCESSABLE_ENTITY, "idempotency-key-reuse", "Idempotency-Key was used with a different request").into_response(),
+            Ok(Claim::InFlight) => ApiError(StatusCode::CONFLICT, "idempotency-in-flight", "A request with this Idempotency-Key is still running").into_response(),
+            Ok(Claim::Replay(s)) => {
+                let mut res = (StatusCode::from_u16(s.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), s.body).into_response();
+                if let Ok(v) = s.content_type.parse() {
+                    res.headers_mut().insert(header::CONTENT_TYPE, v);
+                }
+                res
+            }
+            Ok(Claim::New) => {
+                let res = next.run(Request::from_parts(parts, Body::from(bytes))).await;
+                let (rparts, rbody) = res.into_parts();
+                let Ok(rbytes) = to_bytes(rbody, codec::MAX_BODY_BYTES).await else {
+                    let _ = edge.release(caller.household, key).await;
+                    return INTERNAL.into_response();
+                };
+                if rparts.status.is_success() {
+                    let content_type = rparts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("application/json").to_owned();
+                    let stored = Stored { status: rparts.status.as_u16(), content_type, body: rbytes.to_vec() };
+                    // A failed store leaves the key held: a retry answers 409 and never runs the effect twice.
+                    if edge.complete(caller.household, key, stored).await.is_err() {
+                        tracing::warn!("could not store an idempotent response");
+                    }
+                } else if edge.release(caller.household, key).await.is_err() {
+                    tracing::warn!("could not release an idempotency key");
+                }
+                Response::from_parts(rparts, Body::from(rbytes))
+            }
+        }
+    }
+
+    /// `POST /v1/households/{id}/waivers`: the household's owner only (WF-38), through the existing `waive` check.
+    pub(super) async fn waivers(
+        State(api): State<Arc<super::Api>>,
+        Extension(caller): Extension<Caller>,
+        Path(h): Path<String>,
+        body: Bytes,
+    ) -> ApiResult<Response> {
+        let household = owner_household(&caller, &h)?;
+        let req: WaiverRequest = codec::parse_json(&body)?;
+        if req.reason.chars().count() > MAX_REASON_CHARS {
+            return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "empty-reason", "A waiver needs a reason of at most 500 characters"));
+        }
+        let instance = InstanceRef(codec::id_from_hex(&req.instance_id)?);
+        let bad_step = || ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-waiver", "Step out of range");
+        let target = match req.step {
+            None => Target::Instance(instance),
+            Some(s) => Target::Step(instance, usize::try_from(s).ok().filter(|_| i32::try_from(s).is_ok()).ok_or_else(bad_step)?),
+        };
+        let at = (api.clock)();
+        waive(&caller, household, &mut Waivers::default(), target, &req.reason, at)?;
+        let edge = api.edge.as_ref().ok_or(UNAVAILABLE)?;
+        edge.store_waiver(household, caller.device, target, req.reason.trim().to_owned(), at.unix_millis()).await?;
+        Ok(Json(serde_json::json!({})).into_response())
+    }
+
+    /// `POST /v1/households/{id}/anchors`: signs the presented 32-byte chain-head hash with server time and radius (INT-09).
+    pub(super) async fn anchors(
+        State(api): State<Arc<super::Api>>,
+        Extension(caller): Extension<Caller>,
+        Path(h): Path<String>,
+        body: Bytes,
+    ) -> ApiResult<Response> {
+        own_household(&caller, &h)?;
+        let req: AnchorRequest = codec::parse_json(&body)?;
+        let head: md_records::chain::Hash = codec::b64_decode(&req.chain_head, "chain_head", 32)?
+            .try_into()
+            .map_err(|_| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-chain-head", "The chain head must be 32 bytes"))?;
+        let signer = api.anchor.as_ref().ok_or(UNAVAILABLE)?;
+        let at = (api.clock)();
+        let a = signer.sign_anchor(head, at, ANCHOR_RADIUS_MS);
+        Ok(Json(AnchorResponse {
+            chain_head: codec::b64_encode(&a.nonce),
+            server_time_ms: a.server_time.unix_millis(),
+            radius_ms: a.radius_ms,
+            signature: codec::b64_encode(&a.signature),
+        })
+        .into_response())
     }
 }
