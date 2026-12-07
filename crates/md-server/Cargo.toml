@@ -7,6 +7,12 @@ publish.workspace = true
 
 [dependencies]
 md-types.workspace = true
+md-records.workspace = true
+md-wire.workspace = true
+md-identity.workspace = true
+md-workflow.workspace = true
+md-relay.workspace = true
+p256.workspace = true
 thiserror.workspace = true
 anyhow.workspace = true
 serde.workspace = true
