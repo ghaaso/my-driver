@@ -1872,3 +1872,440 @@ GRANT ", $grants, " ON ", $table, " TO md_app;"
         .into_response())
     }
 }
+
+/// The served app (md-x-server-main): configuration from the environment, and one function that builds the whole router and
+/// its background jobs from it. The binary (`main.rs`) and the tests (md-x-load too) go through [`build_server`]. Secrets
+/// come only from files named by the environment; none is in source, none is printed (`ServerConfig`'s `Debug` redacts).
+pub mod app {
+    use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
+
+    use axum::Router;
+    use md_archive::{
+        encryption::ArchiveKey,
+        objects::{Archive, HttpBackend, KeyProvider},
+    };
+    use md_integrity::attestation::{ListSource, RevocationCache, RevocationList, TrustRoot};
+    use md_store_pg::{
+        pool::{PgError, connect},
+        rls::migrate,
+        store::PgStore,
+    };
+    use md_types::{ids::HouseholdId, time::Timestamp};
+    use sha2::{Digest, Sha256};
+
+    use super::{
+        Api, PgDirectory, PgState, PushEndpoint, PushSettings, ServerClock, idem, router,
+        signin::{AttestationPolicy, SignIn},
+    };
+    use crate::{
+        auth::Sessions,
+        edge::{EdgeConfig, edge_stack},
+        jobs::{self, ClockFn, RevocationFeed},
+        signing::Ed25519Signer,
+    };
+
+    /// A configuration error names the setting, never a value.
+    #[derive(Debug, thiserror::Error)]
+    pub enum ConfigError {
+        #[error("required setting {0} is not set")]
+        Missing(&'static str),
+        #[error("setting {0} is invalid: {1}")]
+        Invalid(&'static str, &'static str),
+    }
+
+    /// A start-up failure. Messages carry no secret.
+    #[derive(Debug, thiserror::Error)]
+    pub enum StartError {
+        #[error("configuration: {0}")]
+        Config(#[from] ConfigError),
+        #[error("database: {0}")]
+        Database(String),
+        #[error("the app role {0:?} is unusable: {1}")]
+        Role(String, &'static str),
+        #[error("cannot build the server: {0}")]
+        Build(String),
+    }
+
+    struct AttestConfig {
+        roots: Vec<Vec<u8>>,
+        package: String,
+        cert_sha256: [u8; 32],
+    }
+
+    struct EndpointConfig {
+        base_url: String,
+        bearer_file: String,
+    }
+
+    /// Everything the server is built from. Secret bytes live here; `Debug` prints none of them.
+    pub struct ServerConfig {
+        database_url: String,
+        signing_seed: [u8; 32],
+        archive_url: String,
+        archive_master: [u8; 32],
+        pub listen: SocketAddr,
+        pub min_app_version: String,
+        pool_size: usize,
+        revocation_url: Option<String>,
+        attest: Option<AttestConfig>,
+        fcm: Option<(String, EndpointConfig)>,
+        apns: Option<(String, EndpointConfig)>,
+        pub edge: EdgeConfig,
+    }
+
+    impl std::fmt::Debug for ServerConfig {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("ServerConfig")
+                .field("database_url", &"<redacted>")
+                .field("signing_seed", &"<redacted>")
+                .field("archive_url", &"<redacted>")
+                .field("archive_master", &"<redacted>")
+                .field("listen", &self.listen)
+                .field("min_app_version", &self.min_app_version)
+                .field("revocation_url", &self.revocation_url.is_some())
+                .field("attestation", &self.attest.is_some())
+                .field("fcm", &self.fcm.is_some())
+                .field("apns", &self.apns.is_some())
+                .finish_non_exhaustive()
+        }
+    }
+
+    fn hex_decode(text: &str) -> Option<Vec<u8>> {
+        let t = text.trim();
+        if !t.len().is_multiple_of(2) || !t.is_ascii() {
+            return None;
+        }
+        t.as_bytes()
+            .chunks(2)
+            .map(|p| u8::from_str_radix(std::str::from_utf8(p).ok()?, 16).ok())
+            .collect()
+    }
+
+    fn read_file(name: &'static str, path: &str) -> Result<String, ConfigError> {
+        std::fs::read_to_string(Path::new(path))
+            .map_err(|_| ConfigError::Invalid(name, "the file cannot be read"))
+    }
+
+    /// A 32-byte key as 64 hex digits in a file.
+    fn key_file(name: &'static str, path: &str) -> Result<[u8; 32], ConfigError> {
+        hex_decode(&read_file(name, path)?)
+            .and_then(|b| <[u8; 32]>::try_from(b).ok())
+            .ok_or(ConfigError::Invalid(
+                name,
+                "the file must hold 64 hex digits (32 bytes)",
+            ))
+    }
+
+    /// `https`, or `http` on a loopback host (a local stub).
+    fn check_url(name: &'static str, url: &str) -> Result<(), ConfigError> {
+        let u = reqwest::Url::parse(url).map_err(|_| ConfigError::Invalid(name, "not a url"))?;
+        let loopback = u.host_str().is_some_and(|h| {
+            h.eq_ignore_ascii_case("localhost")
+                || h.trim_matches(['[', ']'])
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|a| a.is_loopback())
+        });
+        if u.scheme() == "https" || (u.scheme() == "http" && loopback) {
+            Ok(())
+        } else {
+            Err(ConfigError::Invalid(name, "must be https"))
+        }
+    }
+
+    impl ServerConfig {
+        /// Reads the settings from the process environment.
+        pub fn from_env() -> Result<Self, ConfigError> {
+            Self::from_lookup(&|k| std::env::var(k).ok())
+        }
+
+        /// Reads the settings through `get` (the environment, or a map in tests). Required: `MD_DATABASE_URL`,
+        /// `MD_SIGNING_KEY_FILE`, `MD_ARCHIVE_URL`, `MD_ARCHIVE_KEY_FILE`, `MD_LISTEN_ADDR`. Optional: `MD_MIN_APP_VERSION`,
+        /// `MD_DB_POOL`, `MD_REVOCATION_URL`, the attestation group (`MD_ATTEST_ROOTS_FILE`, `MD_ATTEST_PACKAGE`,
+        /// `MD_ATTEST_CERT_SHA256`: all or none), and per push channel (`MD_FCM_URL` with `MD_FCM_PROJECT` and
+        /// `MD_FCM_BEARER_FILE`; `MD_APNS_URL` with `MD_APNS_TOPIC` and `MD_APNS_BEARER_FILE`: all three or none).
+        pub fn from_lookup(get: &dyn Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+            let req = |name: &'static str| {
+                get(name)
+                    .filter(|v| !v.is_empty())
+                    .ok_or(ConfigError::Missing(name))
+            };
+            let opt = |name: &'static str| get(name).filter(|v| !v.is_empty());
+            let database_url = req("MD_DATABASE_URL")?;
+            let signing_seed = key_file("MD_SIGNING_KEY_FILE", &req("MD_SIGNING_KEY_FILE")?)?;
+            let archive_url = req("MD_ARCHIVE_URL")?;
+            check_url("MD_ARCHIVE_URL", &archive_url)?;
+            let archive_master = key_file("MD_ARCHIVE_KEY_FILE", &req("MD_ARCHIVE_KEY_FILE")?)?;
+            if archive_master == signing_seed {
+                return Err(ConfigError::Invalid(
+                    "MD_ARCHIVE_KEY_FILE",
+                    "must differ from the signing key",
+                ));
+            }
+            let listen = req("MD_LISTEN_ADDR")?
+                .parse()
+                .map_err(|_| ConfigError::Invalid("MD_LISTEN_ADDR", "not an address and port"))?;
+            let pool_size = match opt("MD_DB_POOL") {
+                None => 16,
+                Some(v) => v
+                    .parse()
+                    .ok()
+                    .filter(|n| (1..=256).contains(n))
+                    .ok_or(ConfigError::Invalid("MD_DB_POOL", "must be 1 to 256"))?,
+            };
+            let revocation_url = opt("MD_REVOCATION_URL");
+            if let Some(u) = &revocation_url {
+                check_url("MD_REVOCATION_URL", u)?;
+            }
+            let attest = match (
+                opt("MD_ATTEST_ROOTS_FILE"),
+                opt("MD_ATTEST_PACKAGE"),
+                opt("MD_ATTEST_CERT_SHA256"),
+            ) {
+                (None, None, None) => None,
+                (Some(roots), Some(package), Some(cert)) => {
+                    let roots = read_file("MD_ATTEST_ROOTS_FILE", &roots)?
+                        .lines()
+                        .filter(|l| !l.trim().is_empty())
+                        .map(|l| {
+                            hex_decode(l).ok_or(ConfigError::Invalid(
+                                "MD_ATTEST_ROOTS_FILE",
+                                "one hex certificate per line",
+                            ))
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    if roots.is_empty() {
+                        return Err(ConfigError::Invalid(
+                            "MD_ATTEST_ROOTS_FILE",
+                            "no certificate",
+                        ));
+                    }
+                    let cert_sha256 = hex_decode(&cert)
+                        .and_then(|b| <[u8; 32]>::try_from(b).ok())
+                        .ok_or(ConfigError::Invalid(
+                            "MD_ATTEST_CERT_SHA256",
+                            "must be 64 hex digits",
+                        ))?;
+                    Some(AttestConfig {
+                        roots,
+                        package,
+                        cert_sha256,
+                    })
+                }
+                (None, _, _) => return Err(ConfigError::Missing("MD_ATTEST_ROOTS_FILE")),
+                (_, None, _) => return Err(ConfigError::Missing("MD_ATTEST_PACKAGE")),
+                _ => return Err(ConfigError::Missing("MD_ATTEST_CERT_SHA256")),
+            };
+            let channel = |url: &'static str,
+                           id: &'static str,
+                           bearer: &'static str|
+             -> Result<Option<(String, EndpointConfig)>, ConfigError> {
+                let Some(base_url) = opt(url) else {
+                    return Ok(None);
+                };
+                check_url(url, &base_url)?;
+                Ok(Some((
+                    req(id)?,
+                    EndpointConfig {
+                        base_url,
+                        bearer_file: req(bearer)?,
+                    },
+                )))
+            };
+            Ok(Self {
+                database_url,
+                signing_seed,
+                archive_url,
+                archive_master,
+                listen,
+                min_app_version: opt("MD_MIN_APP_VERSION").unwrap_or_else(|| "0.0.0".to_owned()),
+                pool_size,
+                revocation_url,
+                attest,
+                fcm: channel("MD_FCM_URL", "MD_FCM_PROJECT", "MD_FCM_BEARER_FILE")?,
+                apns: channel("MD_APNS_URL", "MD_APNS_TOPIC", "MD_APNS_BEARER_FILE")?,
+                edge: EdgeConfig::default(),
+            })
+        }
+    }
+
+    /// Per-household archive keys derived from the master key (a uniformly random 32 bytes): SHA-256 over a domain tag, the
+    /// master and the household. The master never leaves the server; the storage host sees only sealed bytes.
+    struct DerivedKeys([u8; 32]);
+
+    impl KeyProvider for DerivedKeys {
+        fn key(&self, household: HouseholdId) -> Option<ArchiveKey> {
+            let mut h = Sha256::new();
+            h.update(b"md-archive-household-key-v1");
+            h.update(self.0);
+            h.update(household.as_u128().to_be_bytes());
+            Some(ArchiveKey::from_bytes(h.finalize().into()))
+        }
+    }
+
+    /// The built server: the router (edge stack included), the background jobs' handles and the pool.
+    pub struct Server {
+        pub app: Router,
+        pub jobs: Vec<tokio::task::JoinHandle<()>>,
+        pub pool: deadpool_postgres::Pool,
+    }
+
+    impl Server {
+        /// Stops the background jobs.
+        pub fn stop_jobs(&self) {
+            self.jobs.iter().for_each(tokio::task::JoinHandle::abort);
+        }
+    }
+
+    fn db(e: PgError) -> StartError {
+        // Only the kind: a connection error must not echo the URL.
+        StartError::Database(match e {
+            PgError::Create(_) => "cannot create the pool".to_owned(),
+            other => other.to_string(),
+        })
+    }
+
+    /// Refuses a role that is a superuser or has BYPASSRLS (or is missing): household isolation rests on row level security
+    /// binding the role the queries run as, so configuration must not be able to switch it off.
+    pub async fn check_app_role(
+        pool: &deadpool_postgres::Pool,
+        role: &str,
+    ) -> Result<(), StartError> {
+        let client = pool.get().await.map_err(|e| db(e.into()))?;
+        let row = client
+            .query_opt(
+                "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = $1",
+                &[&role],
+            )
+            .await
+            .map_err(|e| db(e.into()))?;
+        match row {
+            None => Err(StartError::Role(role.to_owned(), "it does not exist")),
+            Some(r) if r.get::<_, bool>(0) => {
+                Err(StartError::Role(role.to_owned(), "it is a superuser"))
+            }
+            Some(r) if r.get::<_, bool>(1) => {
+                Err(StartError::Role(role.to_owned(), "it has BYPASSRLS"))
+            }
+            Some(_) => Ok(()),
+        }
+    }
+
+    fn system_clock() -> ClockFn {
+        Arc::new(|| {
+            let ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+            Timestamp::from_unix_millis(ms)
+        })
+    }
+
+    fn endpoint(e: EndpointConfig) -> PushEndpoint {
+        // The bearer is read from its file on each send, so a rotated token is picked up without a restart.
+        let file = e.bearer_file;
+        PushEndpoint {
+            base_url: e.base_url,
+            bearer: Arc::new(move || {
+                std::fs::read_to_string(&file)
+                    .map(|s| s.trim().to_owned())
+                    .unwrap_or_default()
+            }),
+        }
+    }
+
+    /// Builds the whole served app from `cfg`: connects, applies the migrations (md-store-pg, then the edge's), checks the app
+    /// role, wires the state, directory, archive, push, signer, sign-in, Idempotency-Key replay and the edge stack, and starts
+    /// the token purge and (with `MD_REVOCATION_URL`) the revocation refresh. Needs a Tokio runtime.
+    pub async fn build_server(cfg: ServerConfig) -> Result<Server, StartError> {
+        let ServerConfig {
+            database_url,
+            signing_seed,
+            archive_url,
+            archive_master,
+            min_app_version,
+            pool_size,
+            revocation_url,
+            attest,
+            fcm,
+            apns,
+            edge,
+            ..
+        } = cfg;
+        let pool = connect(&database_url, pool_size).map_err(db)?;
+        migrate(&pool).await.map_err(db)?;
+        idem::migrate_edge(&pool).await.map_err(db)?;
+        check_app_role(&pool, md_store_pg::rls::APP_ROLE).await?;
+
+        let clock = system_clock();
+        let store = PgStore::new(pool.clone());
+        let backend = HttpBackend::new(archive_url)
+            .map_err(|_| StartError::Build("archive backend".to_owned()))?;
+        let archive = Archive::new(
+            backend,
+            DerivedKeys(archive_master),
+            ServerClock(clock.clone()),
+        );
+        let pg_state = Arc::new(PgState::new(store.clone()));
+        let mut api = Api::with_state(
+            Arc::new(PgDirectory::new(store.clone())),
+            pg_state.clone(),
+            Arc::new(Ed25519Signer::from_seed(&signing_seed)),
+            Arc::new(md_relay::channel::Relay::new()),
+            clock.clone(),
+            &min_app_version,
+        )
+        .with_archive(Arc::new(archive))
+        .with_edge(pg_state)
+        .with_anchor_signer(Arc::new(Ed25519Signer::from_seed(&signing_seed)));
+        if fcm.is_some() || apns.is_some() {
+            let mut settings = PushSettings::default();
+            if let Some((project, e)) = fcm {
+                settings.fcm_project = project;
+                settings.fcm = Some(endpoint(e));
+            }
+            if let Some((topic, e)) = apns {
+                settings.apns_topic = topic;
+                settings.apns = Some(endpoint(e));
+            }
+            api = api
+                .with_push(settings)
+                .map_err(|_| StartError::Build("push client".to_owned()))?;
+        }
+
+        let mut sign_in = SignIn::new(store.clone(), clock.clone());
+        if let Some(a) = attest {
+            // The pinned list starts empty and as old as can be; the daily refresh replaces it.
+            let pinned = RevocationList::new(
+                std::iter::empty::<&str>(),
+                ListSource::Pinned,
+                Timestamp::from_unix_millis(0),
+            );
+            sign_in = sign_in.with_attestation(AttestationPolicy {
+                roots: a.roots.into_iter().map(TrustRoot).collect(),
+                revocation: RevocationCache::new(pinned),
+                package_name: a.package,
+                signing_cert_sha256: a.cert_sha256,
+            });
+        }
+        let sign_in = Arc::new(sign_in);
+        let sessions = Arc::new(Sessions::default().with_sign_in(sign_in.clone()));
+
+        let mut handles = vec![jobs::spawn_token_purge(store, clock.clone(), jobs::DAILY)];
+        if let Some(url) = revocation_url {
+            let feed = RevocationFeed::new(&url).map_err(|e| StartError::Build(e.to_string()))?;
+            handles.push(jobs::spawn_revocation_refresh(
+                Arc::new(feed),
+                sign_in,
+                clock,
+                jobs::DAILY,
+            ));
+        }
+        Ok(Server {
+            app: edge_stack(router(Arc::new(api), sessions), &edge),
+            jobs: handles,
+            pool,
+        })
+    }
+
+    /// How long in-flight requests may finish after SIGTERM.
+    pub const DRAIN: Duration = Duration::from_secs(30);
+}
