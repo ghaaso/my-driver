@@ -26,6 +26,7 @@ pub const NAMES: &[&str] = &[
     "PushTokenRequest",
     "RevokeDeviceRequest",
     "FixDto",
+    "InviteResponse",
 ];
 
 /// A body with no members.
@@ -179,4 +180,13 @@ pub struct FixDto {
     pub lon_microdeg: i32,
     pub accuracy_m: u32,
     pub at_ms: i64,
+}
+
+/// A fresh invite code for one driver to join the household, and the text of its QR code (the driver presents the QR text
+/// as `invite_code`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InviteResponse {
+    pub code: String,
+    pub qr_payload: String,
+    pub expires_in_s: u32,
 }

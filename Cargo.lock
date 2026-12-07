@@ -1729,6 +1729,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.23.1",
  "bytes",
  "deadpool-postgres",
  "ed25519-dalek",
@@ -1739,6 +1740,7 @@ dependencies = [
  "md-archive",
  "md-core",
  "md-identity",
+ "md-integrity",
  "md-push",
  "md-records",
  "md-relay",

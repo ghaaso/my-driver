@@ -118,4 +118,10 @@ pub const ROUTES: &[Route] = &[
         "Empty",
     ),
     get("/v1/households/{household_id}/cars/{car_id}/fix", "FixDto"),
+    write(
+        Method::Post,
+        "/v1/households/{household_id}/invites",
+        "Empty",
+        "InviteResponse",
+    ),
 ];

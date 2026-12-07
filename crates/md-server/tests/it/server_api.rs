@@ -282,7 +282,7 @@ async fn edge_rules_of_the_handlers() {
     let body = upload_body(OWNER_A, A, 1);
     assert_eq!(call(&app, Method::POST, &records_uri(A, "records"), Some(T_OWNER_A), false, &body).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(call(&app, Method::POST, &records_uri(A, "records"), Some(T_OWNER_A), true, "{").await.0, StatusCode::BAD_REQUEST);
-    assert_eq!(call(&app, Method::POST, "/v1/enrol/owner", None, true, "{}").await.0, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(call(&app, Method::POST, "/v1/enrol/owner", None, true, "{}").await.0, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

@@ -2,7 +2,10 @@
 //! Module `auth` of md-server: bearer-token session check at the edge. Constant-time compare on bytes (G-36); the household of
 //! the matched session is what `tenant` sets per transaction (ADR-004 D5). Deny by default.
 
-use std::{hint::black_box, sync::Arc};
+use std::{
+    hint::black_box,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use axum::{
     extract::{Request, State},
@@ -12,7 +15,9 @@ use axum::{
 };
 use md_types::ids::HouseholdId;
 
-use crate::edge::problem;
+use sha2::{Digest, Sha256};
+
+use crate::{edge::problem, routes::signin::SignIn};
 
 /// Equal bytes, in time that depends only on the longer length. Works on raw bytes, so non-ASCII input is a plain mismatch.
 // shortcut: the longer length leaks through timing; fine for fixed-length random tokens, revisit if tokens vary in length.
@@ -30,20 +35,61 @@ pub struct Session {
     pub household: HouseholdId,
 }
 
-/// Token to session table. Lookup visits every entry so the match position is not timed.
+/// The SHA-256 of a bearer token: the only form in which a token is kept.
+pub fn token_hash(token: &[u8]) -> [u8; 32] {
+    Sha256::digest(token).into()
+}
+
+/// An access token issued by sign-in: its hash, its session and when it stops working (Unix ms).
+type Issued = ([u8; 32], Session, i64);
+
+/// Token to session table. Lookup visits every entry so the match position is not timed. Fixed tokens are inserted before
+/// the server starts; with sign-in configured, access tokens it issues are added at run time (as hashes, with an expiry)
+/// and work at once, no restart.
+// shortcut: lookup scans every live issued token (all expire within minutes); an indexed store if tokens ever number in the many thousands.
 #[derive(Default)]
-pub struct Sessions(Vec<(Box<[u8]>, Session)>);
+pub struct Sessions {
+    fixed: Vec<(Box<[u8]>, Session)>,
+    issued: Mutex<Vec<Issued>>,
+    sign_in: Option<Arc<SignIn>>,
+}
 
 impl Sessions {
     pub fn insert(&mut self, token: &[u8], session: Session) {
-        self.0.push((token.into(), session));
+        self.fixed.push((token.into(), session));
+    }
+
+    /// Turns the four sign-in routes on: they issue tokens through `sign_in`, and its clock decides expiry.
+    #[must_use]
+    pub fn with_sign_in(mut self, sign_in: Arc<SignIn>) -> Self {
+        self.sign_in = Some(sign_in);
+        self
+    }
+
+    pub fn sign_in(&self) -> Option<&Arc<SignIn>> {
+        self.sign_in.as_ref()
+    }
+
+    /// Admits an access token by its hash until `expires_ms`; expired entries are dropped on the way.
+    pub fn issue(&self, hash: [u8; 32], session: Session, expires_ms: i64, now_ms: i64) {
+        let mut issued = self.issued.lock().unwrap_or_else(PoisonError::into_inner);
+        issued.retain(|(_, _, e)| *e > now_ms);
+        issued.push((hash, session, expires_ms));
     }
 
     pub fn lookup(&self, presented: &[u8]) -> Option<Session> {
         let mut found = None;
-        for (token, session) in &self.0 {
+        for (token, session) in &self.fixed {
             if ct_eq(token, presented) {
                 found = Some(*session);
+            }
+        }
+        if let Some(sign_in) = &self.sign_in {
+            let (now, hash) = (sign_in.now_ms(), token_hash(presented));
+            for (stored, session, expires) in self.issued.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+                if ct_eq(stored, &hash) && *expires > now {
+                    found = Some(*session);
+                }
             }
         }
         found
