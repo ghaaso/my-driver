@@ -16,7 +16,7 @@ use md_store_pg::store::PgStore;
 use md_types::{ids::HouseholdId, time::Timestamp};
 use serde::Deserialize;
 
-use crate::routes::signin::SignIn;
+use crate::routes::{Api, signin::SignIn};
 
 /// The table, created in a migration. RLS is added with `tenant::rls_sql("jobs")`. A job staged in the transaction of the
 /// change that causes it commits or rolls back with it; `dedupe_key` makes a second stage of the same trigger a no-op.
@@ -311,5 +311,26 @@ pub fn spawn_revocation_refresh(feed: Arc<RevocationFeed>, sign_in: Arc<SignIn>,
     spawn_every("revocation-refresh", period, move || {
         let (feed, sign_in, clock) = (feed.clone(), sign_in.clone(), clock.clone());
         Box::pin(async move { refresh_revocation(&feed, &sign_in, &clock).await })
+    })
+}
+
+/// The flag sweep (md-x-server-flags, ADR-004 SRV-29): every `period` plus a deterministic jitter of up to a fifth, each sweep
+/// in its own task so a panic in one is logged and the next still runs. The returned handle stops the loop when aborted.
+pub fn spawn_flag_sweep(api: Arc<Api>, period: Duration) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut round: u128 = 0;
+        loop {
+            round = round.wrapping_add(1);
+            tokio::time::sleep(period + jitter("flag-sweep", HouseholdId::from_u128(round), period / 5)).await;
+            let api = api.clone();
+            let sweep = tokio::spawn(async move {
+                if let Some(flags) = api.flags() {
+                    flags.sweep(&api).await;
+                }
+            });
+            if sweep.await.is_err() {
+                tracing::warn!(job = "flag-sweep", "sweep panicked");
+            }
+        }
     })
 }

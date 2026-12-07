@@ -34,7 +34,7 @@ pub const RANGES: &[MigrationRange] = &[
         area: "md-server-edge",
         first: 2000,
         last: 2999,
-        used: 3,
+        used: 4,
     },
     MigrationRange {
         area: "md-relay",

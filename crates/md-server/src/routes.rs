@@ -612,6 +612,7 @@ pub struct Api {
     pusher: Option<Pusher>,
     edge: Option<Arc<dyn idem::EdgeStore>>,
     anchor: Option<Arc<crate::signing::Ed25519Signer>>,
+    flags: Option<Arc<flags::Flags>>,
 }
 
 impl Api {
@@ -637,7 +638,7 @@ impl Api {
     ) -> Self {
         // Default archive: in memory with random per-household keys (tests); the server passes its own with `with_archive`.
         let archive = Archive::new(MemoryBackend::default(), MemKeys::default(), ServerClock(clock.clone()));
-        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), archive: Arc::new(archive), pusher: None, edge: None, anchor: None }
+        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), archive: Arc::new(archive), pusher: None, edge: None, anchor: None, flags: None }
     }
 
     /// Stores chunks in `archive` (an `Archive` over `HttpBackend` and the server's key store in deployment).
@@ -806,7 +807,7 @@ const SPLIT_VIEW: ApiError = ApiError(StatusCode::CONFLICT, "witness-split-view"
 /// household's log now. `Ok(None)` when no head was presented; `Ok(Some(old))` when it passed. A head that fails is refused
 /// with 409, and each owner device gets one outbox notice; nothing is stored by the caller (this runs before any write).
 /// A head that is not well formed is a plain 400 and raises no notice.
-async fn witness_check(api: &Api, household: HouseholdId, seen: Option<&TreeHeadDto>) -> ApiResult<Option<md_records::merkle::TreeHead>> {
+async fn witness_check(api: &Api, household: HouseholdId, device: DeviceId, seen: Option<&TreeHeadDto>) -> ApiResult<Option<md_records::merkle::TreeHead>> {
     let Some(dto) = seen else { return Ok(None) };
     let (old, sig) = codec::tree_head_from_wire(dto)?;
     let envs = api.state.records(household).await?;
@@ -825,6 +826,11 @@ async fn witness_check(api: &Api, household: HouseholdId, seen: Option<&TreeHead
         return Ok(Some(old));
     }
     let body = "A device presented a log head this server did not sign or that does not belong to this household's log. The log may have been split or rewritten.";
+    // With the flag pass wired, the notice goes through the owner watchdog: a device that keeps presenting bad heads is grouped.
+    if let Some(flags) = &api.flags {
+        flags.split_view(api, household, device, body).await;
+        return Err(SPLIT_VIEW);
+    }
     for owner in api.directory.owner_devices(household).await {
         if api.enqueue_notice(household, owner, "urgent", body).await.is_err() {
             tracing::warn!("could not queue a split-view notice");
@@ -855,10 +861,13 @@ async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
     }
     let key = api.directory.device_key(household, up.device).await.ok_or(FORBIDDEN)?;
     // A presented head is untrusted: checked before anything is stored.
-    let seen = witness_check(&api, household, req_seen.as_ref()).await?;
+    let seen = witness_check(&api, household, caller.device, req_seen.as_ref()).await?;
     let now = (api.clock)().unix_millis();
     let stored = api.state.upload(household, up.device, key, up.records, now).await?;
     let envs = api.state.records(household).await?;
+    if let Some(flags) = &api.flags {
+        flags.after_upload(&api, household, &envs).await;
+    }
     let signer = api.signer.clone();
     let (tree_head, consistency_proof) = blocking(move || Ok((signed_head(&*signer, &envs)?, witness_proof(&envs, seen)?))).await?;
     let out = UploadResponse { accepted: stored.accepted, next_seq: stored.next_seq, tree_head, consistency_proof };
@@ -883,7 +892,7 @@ async fn pull(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>,
         None | Some("") => None,
         Some(text) => Some(codec::parse_json::<TreeHeadDto>(text.as_bytes())?),
     };
-    let seen = witness_check(&api, household, seen_dto.as_ref()).await?;
+    let seen = witness_check(&api, household, caller.device, seen_dto.as_ref()).await?;
     let page = api.state.page(household, after).await?;
     let records = page.records.iter().map(|bytes| codec::b64_encode(bytes)).collect();
     let (tree_head, consistency_proof) = match seen {
@@ -1217,6 +1226,9 @@ pub mod live {
         let car = car_of(&api, household, &car).await?;
         let req: DutyRequest = codec::parse_json(&body)?;
         if req.on_duty { api.relay.start_duty(car) } else { api.relay.stop_duty(car, (api.clock)()) }
+        if let Some(flags) = &api.flags {
+            flags.duty_changed(&api, household, caller.device, req.on_duty).await;
+        }
         Ok(empty())
     }
 
@@ -1881,6 +1893,16 @@ GRANT ", $grants, " ON ", $table, " TO md_app;"
                 "SELECT, INSERT"
             ),
         ),
+        (
+            2003,
+            edge_table!(
+                "md_server_flags",
+                "household_id uuid NOT NULL, flag_id uuid NOT NULL, kind text NOT NULL CHECK (char_length(kind) BETWEEN 1 AND 40),
+  driver_device uuid NOT NULL, opened_ms bigint NOT NULL, closed_ms bigint,
+  cites text NOT NULL DEFAULT '' CHECK (char_length(cites) <= 65536), PRIMARY KEY (household_id, flag_id)",
+                "SELECT, INSERT, UPDATE (closed_ms)"
+            ),
+        ),
     ];
 
     /// Applies this area's migrations not yet applied (run md-store-pg's `migrate` first: it creates the `md_app` role).
@@ -2198,6 +2220,522 @@ GRANT ", $grants, " ON ", $table, " TO md_app;"
     }
 }
 
+/// The server's flag pass (md-x-server-flags; ADR-004 SRV-29 and SRV-16, ADR-009 AD-8 conflict 7, ruling OR-1). It covers
+/// what phones cannot see: a car on duty whose driver device has sent nothing, and the household's uploaded evidence run
+/// through `md-flags` (the one engine; packages checked with the same `EvidencePackage::verify` the employer's phone uses).
+/// Results are notices to owner devices only: never a record in the household log and never a verdict. Every observation goes
+/// through `md_notify::watchdog::Watchdog::raise` (ranked, grouped per kind and driver within 30 minutes), then the existing
+/// outbox and push path (`Api::enqueue_notice`). Flag state (open, and closed with its close time) is kept per household in
+/// `md_server_flags` (migration 2003) so `md_flags::citations::Citations` can be rebuilt; md-x-server-media reads it through
+/// [`Flags::citations`], [`Flags::close_times`] or [`FlagStore::list`].
+pub mod flags {
+    use std::{
+        collections::{BTreeMap, HashMap},
+        sync::{Arc, Mutex, MutexGuard, PoisonError},
+        time::Duration,
+    };
+
+    use futures_util::future::BoxFuture;
+    use md_flags::{
+        citations::Citations,
+        engine::{FlagEngine, FlagKind, Grade, Host, IntegrityLevel, Observation},
+        evidence_gap::{CloseEvent, DEFAULT_GAP_DAYS, Gap, gap_report},
+        packages::EvidencePackage,
+    };
+    use md_notify::{
+        tiers::Kind,
+        watchdog::{Raised, Watchdog},
+    };
+    use md_records::{
+        chain::{GENESIS, Hash},
+        envelope::Envelope,
+    };
+    use md_types::{
+        ids::{DeviceId, EventId, HouseholdId, RecordId, Seq},
+        time::Timestamp,
+    };
+    use sha2::{Digest, Sha256};
+
+    use super::{Api, ApiResult, INTERNAL, PgState, unavailable};
+
+    /// MOV-033, WATCH-002: no location for more than 15 minutes on duty.
+    pub const NO_LOCATION_AFTER_MS: i64 = 15 * 60_000;
+    /// How often `build_server` runs the sweep.
+    pub const SWEEP_EVERY: Duration = Duration::from_secs(60);
+    /// The watchdog keeps every item it raised; past this many it starts afresh (a flood from one device must not grow memory
+    /// without bound; the cost is one extra push per this many raises).
+    const MAX_WATCHDOG_ITEMS: usize = 10_000;
+    /// Most records one flag may cite (keeps a stored flag row small).
+    const MAX_CITES: usize = 1000;
+    const NO_LOCATION: &str = "no-location";
+    const NO_LOCATION_BODY: &str = "The driver's phone has sent nothing for more than 15 minutes while on duty.";
+    const HARD_BODY: &str = "A check of the household's signed records failed. Open the flag list to see the evidence.";
+    /// The `driver_device` of a flag that names no one device.
+    const NO_DEVICE: DeviceId = DeviceId::from_u128(0);
+
+    /// One flag the server derived, as kept in PostgreSQL.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct StoredFlag {
+        pub id: EventId,
+        pub kind: String,
+        pub driver: DeviceId,
+        pub opened: Timestamp,
+        /// `None` while the flag is open.
+        pub closed: Option<Timestamp>,
+        pub cites: Vec<RecordId>,
+    }
+
+    /// The flag state of the server, always inside one household.
+    pub trait FlagStore: Send + Sync {
+        /// Stores `flag` as open unless the household already has that id; true if it was new (the caller notifies only then).
+        fn open(&self, household: HouseholdId, flag: StoredFlag) -> BoxFuture<'_, ApiResult<bool>>;
+        /// Closes the flag at `at` if it is open; true if it was.
+        fn close(&self, household: HouseholdId, id: EventId, at: Timestamp) -> BoxFuture<'_, ApiResult<bool>>;
+        /// The household's flags, in the order they were opened; only the open ones with `open_only`.
+        fn list(&self, household: HouseholdId, open_only: bool) -> BoxFuture<'_, ApiResult<Vec<StoredFlag>>>;
+    }
+
+    /// In memory (tests, and an `Api` built without PostgreSQL).
+    #[derive(Default)]
+    pub struct MemFlagStore(Mutex<HashMap<HouseholdId, Vec<StoredFlag>>>);
+
+    impl MemFlagStore {
+        fn map(&self) -> MutexGuard<'_, HashMap<HouseholdId, Vec<StoredFlag>>> {
+            self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        }
+    }
+
+    impl FlagStore for MemFlagStore {
+        fn open(&self, household: HouseholdId, flag: StoredFlag) -> BoxFuture<'_, ApiResult<bool>> {
+            Box::pin(async move {
+                let mut map = self.map();
+                let rows = map.entry(household).or_default();
+                if rows.iter().any(|f| f.id == flag.id) {
+                    return Ok(false);
+                }
+                rows.push(flag);
+                Ok(true)
+            })
+        }
+
+        fn close(&self, household: HouseholdId, id: EventId, at: Timestamp) -> BoxFuture<'_, ApiResult<bool>> {
+            Box::pin(async move {
+                let mut map = self.map();
+                let open = map.get_mut(&household).and_then(|rows| rows.iter_mut().find(|f| f.id == id && f.closed.is_none()));
+                Ok(open.map(|f| f.closed = Some(at)).is_some())
+            })
+        }
+
+        fn list(&self, household: HouseholdId, open_only: bool) -> BoxFuture<'_, ApiResult<Vec<StoredFlag>>> {
+            Box::pin(async move {
+                let map = self.map();
+                Ok(map.get(&household).into_iter().flatten().filter(|f| !open_only || f.closed.is_none()).cloned().collect())
+            })
+        }
+    }
+
+    fn uuid(id: u128) -> String {
+        format!("{id:032x}")
+    }
+
+    fn id_from_db(text: &str) -> Option<u128> {
+        u128::from_str_radix(&text.replace('-', ""), 16).ok()
+    }
+
+    /// `device-hex:seq;device-hex:seq`, the form in which cited records are kept.
+    fn cites_to_text(cites: &[RecordId]) -> String {
+        cites.iter().map(|r| format!("{}:{}", uuid(r.device().as_u128()), r.seq().get())).collect::<Vec<_>>().join(";")
+    }
+
+    fn cites_from_text(text: &str) -> Option<Vec<RecordId>> {
+        text.split(';')
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                let (dev, seq) = p.split_once(':')?;
+                Some(RecordId::new(DeviceId::from_u128(id_from_db(dev)?), Seq::new(seq.parse().ok()?)))
+            })
+            .collect()
+    }
+
+    type Row = (String, String, String, i64, Option<i64>, String);
+
+    impl FlagStore for PgState {
+        fn open(&self, household: HouseholdId, flag: StoredFlag) -> BoxFuture<'_, ApiResult<bool>> {
+            Box::pin(async move {
+                let (hh, id, driver) = (uuid(household.as_u128()), uuid(flag.id.as_u128()), uuid(flag.driver.as_u128()));
+                let (opened, cites) = (flag.opened.unix_millis(), cites_to_text(&flag.cites));
+                let kind = flag.kind;
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            let n = tx
+                                .execute(
+                                    "INSERT INTO md_server_flags (household_id, flag_id, kind, driver_device, opened_ms, cites)
+                                     VALUES ($1::text::uuid, $2::text::uuid, $3, $4::text::uuid, $5, $6)
+                                     ON CONFLICT (household_id, flag_id) DO NOTHING",
+                                    &[&hh, &id, &kind, &driver, &opened, &cites],
+                                )
+                                .await?;
+                            Ok(n == 1)
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn close(&self, household: HouseholdId, id: EventId, at: Timestamp) -> BoxFuture<'_, ApiResult<bool>> {
+            Box::pin(async move {
+                let (id, at) = (uuid(id.as_u128()), at.unix_millis());
+                self.store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            let n = tx
+                                .execute("UPDATE md_server_flags SET closed_ms = $2 WHERE flag_id = $1::text::uuid AND closed_ms IS NULL", &[&id, &at])
+                                .await?;
+                            Ok(n == 1)
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)
+            })
+        }
+
+        fn list(&self, household: HouseholdId, open_only: bool) -> BoxFuture<'_, ApiResult<Vec<StoredFlag>>> {
+            Box::pin(async move {
+                let rows: Vec<Row> = self
+                    .store
+                    .scoped(household, move |tx| {
+                        Box::pin(async move {
+                            let rows = tx
+                                .query(
+                                    "SELECT flag_id::text, kind, driver_device::text, opened_ms, closed_ms, cites FROM md_server_flags
+                                     WHERE NOT $1 OR closed_ms IS NULL ORDER BY opened_ms, flag_id",
+                                    &[&open_only],
+                                )
+                                .await?;
+                            Ok(rows.iter().map(|r| (r.get(0), r.get(1), r.get(2), r.get(3), r.get(4), r.get(5))).collect())
+                        })
+                    })
+                    .await
+                    .map_err(unavailable)?;
+                rows.into_iter()
+                    .map(|(id, kind, driver, opened, closed, cites)| {
+                        Some(StoredFlag {
+                            id: EventId::from_u128(id_from_db(&id)?),
+                            kind,
+                            driver: DeviceId::from_u128(id_from_db(&driver)?),
+                            opened: Timestamp::from_unix_millis(opened),
+                            closed: closed.map(Timestamp::from_unix_millis),
+                            cites: cites_from_text(&cites)?,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or(INTERNAL)
+            })
+        }
+    }
+
+    /// The flag id of a derived flag: SHA-256 of a domain tag and its key, first 16 bytes. The same observation always gets
+    /// the same id, which is what keeps the sweep and the post-upload pass from notifying twice.
+    fn flag_id(key: &str) -> EventId {
+        let digest = Sha256::new().chain_update(b"md-server-flag-v1").chain_update(key.as_bytes()).finalize();
+        let mut head = [0u8; 16];
+        head.copy_from_slice(&digest[..16]);
+        EventId::from_u128(u128::from_be_bytes(head))
+    }
+
+    /// What the household's uploaded evidence gives `md-flags` to work on.
+    #[derive(Clone, Debug, Default)]
+    pub struct HouseholdEvidence {
+        pub observations: Vec<Observation>,
+        /// Evidence packages as uploaded: untrusted, each checked with `EvidencePackage::verify`.
+        pub packages: Vec<EvidencePackage>,
+        pub closes: Vec<CloseEvent>,
+    }
+
+    /// A flag the engine raised from the evidence.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct DerivedFlag {
+        pub id: EventId,
+        pub kind: FlagKind,
+        pub grade: Grade,
+        pub at: Timestamp,
+        pub evidence: Vec<RecordId>,
+    }
+
+    #[derive(Clone, Debug)]
+    pub struct Evaluation {
+        pub flags: Vec<DerivedFlag>,
+        /// The evidence-gap digest (WF-31): closed items whose evidence is still pending past the days limit.
+        pub gaps: Vec<Gap>,
+        /// Observations and packages that were refused: no evidence, a package that does not verify, too many cites.
+        pub rejected: usize,
+    }
+
+    /// The pure part: observations through the one engine on the server host, packages through the phone's own check, and
+    /// `gap_report` over the closes. The input is untrusted; nothing here reads a clock or a store.
+    pub fn evaluate(input: &HouseholdEvidence, now: Timestamp) -> Evaluation {
+        let mut rejected = 0;
+        let mut flags = Vec::new();
+        let (good, bad): (Vec<_>, Vec<_>) = input.observations.iter().cloned().partition(|o| !o.evidence.is_empty() && o.evidence.len() <= MAX_CITES);
+        rejected += bad.len();
+        if let Ok(engine) = FlagEngine::new(Host::Server)
+            && let Ok(raised) = engine.evaluate(&good)
+        {
+            for f in raised {
+                let key = format!("obs:{:?}:{}:{}", f.kind(), f.at().unix_millis(), cites_to_text(f.evidence()));
+                flags.push(DerivedFlag { id: flag_id(&key), kind: f.kind(), grade: f.grade(), at: f.at(), evidence: f.evidence().to_vec() });
+            }
+        } else {
+            rejected += good.len();
+        }
+        for p in &input.packages {
+            if p.records.len() <= MAX_CITES && p.verify().is_ok() {
+                flags.push(DerivedFlag { id: p.flag, kind: p.kind, grade: p.grade, at: p.at, evidence: p.records.clone() });
+            } else {
+                rejected += 1;
+            }
+        }
+        let gaps = gap_report(&input.closes, now, DEFAULT_GAP_DAYS).gaps().to_vec();
+        Evaluation { flags, gaps, rejected }
+    }
+
+    /// Reads the household's evidence out of its log, each time a pass runs.
+    pub type EvidenceReader = Arc<dyn Fn(HouseholdId, &[Envelope]) -> HouseholdEvidence + Send + Sync>;
+
+    /// The default reader: the per-device hash chain of the stored log, as the phone checks it. A record whose household,
+    /// sequence number or previous-record hash is wrong is a `ChainBreak` observation (hard). Signatures were checked when
+    /// each record was accepted (`EventLog::append`), so they are not re-checked on every pass.
+    // shortcut: full-log walk per pass (a hash per record, no signature work); use a per-household watermark when logs get large.
+    pub fn chain_evidence(household: HouseholdId, envs: &[Envelope]) -> HouseholdEvidence {
+        let mut next: HashMap<DeviceId, (Seq, Hash)> = HashMap::new();
+        let mut out = HouseholdEvidence::default();
+        for rec in envs {
+            let device = rec.id.device();
+            let (want_seq, want_prev) = next.get(&device).copied().unwrap_or((Seq::FIRST, GENESIS));
+            let mut broken = rec.household != household || rec.id.seq() != want_seq || rec.prev_hash != want_prev;
+            match (rec.hash(), rec.id.seq().next()) {
+                (Ok(hash), Some(seq)) => {
+                    next.insert(device, (seq, hash));
+                }
+                _ => broken = true,
+            }
+            if broken {
+                out.observations.push(Observation::new(FlagKind::ChainBreak, rec.times.wall, IntegrityLevel::None, vec![rec.id]));
+            }
+        }
+        out
+    }
+
+    /// Rebuilds `Citations` from stored flags: each flag cites its records from the moment it was opened; a closed one starts
+    /// its face-photo clock at its close time.
+    pub fn citations_from(flags: &[StoredFlag]) -> Citations {
+        let mut citations = Citations::new();
+        for f in flags {
+            citations.cite(f.id, &f.cites);
+            if let Some(at) = f.closed {
+                // Cannot fail: the flag was cited just above.
+                drop(citations.close(f.id, at));
+            }
+        }
+        citations
+    }
+
+    /// What one pass did.
+    #[derive(Clone, Debug, Default)]
+    pub struct PassReport {
+        pub opened: Vec<EventId>,
+        pub closed: Vec<EventId>,
+        /// Notices queued (one per owner device per push the watchdog let through).
+        pub notices: usize,
+        pub gaps: Vec<Gap>,
+        pub rejected: usize,
+    }
+
+    #[derive(Clone, Copy)]
+    struct DutyWatch {
+        driver: DeviceId,
+        since_ms: i64,
+    }
+
+    /// The flag pass of the server.
+    pub struct Flags {
+        store: Arc<dyn FlagStore>,
+        watchdog: Mutex<Watchdog>,
+        duty: Mutex<HashMap<HouseholdId, DutyWatch>>,
+        reader: EvidenceReader,
+    }
+
+    fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+        m.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    impl Flags {
+        pub fn new(store: Arc<dyn FlagStore>) -> Self {
+            Self { store, watchdog: Mutex::default(), duty: Mutex::default(), reader: Arc::new(chain_evidence) }
+        }
+
+        /// Reads evidence with `reader` instead of the default chain check.
+        #[must_use]
+        pub fn with_reader(mut self, reader: EvidenceReader) -> Self {
+            self.reader = reader;
+            self
+        }
+
+        /// Raises one observation through the owner watchdog. If it starts a push, every owner device of the household gets
+        /// one urgent notice; a repeat inside the watchdog's window is counted in the earlier push and queues nothing. Returns
+        /// the number of notices queued.
+        pub async fn observe(&self, api: &Api, household: HouseholdId, kind: Kind, driver: DeviceId, body: &str) -> usize {
+            let now = (api.clock)();
+            let raised = {
+                let mut wd = lock(&self.watchdog);
+                if wd.items().len() >= MAX_WATCHDOG_ITEMS {
+                    *wd = Watchdog::default();
+                }
+                wd.raise(kind, driver, now)
+            };
+            if raised != Raised::Push {
+                return 0;
+            }
+            let mut queued = 0;
+            for owner in api.directory.owner_devices(household).await {
+                match api.enqueue_notice(household, owner, "urgent", body).await {
+                    Ok(()) => queued += 1,
+                    Err(_) => tracing::warn!("could not queue a flag notice"),
+                }
+            }
+            queued
+        }
+
+        /// A presented tree head failed its check (md-x-server-witness): the same watchdog, as a hard integrity item about the
+        /// presenting device.
+        pub async fn split_view(&self, api: &Api, household: HouseholdId, device: DeviceId, body: &str) -> usize {
+            self.observe(api, household, Kind::HardIntegrityFlag, device, body).await
+        }
+
+        /// The driver device `driver` of `household` starts or stops duty (called by the duty route after its checks).
+        pub async fn duty_changed(&self, api: &Api, household: HouseholdId, driver: DeviceId, on: bool) {
+            {
+                let mut duty = lock(&self.duty);
+                if !on {
+                    duty.remove(&household);
+                } else if !duty.get(&household).is_some_and(|w| w.driver == driver) {
+                    // A repeated start keeps the earlier one, so repeating it cannot hide silence.
+                    duty.insert(household, DutyWatch { driver, since_ms: (api.clock)().unix_millis() });
+                }
+            }
+            self.run(api, household, None).await;
+        }
+
+        /// The pass after an upload that was accepted; `envs` is the household log as stored.
+        pub async fn after_upload(&self, api: &Api, household: HouseholdId, envs: &[Envelope]) {
+            self.run(api, household, Some(envs)).await;
+        }
+
+        /// The periodic pass over every household with a duty open. Returns how many households it looked at.
+        pub async fn sweep(&self, api: &Api) -> usize {
+            let households: Vec<HouseholdId> = lock(&self.duty).keys().copied().collect();
+            for household in &households {
+                self.run(api, *household, None).await;
+            }
+            households.len()
+        }
+
+        async fn run(&self, api: &Api, household: HouseholdId, envs: Option<&[Envelope]>) {
+            // An upload that already succeeded is never failed by the pass; the next pass tries again.
+            if let Err(e) = self.pass(api, household, envs).await {
+                tracing::warn!("flag pass failed: {}", e.2);
+            }
+        }
+
+        /// One pass over one household. Safe to run twice and from two places at once: a flag id is opened once, and only the
+        /// run that opened it notifies.
+        pub async fn pass(&self, api: &Api, household: HouseholdId, envs: Option<&[Envelope]>) -> ApiResult<PassReport> {
+            let now = (api.clock)();
+            let mut report = PassReport::default();
+            let watch = lock(&self.duty).get(&household).copied();
+            // (a) Missing uploads: duty open and the driver device silent past the threshold.
+            let silent = match watch {
+                Some(w) => {
+                    let times = api.state.upload_times(household).await?;
+                    let last = times.iter().find(|(d, _)| *d == w.driver).map(|(_, t)| *t);
+                    let baseline = last.map_or(w.since_ms, |t| t.max(w.since_ms));
+                    // Past the threshold, not at it.
+                    (now.unix_millis().saturating_sub(baseline) > NO_LOCATION_AFTER_MS).then_some((w.driver, baseline))
+                }
+                None => None,
+            };
+            let silent_id = silent.map(|(driver, baseline)| flag_id(&format!("{NO_LOCATION}:{}:{baseline}", uuid(driver.as_u128()))));
+            if let (Some((driver, _)), Some(id)) = (silent, silent_id) {
+                let flag = StoredFlag { id, kind: NO_LOCATION.to_owned(), driver, opened: now, closed: None, cites: Vec::new() };
+                if self.store.open(household, flag).await? {
+                    report.opened.push(id);
+                    report.notices += self.observe(api, household, Kind::NoLocation, driver, NO_LOCATION_BODY).await;
+                }
+            }
+            // An earlier silence that ended (an upload came, or duty stopped) closes now.
+            for f in self.store.list(household, true).await? {
+                if f.kind == NO_LOCATION && Some(f.id) != silent_id && self.store.close(household, f.id, now).await? {
+                    report.closed.push(f.id);
+                }
+            }
+            // (b) The household's evidence through md-flags.
+            let loaded;
+            let envs = match envs {
+                Some(e) => e,
+                None => {
+                    loaded = api.state.records(household).await?;
+                    &loaded
+                }
+            };
+            let evaluation = evaluate(&(self.reader)(household, envs), now);
+            report.rejected = evaluation.rejected;
+            report.gaps = evaluation.gaps;
+            for f in evaluation.flags {
+                let about = f.evidence.first().map_or(NO_DEVICE, |r| r.device());
+                let stored = StoredFlag { id: f.id, kind: format!("{:?}", f.kind), driver: about, opened: now, closed: None, cites: f.evidence.clone() };
+                if self.store.open(household, stored).await? {
+                    report.opened.push(f.id);
+                    // Hard flags are urgent; soft ones are daily (no push) and stay as state for the digest.
+                    let kind = if f.grade == Grade::Hard { Kind::HardIntegrityFlag } else { Kind::OtherFlag };
+                    report.notices += self.observe(api, household, kind, about, HARD_BODY).await;
+                }
+            }
+            Ok(report)
+        }
+
+        /// The evidence-gap digest now (WF-31), for the household.
+        pub async fn gap_digest(&self, api: &Api, household: HouseholdId) -> ApiResult<Vec<Gap>> {
+            let envs = api.state.records(household).await?;
+            Ok(evaluate(&(self.reader)(household, &envs), (api.clock)()).gaps)
+        }
+
+        /// The citations of the household's flags, rebuilt from the stored state.
+        pub async fn citations(&self, household: HouseholdId) -> ApiResult<Citations> {
+            Ok(citations_from(&self.store.list(household, false).await?))
+        }
+
+        /// Close time of every closed flag of the household, by flag id (md-x-server-media reads it).
+        pub async fn close_times(&self, household: HouseholdId) -> ApiResult<BTreeMap<EventId, Timestamp>> {
+            Ok(self.store.list(household, false).await?.into_iter().filter_map(|f| f.closed.map(|c| (f.id, c))).collect())
+        }
+    }
+
+    impl super::Api {
+        /// Turns on the flag pass: the duty and upload hooks, the split-view notices and the sweep use `flags`.
+        #[must_use]
+        pub fn with_flags(mut self, flags: Arc<Flags>) -> Self {
+            self.flags = Some(flags);
+            self
+        }
+
+        pub fn flags(&self) -> Option<&Arc<Flags>> {
+            self.flags.as_ref()
+        }
+    }
+}
+
 /// The served app (md-x-server-main): configuration from the environment, and one function that builds the whole router and
 /// its background jobs from it. The binary (`main.rs`) and the tests (md-x-load too) go through [`build_server`]. Secrets
 /// come only from files named by the environment; none is in source, none is printed (`ServerConfig`'s `Debug` redacts).
@@ -2219,7 +2757,7 @@ pub mod app {
     use sha2::{Digest, Sha256};
 
     use super::{
-        Api, PgDirectory, PgState, PushEndpoint, PushSettings, ServerClock, idem, router,
+        Api, PgDirectory, PgState, PushEndpoint, PushSettings, ServerClock, flags, idem, router,
         signin::{AttestationPolicy, SignIn},
     };
     use crate::{
@@ -2570,6 +3108,7 @@ pub mod app {
             ServerClock(clock.clone()),
         );
         let pg_state = Arc::new(PgState::new(store.clone()));
+        let pg_state_for_flags = pg_state.clone();
         let relay = Arc::new(md_relay::channel::Relay::new());
         let mut api = Api::with_state(
             Arc::new(PgDirectory::new(store.clone())),
@@ -2615,7 +3154,10 @@ pub mod app {
         let sign_in = Arc::new(sign_in);
         let sessions = Arc::new(Sessions::default().with_sign_in(sign_in.clone()));
 
+        api = api.with_flags(Arc::new(flags::Flags::new(pg_state_for_flags)));
+        let api = Arc::new(api);
         let mut handles = vec![jobs::spawn_token_purge(store, clock.clone(), jobs::DAILY)];
+        handles.push(jobs::spawn_flag_sweep(api.clone(), flags::SWEEP_EVERY));
         handles.push(super::live::spawn_expiry(relay, clock.clone(), super::live::EXPIRE_EVERY));
         if let Some(url) = revocation_url {
             let feed = RevocationFeed::new(&url).map_err(|e| StartError::Build(e.to_string()))?;
@@ -2627,7 +3169,7 @@ pub mod app {
             ));
         }
         Ok(Server {
-            app: edge_stack(router(Arc::new(api), sessions), &edge),
+            app: edge_stack(router(api, sessions), &edge),
             jobs: handles,
             pool,
         })

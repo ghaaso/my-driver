@@ -5,6 +5,7 @@ mod server_edge;
 mod x_load;
 mod x_ops_scripts;
 mod x_server_archive;
+mod x_server_flags;
 mod x_server_harden;
 mod x_server_idem;
 mod x_server_main;
