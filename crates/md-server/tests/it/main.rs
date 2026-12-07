@@ -2,6 +2,7 @@
 
 mod server_api;
 mod server_edge;
+mod x_load;
 mod x_server_archive;
 mod x_server_harden;
 mod x_server_idem;
