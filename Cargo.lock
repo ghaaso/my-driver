@@ -1760,6 +1760,7 @@ version = "0.0.0"
 dependencies = [
  "insta",
  "md-types",
+ "sha2",
  "thiserror 2.0.21",
 ]
 
