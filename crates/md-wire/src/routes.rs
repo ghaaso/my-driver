@@ -124,4 +124,16 @@ pub const ROUTES: &[Route] = &[
         "Empty",
         "InviteResponse",
     ),
+    write(
+        Method::Post,
+        "/v1/households/{household_id}/waivers",
+        "WaiverRequest",
+        "Empty",
+    ),
+    write(
+        Method::Post,
+        "/v1/households/{household_id}/anchors",
+        "AnchorRequest",
+        "AnchorResponse",
+    ),
 ];

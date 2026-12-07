@@ -122,6 +122,18 @@ fn wire_inv_002() {
     round_trip(RevokeDeviceRequest {
         approval_record: s("Zg=="),
     });
+    round_trip(WaiverRequest {
+        instance_id: s("i"),
+        step: Some(2),
+        reason: s("paid in cash"),
+    });
+    round_trip(AnchorRequest { chain_head: s("h") });
+    round_trip(AnchorResponse {
+        chain_head: s("h"),
+        server_time_ms: 5,
+        radius_ms: 1000,
+        signature: s("g"),
+    });
     round_trip(FixDto {
         lat_microdeg: 12_971_598,
         lon_microdeg: 77_594_562,

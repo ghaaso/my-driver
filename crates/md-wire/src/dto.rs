@@ -27,6 +27,9 @@ pub const NAMES: &[&str] = &[
     "RevokeDeviceRequest",
     "FixDto",
     "InviteResponse",
+    "WaiverRequest",
+    "AnchorRequest",
+    "AnchorResponse",
 ];
 
 /// A body with no members.
@@ -189,4 +192,27 @@ pub struct InviteResponse {
     pub code: String,
     pub qr_payload: String,
     pub expires_in_s: u32,
+}
+
+/// An employer waiver of one workflow instance (or one step of it) with the reason (WF-38). Owner only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaiverRequest {
+    pub instance_id: String,
+    pub step: Option<u32>,
+    pub reason: String,
+}
+
+/// The chain-head hash (32 bytes, base64) the caller wants a signed time anchor over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnchorRequest {
+    pub chain_head: String,
+}
+
+/// A server-signed time anchor: the chain head as sent, the server time, the clock radius and the Ed25519 signature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnchorResponse {
+    pub chain_head: String,
+    pub server_time_ms: i64,
+    pub radius_ms: u32,
+    pub signature: String,
 }
