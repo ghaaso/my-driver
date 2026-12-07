@@ -385,7 +385,7 @@ async fn server_flags_inv_005() {
     // The area's range counts the migrations, and the flag table is bound by RLS (ENABLE and FORCE) with the policy.
     let range = md_wire::pg_migrations::RANGES.iter().find(|r| r.area == "md-server-edge").expect("range");
     assert_eq!(usize::try_from(range.used).expect("small"), MIGRATIONS.len());
-    assert_eq!(MIGRATIONS.last().map(|m| m.0), Some(2003));
+    assert_eq!(MIGRATIONS.last().map(|m| m.0), Some(2004));
     let (client, conn) = tokio_postgres::connect(&url, tokio_postgres::NoTls).await.expect("connect");
     let driver = tokio::spawn(conn);
     let row = client.query_one("SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = 'md_server_flags' AND relkind = 'r'", &[]).await.expect("table");
