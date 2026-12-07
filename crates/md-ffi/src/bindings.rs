@@ -303,3 +303,10 @@ impl Session {
         std::mem::take(&mut *lock(&self.effects))
     }
 }
+
+impl Session {
+    /// Runs `f` on the household store while the core lock is held (md-x-core-consent builds records from it); `f` must not call back into the session.
+    pub(crate) fn with_store<R>(&self, f: impl FnOnce(&HouseholdStore<SharedStore>) -> R) -> R {
+        f(lock(&self.core.0).store())
+    }
+}

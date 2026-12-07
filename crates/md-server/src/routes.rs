@@ -1117,6 +1117,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/cars/{car_id}/fix", get(car_fix))
         .route("/v1/households/{household_id}/waivers", post(idem::waivers))
         .route("/v1/households/{household_id}/anchors", post(idem::anchors))
+        .merge(crate::x_consent::routes())
         .route("/v1/households/{household_id}/fuel-stations", get(crate::x_fuel::stations))
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
