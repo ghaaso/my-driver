@@ -1,4 +1,5 @@
 mod c_ports;
+mod core_driver;
 mod core_employer;
 mod core_session;
 mod x_deps;

@@ -18,6 +18,7 @@ md-flags.workspace = true
 md-ledger.workspace = true
 md-sensing.workspace = true
 jiff.workspace = true
+md-rewards.workspace = true
 p256.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
