@@ -66,6 +66,8 @@ const OWNER_A: DeviceId = DeviceId::from_u128(0xd1);
 const DRIVER_A: DeviceId = DeviceId::from_u128(0xd2);
 const T_OWNER_A: &[u8] = b"token-owner-a";
 const T_DRIVER_A: &[u8] = b"token-driver-a";
+const B: HouseholdId = HouseholdId::from_u128(0xb);
+const T_DRIVER_B: &[u8] = b"token-driver-b";
 const START: i64 = 1_700_000_000_000;
 const DAY: i64 = 86_400_000;
 
@@ -270,7 +272,7 @@ fn uri(tail: &str) -> String {
 }
 
 fn server() -> Server {
-    let tokens = vec![(T_OWNER_A, Caller { household: A, device: OWNER_A, role: Role::Owner }), (T_DRIVER_A, Caller { household: A, device: DRIVER_A, role: Role::Driver })];
+    let tokens = vec![(T_OWNER_A, Caller { household: A, device: OWNER_A, role: Role::Owner }), (T_DRIVER_A, Caller { household: A, device: DRIVER_A, role: Role::Driver }), (T_DRIVER_B, Caller { household: B, device: DeviceId::from_u128(0xe2), role: Role::Driver })];
     let mut sessions = Sessions::default();
     for (t, c) in &tokens {
         sessions.insert(t, Session { household: c.household });
@@ -348,6 +350,14 @@ async fn core_pay_inv_001() {
     let mine = x_pay::balances(&PayReplica::from_store(&owner.store, OWNER_A).expect("own").book(d).expect("book"), d).expect("balances");
     let theirs = x_pay::balances(&replica.book(d).expect("book"), d).expect("balances");
     assert_eq!(mine, theirs, "both books balance the same");
+    // A fresh replica rebuilt from the stored records is the same book (the in-memory replica holds nothing the log does not).
+    assert_eq!(PayReplica::from_store(&owner.store, OWNER_A).expect("rebuild").transactions(), replica.transactions());
+    // The route serves only the caller's own household: another household's driver is refused, and sees nothing of A's book.
+    let (st, _) = s.call(Method::GET, &uri("pay-book"), T_DRIVER_B, "").await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, b) = s.call(Method::GET, &format!("/v1/households/{}/pay-book", codec::id_to_hex(B.as_u128())), T_DRIVER_B, "").await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(!String::from_utf8_lossy(&b).contains("\"records\":[\""), "household B has no pay-book records of A");
     assert_eq!((mine[&WAGES_PAYABLE], mine[&PAID_OUTSIDE]), (m(60_000), m(-20_000)));
 
     // A transaction whose `prev` is not the hash of the one before: written straight into the owner's log (a changed app).
