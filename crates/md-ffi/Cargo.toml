@@ -12,6 +12,7 @@ crate-type = ["lib", "cdylib", "staticlib"]
 md-types.workspace = true
 md-core.workspace = true
 md-records.workspace = true
+md-fuel.workspace = true
 p256.workspace = true
 thiserror.workspace = true
 serde.workspace = true
