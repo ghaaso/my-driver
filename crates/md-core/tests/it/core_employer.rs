@@ -8,7 +8,7 @@ use jiff::civil::{Date, Weekday, date};
 use jiff::tz::TimeZone;
 use md_attendance::hours::{DayOff, Session};
 use md_attendance::places::{DEFAULT_RADIUS_M, PlaceError, PlaceKind};
-use md_attendance::ports::Fix;
+use md_attendance::geofence::Fix;
 use md_attendance::rules::{MinuteOfDay, RuleBook, RuleSet, Segment, WeekMask, ZoneId};
 use md_attendance::stops::Stop;
 use md_attendance::trips::{CommandId, Destination, Started, TripAuthority};
