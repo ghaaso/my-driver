@@ -1521,7 +1521,6 @@ dependencies = [
  "jiff",
  "md-attendance",
  "md-face",
- "md-ffi",
  "md-flags",
  "md-identity",
  "md-ledger",
