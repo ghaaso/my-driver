@@ -14,6 +14,7 @@ md-records.workspace = true
 md-sync.workspace = true
 md-identity.workspace = true
 md-attendance.workspace = true
+md-face.workspace = true
 md-flags.workspace = true
 md-ledger.workspace = true
 md-sensing.workspace = true

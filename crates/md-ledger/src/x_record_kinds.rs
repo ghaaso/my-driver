@@ -29,16 +29,6 @@ fn event(r: &mut Reader<'_>) -> Result<EventId, CborError> {
     r.u128().map(EventId::from_u128)
 }
 
-/// `Floor` has no accessor and its owner file is not this unit's, so the amount is read from its derived `Debug`
-/// text, `Floor(Money(n))`; a changed format fails the round-trip test loudly (see the hand-back).
-fn floor_minor(f: &Floor) -> Result<i64, CborError> {
-    let text = format!("{f:?}");
-    text.strip_prefix("Floor(Money(")
-        .and_then(|t| t.strip_suffix("))"))
-        .and_then(|t| t.parse().ok())
-        .ok_or(BAD("floor amount unreadable"))
-}
-
 fn term_code(k: TermKind) -> u64 {
     match k {
         TermKind::AdvanceRecovery => 0,
@@ -144,7 +134,7 @@ fn put_record(rec: &FinalPayRecord, w: &mut Writer) -> Result<(), CborError> {
         LoanSettlement::Whole => w.array(2)?.u64(0)?.i64(0).map(drop)?,
         LoanSettlement::InstalmentsDue(m) => w.array(2)?.u64(1)?.i64(m.minor()).map(drop)?,
     }
-    put_opt(w, i.floor.as_ref(), |w, f| w.i64(floor_minor(f)?).map(drop))?;
+    put_opt(w, i.floor.as_ref(), |w, f| w.i64(f.amount().minor()).map(drop))?;
     w.u128(i.advance_grant.as_u128())?.u128(i.loan_plan.as_u128())?.u128(i.float_funding.as_u128())?;
     let p = &rec.pay;
     w.array(4)?;

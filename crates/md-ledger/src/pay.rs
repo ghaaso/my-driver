@@ -48,6 +48,10 @@ impl Floor {
     pub fn new(amount: Money) -> Result<Self, PayError> {
         if amount.minor() < 0 { Err(PayError::NegativeAmount) } else { Ok(Self(amount)) }
     }
+
+    pub fn amount(&self) -> Money {
+        self.0
+    }
 }
 
 /// The rate a run used, snapshotted onto the run (PAY-031, G-24).
