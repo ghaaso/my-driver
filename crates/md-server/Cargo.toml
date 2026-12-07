@@ -39,6 +39,8 @@ md-push.workspace = true
 md-core.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
+md-fuel.workspace = true
+md-traffic.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
