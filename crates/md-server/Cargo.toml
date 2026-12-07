@@ -29,6 +29,9 @@ tracing-subscriber.workspace = true
 futures-util.workspace = true
 bytes.workspace = true
 getrandom.workspace = true
+md-store-pg.workspace = true
+deadpool-postgres.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

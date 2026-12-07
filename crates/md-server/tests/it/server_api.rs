@@ -28,6 +28,7 @@ use md_types::{
 };
 use md_wire::{codec, dto::*};
 use md_workflow::waivers::{InstanceRef, Target, Waivers};
+use futures_util::future::BoxFuture;
 use p256::ecdsa::{Signature, SigningKey, VerifyingKey, signature::Signer};
 use tower::ServiceExt;
 
@@ -72,25 +73,36 @@ struct Dir {
     revoked: Mutex<Vec<DeviceId>>,
 }
 
-impl Directory for Dir {
-    fn caller(&self, token: &[u8]) -> Option<Caller> {
+impl Dir {
+    fn caller_of(&self, token: &[u8]) -> Option<Caller> {
         let revoked = self.revoked.lock().unwrap_or_else(PoisonError::into_inner);
         self.tokens.iter().find(|(t, c)| ct_eq(t, token) && !revoked.contains(&c.device)).map(|(_, c)| *c)
     }
-    fn device_key(&self, household: HouseholdId, device: DeviceId) -> Option<VerifyingKey> {
+    fn key_of(&self, household: HouseholdId, device: DeviceId) -> Option<VerifyingKey> {
         let revoked = self.revoked.lock().unwrap_or_else(PoisonError::into_inner);
         let known = self.tokens.iter().any(|(_, c)| c.household == household && c.device == device);
         (known && !revoked.contains(&device)).then(|| *dev_key(device).verifying_key())
     }
-    fn owns_car(&self, household: HouseholdId, car: u128) -> bool {
-        household == A && car == 0xca
+}
+
+impl Directory for Dir {
+    fn caller<'a>(&'a self, _household: HouseholdId, token: &'a [u8]) -> BoxFuture<'a, Option<Caller>> {
+        Box::pin(async move { self.caller_of(token) })
     }
-    fn revoke(&self, household: HouseholdId, device: DeviceId) -> bool {
-        let ok = self.device_key(household, device).is_some();
-        if ok {
-            self.revoked.lock().unwrap_or_else(PoisonError::into_inner).push(device);
-        }
-        ok
+    fn device_key(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<VerifyingKey>> {
+        Box::pin(async move { self.key_of(household, device) })
+    }
+    fn owns_car(&self, household: HouseholdId, car: u128) -> BoxFuture<'_, bool> {
+        Box::pin(async move { household == A && car == 0xca })
+    }
+    fn revoke(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, bool> {
+        Box::pin(async move {
+            let ok = self.key_of(household, device).is_some();
+            if ok {
+                self.revoked.lock().unwrap_or_else(PoisonError::into_inner).push(device);
+            }
+            ok
+        })
     }
 }
 
