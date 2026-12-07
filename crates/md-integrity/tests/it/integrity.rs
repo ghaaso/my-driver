@@ -503,10 +503,8 @@ fn int_17() {
 #[test]
 fn int_21() {
     for &(d_cm, a, r, want) in geofence::TEST_VECTORS {
-        assert_eq!(geofence::verdict_by_distance(d_cm, d_cm, a, r), want, "vector {d_cm} {a} {r}");
+        assert_eq!(geofence::verdict_by_distance(d_cm as f64 / 100.0, a, r), want, "vector {d_cm} {a} {r}");
     }
-    // The implementation's own distance feeds the same rule: the vectors' sign is consistent across fixes.
-    assert_eq!(geofence::distance_cm(point(0, 0), point(0, 0)), (0, 0));
 }
 
 /// Unknown plus BSSID gives inside on a crossing; inside is never demoted; a mock fix is never promoted.

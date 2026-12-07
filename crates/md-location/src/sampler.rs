@@ -8,8 +8,12 @@ use md_types::geometry::LatLon;
 pub const STOP_TIMER_MS: u64 = 300_000;
 /// A stopped phone that moves further than this from its stop point is moving again (MOV-008).
 pub const EXIT_CHECK_M: u32 = 200;
-/// Fast cadence (MOV-006, FIND-002).
-pub const FAST_INTERVAL_MS: u64 = 5_000;
+/// Moving on duty: HIGH priority, one request a second (MOV-006 as changed by OA-11).
+pub const FAST_INTERVAL_MS: u64 = 1_000;
+/// The stored trail keeps one fix about this often (MOV-006 as changed by OA-11).
+pub const TRAIL_INTERVAL_MS: u64 = 5_000;
+/// A find session asks about every 5 s (FIND-002).
+pub const FIND_INTERVAL_MS: u64 = 5_000;
 /// Slow cadence (MOV-007).
 pub const SLOW_INTERVAL_MS: u64 = 300_000;
 /// A find session ends by itself after this long (FIND-002).
@@ -115,7 +119,7 @@ impl Sampler {
         let find_open = ctx.find_open_since_ms.is_some_and(|s| elapsed_ms.saturating_sub(s) < FIND_MAX_MS);
         let fast = |batching_allowed| SamplerRequest { priority: Priority::High, interval_ms: FAST_INTERVAL_MS, batching_allowed };
         if find_open {
-            return Some(fast(false));
+            return Some(SamplerRequest { priority: Priority::High, interval_ms: FIND_INTERVAL_MS, batching_allowed: false });
         }
         if !ctx.on_duty {
             return None;

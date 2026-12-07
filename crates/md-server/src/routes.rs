@@ -878,6 +878,7 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> ApiResult<T> + Send + '
     tokio::task::spawn_blocking(f).await.map_err(|_| INTERNAL)?
 }
 
+const ERRAND_REFUSED: ApiError = ApiError(StatusCode::CONFLICT, "errand-transition-refused", "An errand move is not allowed from the errand's current state");
 const FINAL_PAY_MISMATCH: ApiError = ApiError(StatusCode::CONFLICT, "final-pay-mismatch", "A final-pay record's figure is not what its signed input settles to, or it cannot be read");
 
 /// ADR-009 AD-8 conflict 6: money is never taken on a phone's word. Each final-pay record in the upload is recomputed with
@@ -905,10 +906,15 @@ async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
     }
     let key = api.directory.device_key(household, up.device).await.ok_or(FORBIDDEN)?;
     final_pay_check(&up.records)?;
+    if crate::x_workflow::errand_refused(&*api.state, household, &up.records).await? {
+        return Err(ERRAND_REFUSED);
+    }
     // A presented head is untrusted: checked before anything is stored.
     let seen = witness_check(&api, household, caller.device, req_seen.as_ref()).await?;
     let now = (api.clock)().unix_millis();
+    let emergencies = crate::x_location::new_emergencies(&api, household, &caller, &up.records).await?;
     let stored = api.state.upload(household, up.device, key, up.records, now).await?;
+    crate::x_location::notify_emergencies(&api, household, &caller, &emergencies).await;
     let envs = api.state.records(household).await?;
     if let Some(flags) = &api.flags {
         flags.after_upload(&api, household, &envs).await;
@@ -1116,6 +1122,9 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/waivers", post(idem::waivers))
         .route("/v1/households/{household_id}/anchors", post(idem::anchors))
         .route("/v1/households/{household_id}/pay-book", get(crate::x_pay::pay_book))
+        .merge(crate::x_consent::routes())
+        .route("/v1/households/{household_id}/fuel-stations", get(crate::x_fuel::stations))
+        .route("/v1/households/{household_id}/workflow", get(crate::x_workflow::workflow))
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))
@@ -1294,6 +1303,7 @@ pub mod live {
         let household = owner_household(&caller, &h)?;
         let car = car_of(&api, household, &car).await?;
         api.relay.start_find(car, FindCaller::Employer, (api.clock)()).map_err(|_| FORBIDDEN)?;
+        crate::x_location::find_changed(&api, household, true, (api.clock)()).await;
         Ok(empty())
     }
 
@@ -1301,6 +1311,7 @@ pub mod live {
         let household = owner_household(&caller, &h)?;
         let car = car_of(&api, household, &car).await?;
         api.relay.close_find(car, (api.clock)());
+        crate::x_location::find_changed(&api, household, false, (api.clock)()).await;
         Ok(empty())
     }
 
@@ -3006,6 +3017,9 @@ pub mod evidence {
     }
 
     fn apply(rec: &Envelope, role: Option<Role>, out: &mut RecordEvidence, seen: &mut Seen) -> Result<(), &'static str> {
+        if let Some(done) = crate::x_location::read(rec, role) {
+            return done;
+        }
         let tag = rec.tag;
         if tag == DutyStarted::TAG {
             if let Some(k) = take::<DutyStarted>(rec, role, Role::Driver)? {
@@ -3068,6 +3082,7 @@ pub mod evidence {
                 out.skipped.push(Skipped { record: rec.id, why });
             }
         }
+        crate::x_fuel::read(envs, roles, &mut out);
         for k in &seen.raised {
             // A flag that cites a face-check photo by its content id cites the record that holds that photo.
             let photos = k.media.iter().filter(|m| m.kind == EvidenceKind::FaceCheckPhoto).filter_map(|m| seen.photos.get(&m.content_id).copied());

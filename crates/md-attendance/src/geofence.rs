@@ -2,17 +2,18 @@
 //! Module `geofence` of md-attendance: fixes, the three-state verdict (D-47), the departure margin, re-registration of OS fences on duty (MOV-019) and the phone-side arrival check (MOV-025, G-40).
 
 use md_types::geometry::{LatLon, Metres};
+use md_types::thresholds::THRESHOLDS;
 use md_types::time::Timestamp;
 
 use crate::places::{Place, Shape, pt, ring_contains};
 use crate::ports::{GeofenceSource, GeofenceSourceError};
 
 /// A fix is judged only when its accuracy is above 0 and at most this many metres.
-pub const MAX_CONFIDENT_ACCURACY_M: u32 = 100;
+pub const MAX_CONFIDENT_ACCURACY_M: u32 = THRESHOLDS.arrival_accuracy_max.get();
 /// A departure needs the fix beyond max(1.5 r, r + this) from the centre.
 pub const DEPARTURE_MARGIN_M: u32 = 40;
 /// The arrival check never warns for a fix closer than this to the place (the radius is widened to it).
-pub const ARRIVAL_GATE_M: u32 = 250;
+pub const ARRIVAL_GATE_M: u32 = THRESHOLDS.arrival_distance_min.get();
 
 const EARTH_RADIUS_M: f64 = 6_371_008.8;
 const METRES_PER_DEGREE: f64 = 111_319.49;
@@ -112,21 +113,43 @@ pub fn signed_distance(shape: &Shape, p: LatLon) -> f64 {
     }
 }
 
+/// The one rule (INT-21): `sd` is metres from the place edge (negative inside); inside when d + a <= r, outside when d - a > r, else unknown.
+pub fn verdict_by_signed_distance(sd: f64, accuracy_m: f64) -> Verdict {
+    if sd <= -accuracy_m {
+        Verdict::Inside
+    } else if sd > accuracy_m {
+        Verdict::Outside
+    } else {
+        Verdict::Unknown
+    }
+}
+
+/// The rule for a circle given the distance to its centre; unknown for accuracy 0 or above `MAX_CONFIDENT_ACCURACY_M`.
+pub fn verdict_by_distance(distance_m: f64, accuracy_m: u32, radius_m: u32) -> Verdict {
+    if accuracy_m == 0 || accuracy_m > MAX_CONFIDENT_ACCURACY_M {
+        return Verdict::Unknown;
+    }
+    verdict_by_signed_distance(distance_m - f64::from(radius_m), f64::from(accuracy_m))
+}
+
+/// Test vectors shared with every runtime: (distance cm, accuracy m, radius m, verdict) (INT-21).
+pub const TEST_VECTORS: &[(u64, u32, u32, Verdict)] = &[
+    (0, 10, 100, Verdict::Inside),
+    (9_000, 10, 100, Verdict::Inside),
+    (9_001, 10, 100, Verdict::Unknown),
+    (11_000, 10, 100, Verdict::Unknown),
+    (11_001, 10, 100, Verdict::Outside),
+    (50_000, 100, 100, Verdict::Outside),
+    (50_000, 101, 100, Verdict::Unknown),
+    (5_000, 0, 100, Verdict::Unknown),
+];
+
 /// Inside when d + a <= r, outside when d - a > r, otherwise unknown; unknown without a usable accuracy or for a mock fix.
 /// On a crossing, a BSSID in the place's list promotes unknown to inside (never for a mock fix).
 pub fn judge(place: &Place, fix: &Fix, on_crossing: bool) -> Verdict {
     let verdict = match fix.usable_accuracy() {
         None => Verdict::Unknown,
-        Some(a) => {
-            let sd = signed_distance(place.shape(), fix.pos);
-            if sd <= -a {
-                Verdict::Inside
-            } else if sd > a {
-                Verdict::Outside
-            } else {
-                Verdict::Unknown
-            }
-        }
+        Some(a) => verdict_by_signed_distance(signed_distance(place.shape(), fix.pos), a),
     };
     let promoted = on_crossing
         && verdict == Verdict::Unknown
