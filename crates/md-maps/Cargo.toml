@@ -11,6 +11,7 @@ testkit = []
 [dependencies]
 md-types.workspace = true
 thiserror.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

@@ -1628,6 +1628,7 @@ dependencies = [
  "insta",
  "md-types",
  "proptest",
+ "sha2",
  "thiserror 2.0.21",
 ]
 
