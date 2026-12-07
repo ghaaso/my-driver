@@ -1732,6 +1732,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "deadpool-postgres",
+ "md-records",
  "md-types",
  "postgres-types",
  "thiserror 2.0.21",

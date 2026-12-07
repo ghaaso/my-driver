@@ -7,12 +7,16 @@ publish.workspace = true
 
 [dependencies]
 md-types.workspace = true
+md-records.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-postgres.workspace = true
 deadpool-postgres.workspace = true
 postgres-types.workspace = true
 bytes.workspace = true
+
+[dev-dependencies]
+md-records = { workspace = true, features = ["testkit"] }
 
 [lints]
 workspace = true
