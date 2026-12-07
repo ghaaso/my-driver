@@ -1553,7 +1553,10 @@ dependencies = [
 name = "md-ffi"
 version = "0.0.0"
 dependencies = [
+ "md-core",
+ "md-records",
  "md-types",
+ "p256",
  "serde",
  "thiserror 2.0.21",
  "uniffi",

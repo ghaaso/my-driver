@@ -1,0 +1,68 @@
+bindings.rs: pub fn echo_id128
+bindings.rs: pub enum FfiPlatform
+bindings.rs: pub fn driver_navigate_intent
+bindings.rs: pub fn employer_whatsapp_link
+bindings.rs: pub fn employer_call
+bindings.rs: pub struct Store
+bindings.rs: impl Store
+bindings.rs:   pub fn new
+bindings.rs:   pub fn record_count
+bindings.rs: pub struct Core
+bindings.rs: impl Core
+bindings.rs:   pub fn new
+bindings.rs:   pub fn register_device
+bindings.rs:   pub fn session
+bindings.rs: pub struct FfiUpload
+bindings.rs: pub struct Session
+bindings.rs: impl Session
+bindings.rs:   pub fn apply
+bindings.rs:   pub fn replay
+bindings.rs:   pub fn take_uploads
+bridge.rs: pub struct FfiPosition
+bridge.rs: pub struct FfiLocationFix
+bridge.rs: pub struct FfiMotionSample
+bridge.rs: pub enum FfiActivity
+bridge.rs: pub struct FfiActivityReading
+bridge.rs: pub struct FfiFence
+bridge.rs: pub struct FfiGeofenceEvent
+bridge.rs: pub struct FfiNotification
+bridge.rs: pub enum FfiMediaKind
+bridge.rs: pub struct FfiWifiObservation
+bridge.rs: pub struct FfiFrame
+bridge.rs: pub trait LocationSourceFfi: Send + Sync
+bridge.rs: pub trait MotionSensorSourceFfi: Send + Sync
+bridge.rs: pub trait ClockFfi: Send + Sync
+bridge.rs: pub trait SecureKeyStoreFfi: Send + Sync
+bridge.rs: pub trait NotifierFfi: Send + Sync
+bridge.rs: pub trait NetTransportFfi: Send + Sync
+bridge.rs: pub trait MediaCaptureFfi: Send + Sync
+bridge.rs: pub trait TelephonyFfi: Send + Sync
+bridge.rs: pub trait GeofenceSourceFfi: Send + Sync
+bridge.rs: pub trait ActivitySourceFfi: Send + Sync
+bridge.rs: pub trait WifiSourceFfi: Send + Sync
+bridge.rs: pub trait CameraFramesFfi: Send + Sync
+bridge.rs: bridge!(LocationSourceBridge(LocationSourceFfi))
+bridge.rs: bridge!(MotionSensorSourceBridge(MotionSensorSourceFfi))
+bridge.rs: bridge!(ClockBridge(ClockFfi))
+bridge.rs: bridge!(SecureKeyStoreBridge(SecureKeyStoreFfi))
+bridge.rs: bridge!(NotifierBridge(NotifierFfi))
+bridge.rs: bridge!(NetTransportBridge(NetTransportFfi))
+bridge.rs: bridge!(MediaCaptureBridge(MediaCaptureFfi))
+bridge.rs: bridge!(TelephonyBridge(TelephonyFfi))
+bridge.rs: bridge!(GeofenceSourceBridge(GeofenceSourceFfi))
+bridge.rs: bridge!(ActivitySourceBridge(ActivitySourceFfi))
+bridge.rs: bridge!(WifiSourceBridge(WifiSourceFfi))
+bridge.rs: bridge!(CameraFramesBridge(CameraFramesFfi))
+errors.rs: pub enum FfiError
+errors.rs: foreign_error!(/// Error of `LocationSourceFfi`.
+errors.rs: foreign_error!(/// Error of `MotionSensorSourceFfi`.
+errors.rs: foreign_error!(/// Error of `ClockFfi`.
+errors.rs: foreign_error!(/// Error of `SecureKeyStoreFfi`.
+errors.rs: foreign_error!(/// Error of `NotifierFfi`.
+errors.rs: foreign_error!(/// Error of `NetTransportFfi`.
+errors.rs: foreign_error!(/// Error of `MediaCaptureFfi`.
+errors.rs: foreign_error!(/// Error of `TelephonyFfi`.
+errors.rs: foreign_error!(/// Error of `GeofenceSourceFfi`.
+errors.rs: foreign_error!(/// Error of `ActivitySourceFfi`.
+errors.rs: foreign_error!(/// Error of `WifiSourceFfi`.
+errors.rs: foreign_error!(/// Error of `CameraFramesFfi`.
