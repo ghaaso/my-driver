@@ -1616,8 +1616,10 @@ name = "md-mapbuild"
 version = "0.0.0"
 dependencies = [
  "h3o",
+ "md-maps",
  "md-types",
  "osmpbf",
+ "sha2",
  "thiserror 2.0.21",
 ]
 
