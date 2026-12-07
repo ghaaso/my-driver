@@ -1517,7 +1517,10 @@ dependencies = [
 name = "md-core"
 version = "0.0.0"
 dependencies = [
+ "md-records",
+ "md-sync",
  "md-types",
+ "p256",
  "thiserror 2.0.21",
  "tracing",
 ]

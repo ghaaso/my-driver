@@ -10,8 +10,14 @@ testkit = []
 
 [dependencies]
 md-types.workspace = true
+md-records.workspace = true
+md-sync.workspace = true
+p256.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+md-records = { workspace = true, features = ["testkit"] }
 
 [lints]
 workspace = true
