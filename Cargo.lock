@@ -1483,9 +1483,11 @@ dependencies = [
  "aes-gcm",
  "bytes",
  "getrandom 0.4.3",
+ "md-core",
  "md-types",
  "reqwest",
  "rustls",
+ "sha2",
  "thiserror 2.0.21",
  "tokio",
  "zeroize",
@@ -1643,6 +1645,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
+ "md-notify",
  "md-types",
  "p256",
  "reqwest",
@@ -1731,6 +1734,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "deadpool-postgres",
+ "md-records",
  "md-types",
  "postgres-types",
  "thiserror 2.0.21",

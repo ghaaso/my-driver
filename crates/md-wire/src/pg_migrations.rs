@@ -28,7 +28,7 @@ pub const RANGES: &[MigrationRange] = &[
         area: "md-store-pg",
         first: 1000,
         last: 1999,
-        used: 0,
+        used: 2,
     },
     MigrationRange {
         area: "md-server-edge",
