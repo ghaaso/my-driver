@@ -8,5 +8,6 @@
 pub mod bindings;
 pub mod bridge;
 pub mod errors;
+pub mod x_fuel;
 
 uniffi::setup_scaffolding!();

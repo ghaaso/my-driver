@@ -107,7 +107,7 @@ impl Store {
     }
 }
 
-struct SharedStore(Arc<Store>);
+pub(crate) struct SharedStore(Arc<Store>);
 
 impl RecordStore for SharedStore {
     fn append(&self, id: RecordId, bytes: &[u8]) -> Result<Appended, StoreError> {
@@ -134,7 +134,7 @@ impl RecordStore for SharedStore {
 type InnerCore = core_session::Core<ClockBridge, SharedStore>;
 
 #[derive(uniffi::Object)]
-pub struct Core(Mutex<InnerCore>);
+pub struct Core(pub(crate) Mutex<InnerCore>);
 
 #[uniffi::export]
 impl Core {
@@ -234,7 +234,7 @@ pub struct FfiUpload {
 
 #[derive(uniffi::Object)]
 pub struct Session {
-    core: Arc<Core>,
+    pub(crate) core: Arc<Core>,
     effects: Mutex<Vec<FfiUpload>>,
 }
 
