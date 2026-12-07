@@ -3,7 +3,7 @@
 //! caller's household against the path, and every route that changes or reveals another person's data checks the caller's
 //! role (md-identity `Role`) first. The four sign-in routes and the invites route are in `signin` (md-x-server-signin).
 // The acceptance order, upload times, push tokens and notices live behind `ServerState`: `PgState` (md-store-pg) in the
-// server, `MemState` for tests. Chunks are still in memory (md-x-server-archive). The `Idempotency-Key` header is required
+// server, `MemState` for tests. Chunks go through md-archive's `Archive` (md-x-server-archive). The `Idempotency-Key` header is required
 // but replays are not cached: uploads are idempotent per (device, seq) by themselves.
 
 use std::{
@@ -31,6 +31,9 @@ use md_records::{
     log::{Correction, EventLog, LogError, tree_head},
     ports::{Appended, ServerSigner, Store, StoreError},
 };
+use md_archive::objects::{Archive, ArchiveError, KeyProvider, MemoryBackend, ObjectBackend, ObjectId, ObjectKind};
+use md_core::ports::{Clock, ClockError};
+use md_push::fcm::{HttpResponse, Notice, PushError};
 use md_relay::channel::Relay;
 use md_types::{
     ids::{DeviceId, HouseholdId, RecordId},
@@ -113,12 +116,119 @@ pub trait ServerState: Send + Sync {
     fn enqueue_notice(&self, household: HouseholdId, recipient: DeviceId, tier: String, body: String) -> BoxFuture<'_, ApiResult<()>>;
     fn outbox(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<Vec<NoticeDto>>>;
     fn ack(&self, household: HouseholdId, device: DeviceId, up_to: u64) -> BoxFuture<'_, ApiResult<()>>;
+    /// The stored push `(channel, token)` of a device, if it registered one.
+    fn push_target(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<Option<(String, String)>>>;
 }
 
-/// Chunks only: they stay in memory until md-x-server-archive moves them.
+/// Where sealed chunks go. `Archive` implements it for any backend, key provider and clock.
+pub trait ChunkStore: Send + Sync {
+    /// Stores `sealed` under the household's key; `Ok(true)` if it was new, `Ok(false)` if the same bytes were already there.
+    fn store<'a>(&'a self, household: HouseholdId, sealed: &'a [u8]) -> BoxFuture<'a, ApiResult<bool>>;
+}
+
+impl<B, K, C> ChunkStore for Archive<B, K, C>
+where
+    B: ObjectBackend,
+    K: KeyProvider,
+    C: Clock + Send + Sync,
+{
+    fn store<'a>(&'a self, household: HouseholdId, sealed: &'a [u8]) -> BoxFuture<'a, ApiResult<bool>> {
+        Box::pin(async move {
+            // Content-addressed: the name is the hash of the bytes. Retention is the archive's: trail chunks are kept for ever.
+            let id = ObjectId::of(sealed);
+            let existed = matches!(self.get(household, id).await, Ok(Some(_)));
+            match self.put(household, id, ObjectKind::TrailDay, None, sealed).await {
+                Ok(_) => Ok(!existed),
+                Err(ArchiveError::Conflict) => Err(ApiError(StatusCode::CONFLICT, "chunk-conflict", "Chunk already holds other bytes")),
+                Err(e) => {
+                    tracing::warn!("archive refused a chunk: {e}");
+                    Err(UNAVAILABLE)
+                }
+            }
+        })
+    }
+}
+
+/// Test double for the archive's key store: a random key per household, made on first use and lost with the process.
 #[derive(Default)]
-struct State_ {
-    chunks: HashMap<(HouseholdId, u128), Vec<u8>>,
+pub struct MemKeys(Mutex<HashMap<u128, [u8; 32]>>);
+
+impl KeyProvider for MemKeys {
+    fn key(&self, household: HouseholdId) -> Option<md_archive::encryption::ArchiveKey> {
+        let mut keys = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(k) = keys.get(&household.as_u128()) {
+            return Some(md_archive::encryption::ArchiveKey::from_bytes(*k));
+        }
+        let mut k = [0u8; 32];
+        getrandom::fill(&mut k).ok()?;
+        keys.insert(household.as_u128(), k);
+        Some(md_archive::encryption::ArchiveKey::from_bytes(k))
+    }
+}
+
+/// The server clock as the archive's `Clock`.
+pub struct ServerClock(pub Arc<dyn Fn() -> Timestamp + Send + Sync>);
+
+impl Clock for ServerClock {
+    fn now(&self) -> Result<Timestamp, ClockError> {
+        Ok((self.0)())
+    }
+}
+
+/// One push service: its endpoint (scheme and host, e.g. `https://fcm.googleapis.com`) and the current bearer token for it.
+/// Both come from configuration when the server is built, never from source.
+pub struct PushEndpoint {
+    pub base_url: String,
+    pub bearer: Arc<dyn Fn() -> String + Send + Sync>,
+}
+
+/// Push configuration. A channel left `None` sends nothing: its notices stay in the outbox.
+#[derive(Default)]
+pub struct PushSettings {
+    pub fcm_project: String,
+    pub fcm: Option<PushEndpoint>,
+    pub apns_topic: String,
+    pub apns: Option<PushEndpoint>,
+}
+
+type ReadAnswer = fn(&HttpResponse) -> Result<(), PushError>;
+
+struct Pusher {
+    client: reqwest::Client,
+    settings: PushSettings,
+}
+
+/// `url` with its scheme and host replaced by the configured endpoint.
+fn rebase(base: &str, url: &str) -> Option<String> {
+    let (_, rest) = url.split_once("://")?;
+    let (_, path) = rest.split_once('/')?;
+    Some(format!("{}/{path}", base.trim_end_matches('/')))
+}
+
+impl Pusher {
+    /// One push through md-push's request builders; the answer is read by md-push too.
+    async fn send(&self, channel: &str, token: &str, notice: &Notice, now: Timestamp) -> Result<(), PushError> {
+        let (request, endpoint, read): (_, _, ReadAnswer) = match channel {
+            "fcm" => {
+                let e = self.settings.fcm.as_ref().ok_or(PushError::NoToken)?;
+                (md_push::fcm::build_request(&self.settings.fcm_project, token, &(e.bearer)(), notice, now)?, e, md_push::fcm::read_response)
+            }
+            "apns" => {
+                let e = self.settings.apns.as_ref().ok_or(PushError::NoToken)?;
+                (md_push::apns::build_request(token, &self.settings.apns_topic, false, &(e.bearer)(), notice)?, e, md_push::apns::read_response)
+            }
+            _ => return Err(PushError::NoToken),
+        };
+        let url = rebase(&endpoint.base_url, &request.url).ok_or(PushError::Invalid("push endpoint"))?;
+        let mut req = self.client.post(url).body(request.body);
+        for (k, v) in &request.headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        let resp = req.send().await.map_err(|e| PushError::Transport(e.without_url().to_string()))?;
+        let status = resp.status().as_u16();
+        let body = resp.bytes().await.map_err(|e| PushError::Transport(e.without_url().to_string()))?.to_vec();
+        read(&HttpResponse { status, body })
+    }
 }
 
 #[derive(Default)]
@@ -232,6 +342,10 @@ impl ServerState for MemState {
             *acked = (*acked).max(up_to);
             Ok(())
         })
+    }
+
+    fn push_target(&self, _household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<Option<(String, String)>>> {
+        Box::pin(async move { Ok(mem(&self.inner).push.get(&device).cloned()) })
     }
 }
 
@@ -398,6 +512,10 @@ impl ServerState for PgState {
     fn ack(&self, household: HouseholdId, device: DeviceId, up_to: u64) -> BoxFuture<'_, ApiResult<()>> {
         Box::pin(async move { self.store.ack(household, device, up_to).await.map_err(unavailable) })
     }
+
+    fn push_target(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<Option<(String, String)>>> {
+        Box::pin(async move { self.store.push_token(household, device).await.map_err(unavailable) })
+    }
 }
 
 /// The SHA-256 of a bearer token: the only form in which the database sees it.
@@ -469,7 +587,8 @@ pub struct Api {
     pub relay: Arc<Relay>,
     pub clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
     pub min_app_version: String,
-    chunks: Mutex<State_>,
+    archive: Arc<dyn ChunkStore>,
+    pusher: Option<Pusher>,
 }
 
 impl Api {
@@ -493,16 +612,66 @@ impl Api {
         clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
         min_app_version: &str,
     ) -> Self {
-        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), chunks: Mutex::default() }
+        // Default archive: in memory with random per-household keys (tests); the server passes its own with `with_archive`.
+        let archive = Archive::new(MemoryBackend::default(), MemKeys::default(), ServerClock(clock.clone()));
+        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), archive: Arc::new(archive), pusher: None }
     }
 
-    fn lock(&self) -> MutexGuard<'_, State_> {
-        self.chunks.lock().unwrap_or_else(PoisonError::into_inner)
+    /// Stores chunks in `archive` (an `Archive` over `HttpBackend` and the server's key store in deployment).
+    #[must_use]
+    pub fn with_archive(mut self, archive: Arc<dyn ChunkStore>) -> Self {
+        self.archive = archive;
+        self
     }
 
-    /// Queues a notice for one device (the producer is the notify unit); numbered per recipient.
+    /// Sends queued notices as pushes with `settings`. Fails only if the HTTP client cannot be built.
+    pub fn with_push(mut self, settings: PushSettings) -> Result<Self, ApiError> {
+        // Idempotent: an Err only means a provider is already installed (the workspace builds rustls with `ring` only).
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .map_err(|_| INTERNAL)?;
+        self.pusher = Some(Pusher { client, settings });
+        Ok(self)
+    }
+
+    /// Queues a notice for one device (the producer is the notify unit); numbered per recipient. The notice is stored first;
+    /// a configured push then follows to the device's stored token. A push that fails or is not configured never loses the
+    /// notice: it stays in the outbox and the device reads it on its next sync.
     pub async fn enqueue_notice(&self, household: HouseholdId, recipient: DeviceId, tier: &str, body: &str) -> Result<(), ApiError> {
-        self.state.enqueue_notice(household, recipient, tier.to_owned(), body.to_owned()).await
+        self.state.enqueue_notice(household, recipient, tier.to_owned(), body.to_owned()).await?;
+        if let Some(pusher) = &self.pusher {
+            self.push_notice(pusher, household, recipient, tier, body).await;
+        }
+        Ok(())
+    }
+
+    async fn push_notice(&self, pusher: &Pusher, household: HouseholdId, recipient: DeviceId, tier: &str, body: &str) {
+        let Ok(Some((channel, token))) = self.state.push_target(household, recipient).await else { return };
+        let Ok(outbox) = self.state.outbox(household, recipient).await else { return };
+        let Some(last) = outbox.last() else { return };
+        let now = (self.clock)();
+        let Ok(expires_at) = now.checked_add(md_types::time::Minutes::new(24 * 60)) else { return };
+        let notice = Notice {
+            display_line: body.to_owned(),
+            seq: md_types::ids::Seq::new(last.seq),
+            urgent: tier.eq_ignore_ascii_case("urgent"),
+            collapse_key: "notice".to_owned(),
+            expires_at,
+        };
+        match pusher.send(&channel, &token, &notice, now).await {
+            Ok(()) => {}
+            Err(PushError::TokenGone) => {
+                // The service says the token is dead: drop it; the notice stays for the sync.
+                if self.state.clear_push(household, recipient).await.is_err() {
+                    tracing::warn!("could not drop a dead push token");
+                }
+            }
+            Err(e) => tracing::warn!("push failed, the notice stays in the outbox: {e}"),
+        }
     }
 }
 
@@ -675,17 +844,9 @@ async fn chunks(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
     if codec::device_id_from_hex(&req.device_id)? != caller.device {
         return Err(FORBIDDEN);
     }
-    let id = codec::id_from_hex(&req.chunk_id)?;
+    codec::id_from_hex(&req.chunk_id)?; // a well-formed label; the archive names the object by its hash
     let sealed = codec::b64_decode(&req.sealed, "sealed", MAX_CHUNK_BYTES)?;
-    let mut st = api.lock();
-    let stored = match st.chunks.get(&(household, id)) {
-        None => {
-            st.chunks.insert((household, id), sealed);
-            true
-        }
-        Some(old) if *old == sealed => false,
-        Some(_) => return Err(ApiError(StatusCode::CONFLICT, "chunk-conflict", "Chunk id already holds other bytes")),
-    };
+    let stored = api.archive.store(household, &sealed).await?;
     Ok(Json(ChunkUploadResponse { chunk_id: req.chunk_id, stored }).into_response())
 }
 
