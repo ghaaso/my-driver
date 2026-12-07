@@ -1,7 +1,7 @@
-//! Owner unit: md-x-core-records. Invariant tests core_records_inv_001..005: the phone core writes the domain records.
+//! Owner unit: md-x-core-records. Invariant tests core_records_inv_001..004: the phone core writes the domain records.
+//! core_records_inv_005 (the md-ffi export) lives in crates/md-ffi/tests/it/x_core_records.rs: md-core must not depend on md-ffi (ARCH 8.2).
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
 
 use jiff::civil::{Weekday, date};
 use md_attendance::duty::{DutyKind, DutyRecord, DutyStarted};
@@ -269,61 +269,4 @@ fn core_records_inv_004() {
     let rec = envelope_at(&s, OWNER, 1, &k).payload_as::<FinalPayRecord>().unwrap();
     assert_eq!(rec.pay, settle(&input).unwrap());
     assert_eq!(rec.input, input);
-}
-
-struct FfiKeys(Keys);
-
-impl md_ffi::bridge::SecureKeyStoreFfi for FfiKeys {
-    fn public_key(&self) -> Result<Vec<u8>, md_ffi::errors::SecureKeyStoreFfiError> {
-        Ok(self.0.public_key().unwrap())
-    }
-    fn sign(&self, message: Vec<u8>, auth: bool) -> Result<Vec<u8>, md_ffi::errors::SecureKeyStoreFfiError> {
-        Ok(self.0.sign(&message, auth).unwrap())
-    }
-}
-
-struct FfiClock;
-
-impl md_ffi::bridge::ClockFfi for FfiClock {
-    fn now_unix_ms(&self) -> Result<i64, md_ffi::errors::ClockFfiError> {
-        Ok(ts(0).unix_millis())
-    }
-}
-
-/// The md-ffi export for duty started, called as the app would, appends the same record as the md-core function.
-#[test]
-fn core_records_inv_005() {
-    use md_ffi::bindings::*;
-    use md_ffi::bridge::FfiPosition;
-    let k = Keys::new(1);
-    let s = store_for(DRIVER, &k);
-    let d = actor(DeviceRole::Driver, DRIVER);
-    xr::duty_started(&d, &s, &k, times(1), &started(1)).unwrap();
-    let want = s.store().get(RecordId::new(DRIVER, Seq::new(1))).unwrap().unwrap();
-
-    let id = |n: u128| n.to_be_bytes().to_vec();
-    let store = md_ffi::bindings::Store::new();
-    let core = Core::new(Arc::new(FfiClock), store.clone(), id(HOUSE.as_u128())).unwrap();
-    core.register_device(id(DRIVER.as_u128()), k.public().to_sec1_point(false).as_bytes().to_vec()).unwrap();
-    let session = core.session();
-    let fresh = session
-        .write_duty_started(
-            Arc::new(FfiKeys(Keys::new(1))),
-            FfiActor { role: FfiDeviceRole::Driver, device: id(DRIVER.as_u128()), household: id(HOUSE.as_u128()), author: id(0xA0), key_id: 1, rule_version: 1 },
-            FfiTimes { elapsed_realtime_ms: 5_001, boot_id: id(0xB007), wall_unix_ms: ts(1).unix_millis() },
-            FfiDutyStarted {
-                at_unix_ms: ts(1).unix_millis(),
-                position: FfiPosition { lat_e7: 311_000_000, lon_e7: 743_000_000 },
-                accuracy_m: Some(12),
-                is_mock: false,
-                bssid: Some("aa:bb:0c:0d:0e:0f".to_owned()),
-                warning: Some(FfiArrivalWarning { distance_m: 400, radius_m: 100 }),
-            },
-        )
-        .unwrap();
-    assert!(fresh);
-    assert_eq!(store.record_count(), 1);
-    let up = session.take_uploads();
-    assert_eq!(up.len(), 1, "an upload is queued");
-    assert_eq!(up[0].bytes, want, "the same record as the md-core function (ECDSA is deterministic)");
 }
