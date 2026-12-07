@@ -10,6 +10,10 @@ md-types.workspace = true
 thiserror.workspace = true
 h3o.workspace = true
 osmpbf.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+md-maps.workspace = true
 
 [lints]
 workspace = true
