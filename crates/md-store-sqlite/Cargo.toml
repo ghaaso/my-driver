@@ -9,6 +9,11 @@ publish.workspace = true
 md-types.workspace = true
 thiserror.workspace = true
 rusqlite.workspace = true
+md-records.workspace = true
+
+[dev-dependencies]
+md-records = { workspace = true, features = ["testkit"] }
+md-wire.workspace = true
 
 # unsafe is allowed here (one crate-level statement); workspace lints cannot be overridden per key.
 [lints.rust]
