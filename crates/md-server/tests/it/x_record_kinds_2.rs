@@ -146,6 +146,10 @@ fn samples(v: &mut impl Visitor) {
     v.visit(TemplatePublished { template: eid(30), version: 2, title: "Morning check".into(), steps: vec![(0, "Tyres".into()), (2, "Fuel level".into())], at: ts(13) }, w);
     v.visit(InstanceAnswer { instance: eid(31), step: 1, kind: 2, value: 42, at: ts(14) }, w);
     v.visit(InstanceFinished { instance: eid(31), template: eid(30), version: 2, status: 0, at: ts(15) }, w);
+    // A valid path to waiting (WF-22: the server refuses a move replay refuses), so the same samples upload.
+    for (n, state) in [0u8, 1, 2, 3].into_iter().enumerate() {
+        v.visit(ErrandTransition { errand: eid(32), state, reason: None, at: ts(16 + i64::try_from(n).expect("small")) }, w);
+    }
     v.visit(ErrandTransition { errand: eid(32), state: 4, reason: Some(2), at: ts(16) }, w);
     v.visit(ErrandTransition { errand: eid(32), state: 5, reason: None, at: ts(17) }, w);
     v.visit(WaiverRecord { instance: eid(31), step: Some(1), reason: "car in workshop".into(), at: ts(18) }, w);
@@ -220,7 +224,7 @@ fn record_kinds2_inv_001() {
     }
     let mut v = V(0);
     samples(&mut v);
-    assert_eq!(v.0, 32);
+    assert_eq!(v.0, 36);
 }
 
 /// Every new kind's tag lies inside its owner's `TagOwner` block and no two kinds share a tag and version.
@@ -338,7 +342,7 @@ fn record_kinds2_inv_004() {
     }
     let mut v = V { log: EventLog::new(MemStore::default(), HOUSE), key: SigningKey::from_slice(&[7u8; 32]).expect("key"), seq: 0, prev: GENESIS };
     samples(&mut v);
-    assert_eq!(v.seq, 32);
+    assert_eq!(v.seq, 36);
 }
 
 // ---- end to end ----

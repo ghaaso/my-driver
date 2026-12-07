@@ -62,6 +62,7 @@ const OWNER_A: DeviceId = DeviceId::from_u128(0xd1);
 const DRIVER_A: DeviceId = DeviceId::from_u128(0xd2);
 const T_OWNER_A: &[u8] = b"token-owner-a";
 const T_DRIVER_A: &[u8] = b"token-driver-a";
+const T_OTHER_B: &[u8] = b"token-driver-b";
 /// 2023-11-14 22:13:20 UTC, which is 03:13 on 2023-11-15 in Asia/Karachi: before that day's 08:00 window.
 const START: i64 = 1_700_000_000_000;
 
@@ -221,6 +222,7 @@ impl Server {
         let tokens = vec![
             (T_OWNER_A, Caller { household: A, device: OWNER_A, role: Role::Owner }),
             (T_DRIVER_A, Caller { household: A, device: DRIVER_A, role: Role::Driver }),
+            (T_OTHER_B, Caller { household: HouseholdId::from_u128(0xb), device: DeviceId::from_u128(0xd9), role: Role::Driver }),
         ];
         let mut sessions = Sessions::default();
         for (t, c) in &tokens {
@@ -522,4 +524,12 @@ async fn core_workflow_pg() {
     drv.store.apply(&forged).expect("own log");
     assert_eq!(s.send(&mut drv).await, StatusCode::CONFLICT);
     assert_eq!(s.log_size().await, size);
+}
+
+/// A caller of another household is refused by the workflow read route (a driver device of household B asking for household A).
+#[tokio::test]
+async fn core_workflow_other_household_refused() {
+    let s = Server::new();
+    let (st, _) = s.call(Method::GET, "workflow", T_OTHER_B, "").await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
 }
