@@ -1584,8 +1584,10 @@ version = "0.0.0"
 dependencies = [
  "insta",
  "md-types",
+ "p256",
  "p384",
  "rsa",
+ "sha2",
  "thiserror 2.0.21",
  "x509-cert",
 ]
