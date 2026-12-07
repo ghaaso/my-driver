@@ -11,12 +11,12 @@ use std::{
 
 const LIBPQ_BIN: &str = "/opt/homebrew/opt/libpq/bin";
 
-fn ops(script: &str) -> PathBuf {
+pub(crate) fn ops(script: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ops").join(script)
 }
 
 /// Runs `sh <script>` with only PATH plus the given variables.
-fn run(script: &str, vars: &[(&str, &str)]) -> Output {
+pub(crate) fn run(script: &str, vars: &[(&str, &str)]) -> Output {
     let mut c = Command::new("sh");
     c.arg(ops(script)).env_clear().env("PATH", std::env::var("PATH").unwrap_or_default());
     for (k, v) in vars {
@@ -25,7 +25,7 @@ fn run(script: &str, vars: &[(&str, &str)]) -> Output {
     c.output().expect("start sh")
 }
 
-fn text(b: &[u8]) -> String {
+pub(crate) fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
@@ -42,49 +42,66 @@ fn tool(name: &str, server_major: u32) -> String {
     panic!("no local {name} of version {server_major} or newer; set the tool path variable and, if needed, use docker exec md-driver-pg")
 }
 
-struct Pg {
-    admin: String,
+pub(crate) struct Pg {
+    pub(crate) admin: String,
     base: String,
-    tools: Vec<(&'static str, String)>,
-    made: Vec<String>,
+    pub(crate) tools: Vec<(&'static str, String)>,
+    pub(crate) made: Vec<String>,
+    /// libpq password file (mode 0600) holding the password of `MD_PG_URL`; no URL and no command line carries it (md-x-server-metrics).
+    pub(crate) passfile: String,
+    _pass_dir: Dir,
 }
 
 impl Pg {
-    fn new() -> Self {
-        let admin = std::env::var("MD_PG_URL").expect("MD_PG_URL");
-        assert!(!admin.contains('?'), "MD_PG_URL must have no query string");
+    pub(crate) fn new() -> Self {
+        let full = std::env::var("MD_PG_URL").expect("MD_PG_URL");
+        assert!(!full.contains('?'), "MD_PG_URL must have no query string");
+        // postgres://user:password@host:port/db -> the URL without the password, and a password file for libpq.
+        let (scheme, rest) = full.split_once("://").expect("url scheme");
+        let (auth, tail) = rest.split_once('@').expect("url with user and password");
+        let (user, password) = auth.split_once(':').expect("url with a password");
+        let (hostport, _db) = tail.split_once('/').expect("url with database");
+        let (host, port) = hostport.rsplit_once(':').unwrap_or((hostport, "5432"));
+        let admin = format!("{scheme}://{user}@{tail}");
+        static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let pass_dir = Dir::new(&format!("pgpass{}", N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        let file = pass_dir.0.join("pgpass");
+        fs::write(&file, format!("{host}:{port}:*:{user}:{password}\n")).expect("write passfile");
+        fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o600)).expect("chmod passfile");
+        let passfile = file.to_str().expect("utf-8 path").to_string();
         let base = admin.rsplit_once('/').expect("url with database").0.to_string();
         let psql = tool("psql", 0);
-        let out = Command::new(&psql).args(["-X", "-At", "-c", "SHOW server_version_num", &admin]).output().expect("psql");
+        let out = Command::new(&psql).env("PGPASSFILE", &passfile).args(["-X", "-At", "-c", "SHOW server_version_num", &admin]).output().expect("psql");
         let major = text(&out.stdout).trim().parse::<u32>().expect("server version") / 10000;
         let tools = vec![("MD_PSQL", psql), ("MD_PG_DUMP", tool("pg_dump", major)), ("MD_PG_RESTORE", tool("pg_restore", major))];
-        Pg { admin, base, tools, made: Vec::new() }
+        Pg { admin, base, tools, made: Vec::new(), passfile, _pass_dir: pass_dir }
     }
-    fn tool(&self, k: &str) -> &str {
+    pub(crate) fn tool(&self, k: &str) -> &str {
         &self.tools.iter().find(|(n, _)| *n == k).expect("tool").1
     }
-    fn sql(&self, db_url: &str, sql: &str) -> String {
-        let o = Command::new(self.tool("MD_PSQL")).args(["-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql, db_url]).output().expect("psql");
+    pub(crate) fn sql(&self, db_url: &str, sql: &str) -> String {
+        let o = Command::new(self.tool("MD_PSQL")).env("PGPASSFILE", &self.passfile).args(["-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", sql, db_url]).output().expect("psql");
         assert!(o.status.success(), "psql failed: {}", text(&o.stderr).lines().next().unwrap_or(""));
         text(&o.stdout).trim().to_string()
     }
-    fn url(&self, db: &str) -> String {
+    pub(crate) fn url(&self, db: &str) -> String {
         format!("{}/{db}", self.base)
     }
     /// A new throwaway database, dropped when `self` is dropped.
-    fn create(&mut self, tag: &str) -> String {
+    pub(crate) fn create(&mut self, tag: &str) -> String {
         let nanos = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
         let db = format!("md_ops_{tag}_{}_{nanos}", std::process::id());
         self.sql(&self.admin, &format!("CREATE DATABASE {db}"));
         self.made.push(db.clone());
         db
     }
-    fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    pub(crate) fn vars<'a>(&'a self, extra: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
         let mut v: Vec<(&str, &str)> = self.tools.iter().map(|(k, p)| (*k, p.as_str())).collect();
+        v.push(("PGPASSFILE", self.passfile.as_str()));
         v.extend_from_slice(extra);
         v
     }
-    fn counts(&self, db: &str) -> String {
+    pub(crate) fn counts(&self, db: &str) -> String {
         let url = self.url(db);
         ["ops_a", "ops_b"].iter().map(|t| format!("{t}={}", self.sql(&url, &format!("SELECT count(*) FROM {t}")))).collect::<Vec<_>>().join(",")
     }
@@ -96,20 +113,20 @@ impl Pg {
 impl Drop for Pg {
     fn drop(&mut self) {
         for db in &self.made {
-            let _ = Command::new(self.tool("MD_PSQL")).args(["-X", "-c", &format!("DROP DATABASE IF EXISTS {db} WITH (FORCE)"), &self.admin]).output();
+            let _ = Command::new(self.tool("MD_PSQL")).env("PGPASSFILE", &self.passfile).args(["-X", "-c", &format!("DROP DATABASE IF EXISTS {db} WITH (FORCE)"), &self.admin]).output();
         }
     }
 }
 
-struct Dir(PathBuf);
+pub(crate) struct Dir(pub(crate) PathBuf);
 impl Dir {
-    fn new(tag: &str) -> Self {
+    pub(crate) fn new(tag: &str) -> Self {
         let p = std::env::temp_dir().join(format!("md-ops-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(&p).expect("temp dir");
         Dir(p)
     }
-    fn s(&self) -> &str {
+    pub(crate) fn s(&self) -> &str {
         self.0.to_str().expect("utf-8 path")
     }
 }
@@ -120,7 +137,7 @@ impl Drop for Dir {
 }
 
 /// A source database with two tables, one under forced row-level security, and some rows.
-fn seed(pg: &mut Pg, tag: &str) -> (String, String) {
+pub(crate) fn seed(pg: &mut Pg, tag: &str) -> (String, String) {
     let db = pg.create(tag);
     let url = pg.url(&db);
     pg.sql(
@@ -133,7 +150,7 @@ fn seed(pg: &mut Pg, tag: &str) -> (String, String) {
     (db, url)
 }
 
-fn dump(pg: &Pg, url: &str, dir: &Dir) -> PathBuf {
+pub(crate) fn dump(pg: &Pg, url: &str, dir: &Dir) -> PathBuf {
     let o = run("backup/nightly-dump.sh", &pg.vars(&[("MD_DUMP_URL", url), ("MD_BACKUP_DIR", dir.s())]));
     assert!(o.status.success(), "dump failed: {}", text(&o.stderr));
     PathBuf::from(text(&o.stdout).trim())
@@ -267,7 +284,7 @@ fn ops_scripts_inv_003() {
     assert!(leak("MD_STORAGE_TARGET=@MD_STORAGE_TARGET@/wal # user@host:/path 127.0.0.1").is_none());
     let mut all = Vec::new();
     files(&ops(""), &mut all);
-    assert!(all.len() == 9, "ops/ files found: {}", all.len());
+    assert!(all.len() == 12, "ops/ files found: {}", all.len());
     for f in all {
         for (n, line) in fs::read_to_string(&f).expect("utf-8 file").lines().enumerate() {
             assert!(leak(line).is_none(), "{}:{}: literal {}", f.display(), n + 1, leak(line).unwrap_or(""));

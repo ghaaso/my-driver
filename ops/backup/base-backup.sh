@@ -5,6 +5,8 @@ set -eu
 need() { eval "v=\${$1:-}"; [ -n "$v" ] || { echo "$0: required variable $1 is not set" >&2; exit 64; }; }
 need MD_BASEBACKUP_URL
 need MD_BACKUP_DIR
+. "$(dirname "$0")/../lib/nopass.sh"
+no_password_in MD_BASEBACKUP_URL
 PG_BASEBACKUP=${MD_PG_BASEBACKUP:-pg_basebackup}
 ts=$(date -u +%Y%m%dT%H%M%SZ)
 out="$MD_BACKUP_DIR/md-base-$ts"

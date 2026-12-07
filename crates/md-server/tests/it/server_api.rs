@@ -114,7 +114,7 @@ fn caller(household: HouseholdId, device: DeviceId, role: Role) -> Caller {
     Caller { household, device, role }
 }
 
-fn server() -> (Router, ed25519_dalek::VerifyingKey, Arc<Ed25519Signer>) {
+pub(crate) fn server() -> (Router, ed25519_dalek::VerifyingKey, Arc<Ed25519Signer>) {
     let signer = Arc::new(Ed25519Signer::from_seed(&[9; 32]));
     let tokens = vec![
         (T_OWNER_A, caller(A, OWNER_A, Role::Owner)),

@@ -7,6 +7,8 @@ need() { eval "v=\${$1:-}"; [ -n "$v" ] || { echo "$0: required variable $1 is n
 need MD_RESTORE_ADMIN_URL
 need MD_RESTORE_DB
 need MD_DUMP_FILE
+. "$(dirname "$0")/../lib/nopass.sh"
+no_password_in MD_RESTORE_ADMIN_URL
 PG_RESTORE=${MD_PG_RESTORE:-pg_restore}
 PSQL=${MD_PSQL:-psql}
 case $MD_RESTORE_DB in *[!a-z0-9_]*|[0-9]*) echo "$0: MD_RESTORE_DB must be lower-case letters, digits, underscore" >&2; exit 64 ;; esac
