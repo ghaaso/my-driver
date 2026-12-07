@@ -6,5 +6,6 @@ pub mod liveness;
 pub mod ports;
 pub mod records;
 pub mod retention;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;

@@ -17,6 +17,11 @@ sha2.workspace = true
 minicbor.workspace = true
 
 [dev-dependencies]
+md-attendance.workspace = true
+md-face.workspace = true
+md-flags.workspace = true
+md-ledger.workspace = true
+jiff.workspace = true
 hex.workspace = true
 proptest.workspace = true
 insta.workspace = true

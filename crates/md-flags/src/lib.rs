@@ -6,5 +6,6 @@ pub mod engine;
 pub mod evidence_gap;
 pub mod packages;
 pub mod ports;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;

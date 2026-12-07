@@ -12,5 +12,6 @@ pub mod projections;
 pub mod tags;
 pub mod upcast;
 pub mod upcasters;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;
