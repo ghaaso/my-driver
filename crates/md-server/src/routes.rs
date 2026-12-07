@@ -2,14 +2,18 @@
 //! Module `routes` of md-server: the handlers of the md-wire `/v1` routes. Deny by default: every household route checks the
 //! caller's household against the path, and every route that changes or reveals another person's data checks the caller's
 //! role (md-identity `Role`) first. The four sign-in routes answer 501 until a passkey verifier and token issuer exist.
-// shortcut: the acceptance order, upload times, push tokens, chunks and notices live in memory behind one lock; swap them
-// for md-store-pg and md-archive adapters before more than one replica runs (ADR-004 single replica). The `Idempotency-Key`
-// header is required but replays are not cached: uploads are idempotent per (device, seq) by themselves.
+// The acceptance order, upload times, push tokens and notices live behind `ServerState`: `PgState` (md-store-pg) in the
+// server, `MemState` for tests. Chunks are still in memory (md-x-server-archive). The `Idempotency-Key` header is required
+// but replays are not cached: uploads are idempotent per (device, seq) by themselves.
 
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
 };
+
+use deadpool_postgres::Transaction;
+use futures_util::future::BoxFuture;
+use sha2::{Digest, Sha256};
 
 use axum::{
     Extension, Json, Router,
@@ -23,7 +27,7 @@ use axum::{
 use md_identity::roles::Role;
 use md_records::{
     envelope::Envelope,
-    log::{EventLog, LogError, tree_head},
+    log::{Correction, EventLog, LogError, tree_head},
     ports::{Appended, ServerSigner, Store, StoreError},
 };
 use md_relay::channel::Relay;
@@ -39,12 +43,16 @@ use md_wire::{
     },
     routes::IDEMPOTENCY_KEY_HEADER,
 };
+use md_store_pg::{
+    pool::PgError,
+    store::{PgStore, tx_accept, tx_get, tx_last_seq, tx_touch_upload},
+};
 use md_workflow::waivers::{Target, WaiverError, Waivers};
 use p256::ecdsa::VerifyingKey;
 use serde::Deserialize;
 
 use crate::{
-    auth::{Session, Sessions, require_bearer},
+    auth::{Session, Sessions, ct_eq, require_bearer},
     edge::problem,
 };
 
@@ -65,36 +73,406 @@ pub struct Caller {
 
 /// The server's view of enrolled devices (the enrolment unit and md-store-pg back it).
 pub trait Directory: Send + Sync {
-    /// The caller of a bearer token (compare tokens with `auth::ct_eq`); `None` for an unknown or revoked one.
-    fn caller(&self, token: &[u8]) -> Option<Caller>;
+    /// The caller of a bearer token inside the household its session names (compare token hashes with `auth::ct_eq`);
+    /// `None` for an unknown or revoked one.
+    fn caller<'a>(&'a self, household: HouseholdId, token: &'a [u8]) -> BoxFuture<'a, Option<Caller>>;
     /// The active public key of `device` inside `household`; `None` if it is not an active device of that household.
-    fn device_key(&self, household: HouseholdId, device: DeviceId) -> Option<VerifyingKey>;
-    fn owns_car(&self, household: HouseholdId, car: u128) -> bool;
+    fn device_key(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<VerifyingKey>>;
+    fn owns_car(&self, household: HouseholdId, car: u128) -> BoxFuture<'_, bool>;
     /// Marks the device revoked; false if it was not an active device of the household.
-    fn revoke(&self, household: HouseholdId, device: DeviceId) -> bool;
+    fn revoke(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, bool>;
+}
+
+/// What a stored upload reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Uploaded {
+    pub accepted: u32,
+    pub next_seq: u64,
+}
+
+/// One page of a household's records in acceptance order; `last` is the position to pass as the next `after`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Page {
+    pub records: Vec<Vec<u8>>,
+    pub last: u64,
+    pub more: bool,
+}
+
+/// Everything the handlers keep between requests, except chunks.
+pub trait ServerState: Send + Sync {
+    /// Validates and stores `records` of `device` (all or none), then notes the upload time.
+    fn upload(&self, household: HouseholdId, device: DeviceId, key: VerifyingKey, records: Vec<Envelope>, now_ms: i64) -> BoxFuture<'_, ApiResult<Uploaded>>;
+    /// The whole household log in acceptance order.
+    fn records(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<Envelope>>>;
+    /// Up to [`PULL_PAGE`] records after position `after`.
+    fn page(&self, household: HouseholdId, after: u64) -> BoxFuture<'_, ApiResult<Page>>;
+    fn upload_times(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<(DeviceId, i64)>>>;
+    fn set_push(&self, household: HouseholdId, device: DeviceId, channel: String, token: String) -> BoxFuture<'_, ApiResult<()>>;
+    fn clear_push(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<()>>;
+    fn enqueue_notice(&self, household: HouseholdId, recipient: DeviceId, tier: String, body: String) -> BoxFuture<'_, ApiResult<()>>;
+    fn outbox(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<Vec<NoticeDto>>>;
+    fn ack(&self, household: HouseholdId, device: DeviceId, up_to: u64) -> BoxFuture<'_, ApiResult<()>>;
+}
+
+/// Chunks only: they stay in memory until md-x-server-archive moves them.
+#[derive(Default)]
+struct State_ {
+    chunks: HashMap<(HouseholdId, u128), Vec<u8>>,
 }
 
 #[derive(Default)]
-struct State_ {
+struct MemInner {
     order: HashMap<HouseholdId, Vec<RecordId>>,
     last_upload_ms: HashMap<(HouseholdId, DeviceId), i64>,
     push: HashMap<DeviceId, (String, String)>,
-    chunks: HashMap<(HouseholdId, u128), Vec<u8>>,
     acked: HashMap<(HouseholdId, DeviceId), u64>,
     notices: HashMap<(HouseholdId, DeviceId), Vec<NoticeDto>>,
 }
 
+/// In-memory [`ServerState`] over a sync `Store`: the test double (state is lost with the process).
+pub struct MemState {
+    store: Arc<dyn Store + Send + Sync>,
+    inner: Arc<Mutex<MemInner>>,
+}
+
+impl MemState {
+    pub fn new(store: Arc<dyn Store + Send + Sync>) -> Self {
+        Self { store, inner: Arc::default() }
+    }
+}
+
+fn mem(inner: &Mutex<MemInner>) -> MutexGuard<'_, MemInner> {
+    inner.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl ServerState for MemState {
+    fn upload(&self, household: HouseholdId, device: DeviceId, key: VerifyingKey, records: Vec<Envelope>, now_ms: i64) -> BoxFuture<'_, ApiResult<Uploaded>> {
+        let (store, inner) = (self.store.clone(), self.inner.clone());
+        Box::pin(blocking(move || {
+            let log = EventLog::new(Shared(store.clone()), household);
+            let mut st = mem(&inner); // one writer at a time; released before any await
+            let mut accepted = 0u32;
+            for env in &records {
+                let bytes = env.encode().map_err(|_| BAD_RECORD)?;
+                if log.append(&bytes, &key)? == Appended::New {
+                    st.order.entry(household).or_default().push(env.id);
+                }
+                accepted += 1;
+            }
+            st.last_upload_ms.insert((household, device), now_ms);
+            let next_seq = store.last_seq(device).map_err(|_| UNAVAILABLE)?.map_or(1, |s| s.get() + 1);
+            Ok(Uploaded { accepted, next_seq })
+        }))
+    }
+
+    fn records(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<Envelope>>> {
+        let (store, inner) = (self.store.clone(), self.inner.clone());
+        Box::pin(blocking(move || {
+            let order = mem(&inner).order.get(&household).cloned().unwrap_or_default();
+            load_all(&*store, &order)
+        }))
+    }
+
+    fn page(&self, household: HouseholdId, after: u64) -> BoxFuture<'_, ApiResult<Page>> {
+        Box::pin(async move {
+            let order = mem(&self.inner).order.get(&household).cloned().unwrap_or_default();
+            let start = usize::try_from(after).unwrap_or(usize::MAX);
+            let end = start.saturating_add(PULL_PAGE).min(order.len());
+            let records = order
+                .get(start.min(end)..end)
+                .unwrap_or_default()
+                .iter()
+                .map(|id| self.store.get(*id).map_err(|_| UNAVAILABLE)?.ok_or(INTERNAL))
+                .collect::<ApiResult<Vec<_>>>()?;
+            Ok(Page { records, last: end as u64, more: end < order.len() })
+        })
+    }
+
+    fn upload_times(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<(DeviceId, i64)>>> {
+        Box::pin(async move { Ok(mem(&self.inner).last_upload_ms.iter().filter(|((h, _), _)| *h == household).map(|((_, d), ms)| (*d, *ms)).collect()) })
+    }
+
+    fn set_push(&self, _household: HouseholdId, device: DeviceId, channel: String, token: String) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move {
+            mem(&self.inner).push.insert(device, (channel, token));
+            Ok(())
+        })
+    }
+
+    fn clear_push(&self, _household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move {
+            mem(&self.inner).push.remove(&device);
+            Ok(())
+        })
+    }
+
+    fn enqueue_notice(&self, household: HouseholdId, recipient: DeviceId, tier: String, body: String) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move {
+            let mut st = mem(&self.inner);
+            let q = st.notices.entry((household, recipient)).or_default();
+            let seq = q.last().map_or(1, |n| n.seq + 1);
+            q.push(NoticeDto { seq, tier, body });
+            Ok(())
+        })
+    }
+
+    fn outbox(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<Vec<NoticeDto>>> {
+        Box::pin(async move {
+            let st = mem(&self.inner);
+            let after = st.acked.get(&(household, device)).copied().unwrap_or(0);
+            Ok(st.notices.get(&(household, device)).map(|q| q.iter().filter(|n| n.seq > after).cloned().collect()).unwrap_or_default())
+        })
+    }
+
+    fn ack(&self, household: HouseholdId, device: DeviceId, up_to: u64) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move {
+            let mut st = mem(&self.inner);
+            let acked = st.acked.entry((household, device)).or_insert(0);
+            *acked = (*acked).max(up_to);
+            Ok(())
+        })
+    }
+}
+
+/// Records the log may read while it validates one upload, loaded from the database before each check: the log is sync, the
+/// database is not, so nothing here blocks on the runtime.
+#[derive(Default)]
+struct Overlay(Mutex<HashMap<RecordId, Vec<u8>>>);
+
+impl Overlay {
+    fn map(&self) -> MutexGuard<'_, HashMap<RecordId, Vec<u8>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    fn has(&self, id: RecordId) -> bool {
+        self.map().contains_key(&id)
+    }
+    fn put(&self, id: RecordId, bytes: Vec<u8>) {
+        self.map().insert(id, bytes);
+    }
+}
+
+struct OverlayRef<'a>(&'a Overlay);
+
+impl Store for OverlayRef<'_> {
+    fn append(&self, id: RecordId, bytes: &[u8]) -> Result<Appended, StoreError> {
+        let mut m = self.0.map();
+        match m.get(&id) {
+            Some(old) if old == bytes => Ok(Appended::Duplicate),
+            Some(_) => Err(StoreError::Conflict(id)),
+            None => {
+                m.insert(id, bytes.to_vec());
+                Ok(Appended::New)
+            }
+        }
+    }
+    fn get(&self, id: RecordId) -> Result<Option<Vec<u8>>, StoreError> {
+        Ok(self.0.map().get(&id).cloned())
+    }
+    fn last_seq(&self, device: DeviceId) -> Result<Option<md_types::ids::Seq>, StoreError> {
+        Ok(self.0.map().keys().filter(|k| k.device() == device).map(|k| k.seq()).max())
+    }
+}
+
+/// Validates `records` against the log with the database state, and stores the new ones, inside the household's one
+/// serialized transaction. The outer `Result` is the database; the inner one is the refusal of the upload: nothing is
+/// written before every record has passed, so a refusal commits nothing.
+async fn pg_accept(
+    tx: &Transaction<'_>,
+    household: HouseholdId,
+    device: DeviceId,
+    key: &VerifyingKey,
+    records: &[Envelope],
+    now_ms: i64,
+) -> Result<ApiResult<Uploaded>, PgError> {
+    let overlay = Overlay::default();
+    if let Some(last) = tx_last_seq(tx, device).await? {
+        let id = RecordId::new(device, last);
+        if let Some(bytes) = tx_get(tx, id).await? {
+            overlay.put(id, bytes);
+        }
+    }
+    let log = EventLog::new(OverlayRef(&overlay), household);
+    let mut fresh = Vec::new();
+    for env in records {
+        let Ok(bytes) = env.encode() else { return Ok(Err(BAD_RECORD)) };
+        let mut wanted = vec![env.id];
+        if env.tag == Correction::TAG {
+            wanted.extend(env.payload_as::<Correction>().ok().map(|c| c.superseded()));
+        }
+        for id in wanted {
+            if !overlay.has(id) {
+                if let Some(old) = tx_get(tx, id).await? {
+                    overlay.put(id, old);
+                }
+            }
+        }
+        match log.append(&bytes, key) {
+            Ok(Appended::New) => fresh.push((env.id, bytes)),
+            Ok(Appended::Duplicate) => {}
+            Err(e) => return Ok(Err(e.into())),
+        }
+    }
+    for (id, bytes) in &fresh {
+        tx_accept(tx, household, *id, bytes).await?;
+    }
+    tx_touch_upload(tx, household, device, now_ms).await?;
+    let next_seq = tx_last_seq(tx, device).await?.map_or(1, |s| s.get() + 1);
+    Ok(Ok(Uploaded { accepted: u32::try_from(records.len()).unwrap_or(u32::MAX), next_seq }))
+}
+
+/// [`ServerState`] in PostgreSQL through md-store-pg: every call runs as the non-owner role inside one household.
+#[derive(Clone)]
+pub struct PgState {
+    store: PgStore,
+}
+
+impl PgState {
+    pub fn new(store: PgStore) -> Self {
+        Self { store }
+    }
+}
+
+fn unavailable(_: PgError) -> ApiError {
+    UNAVAILABLE
+}
+
+impl ServerState for PgState {
+    fn upload(&self, household: HouseholdId, device: DeviceId, key: VerifyingKey, records: Vec<Envelope>, now_ms: i64) -> BoxFuture<'_, ApiResult<Uploaded>> {
+        Box::pin(async move {
+            self.store
+                .serialized(household, move |tx| Box::pin(async move { pg_accept(tx, household, device, &key, &records, now_ms).await }))
+                .await
+                .map_err(unavailable)?
+        })
+    }
+
+    fn records(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<Envelope>>> {
+        Box::pin(async move {
+            let (mut all, mut after) = (Vec::new(), 0);
+            loop {
+                let page = self.store.list_after(household, after, 1000).await.map_err(unavailable)?;
+                let Some((last, _)) = page.last() else { return Ok(all) };
+                after = *last;
+                for (_, bytes) in &page {
+                    all.push(Envelope::decode(bytes).map_err(|_| INTERNAL)?);
+                }
+            }
+        })
+    }
+
+    fn page(&self, household: HouseholdId, after: u64) -> BoxFuture<'_, ApiResult<Page>> {
+        Box::pin(async move {
+            let limit = u32::try_from(PULL_PAGE + 1).unwrap_or(u32::MAX);
+            let mut rows = self.store.list_after(household, after, limit).await.map_err(unavailable)?;
+            let more = rows.len() > PULL_PAGE;
+            rows.truncate(PULL_PAGE);
+            let last = rows.last().map_or(after, |(p, _)| *p);
+            Ok(Page { records: rows.into_iter().map(|(_, b)| b).collect(), last, more })
+        })
+    }
+
+    fn upload_times(&self, household: HouseholdId) -> BoxFuture<'_, ApiResult<Vec<(DeviceId, i64)>>> {
+        Box::pin(async move { self.store.upload_times(household).await.map_err(unavailable) })
+    }
+
+    fn set_push(&self, household: HouseholdId, device: DeviceId, channel: String, token: String) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move { self.store.set_push_token(household, device, &channel, &token).await.map_err(unavailable) })
+    }
+
+    fn clear_push(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move { self.store.clear_push_token(household, device).await.map_err(unavailable) })
+    }
+
+    fn enqueue_notice(&self, household: HouseholdId, recipient: DeviceId, tier: String, body: String) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move { self.store.enqueue_notice(household, recipient, &tier, &body).await.map_err(unavailable) })
+    }
+
+    fn outbox(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, ApiResult<Vec<NoticeDto>>> {
+        Box::pin(async move {
+            let rows = self.store.outbox(household, device).await.map_err(unavailable)?;
+            Ok(rows.into_iter().map(|n| NoticeDto { seq: n.seq, tier: n.tier, body: n.body }).collect())
+        })
+    }
+
+    fn ack(&self, household: HouseholdId, device: DeviceId, up_to: u64) -> BoxFuture<'_, ApiResult<()>> {
+        Box::pin(async move { self.store.ack(household, device, up_to).await.map_err(unavailable) })
+    }
+}
+
+/// The SHA-256 of a bearer token: the only form in which the database sees it.
+fn token_hash(token: &[u8]) -> [u8; 32] {
+    Sha256::digest(token).into()
+}
+
+/// [`Directory`] in PostgreSQL: devices, car ownership and token hashes, each read inside the caller's household.
+#[derive(Clone)]
+pub struct PgDirectory {
+    store: PgStore,
+}
+
+impl PgDirectory {
+    pub fn new(store: PgStore) -> Self {
+        Self { store }
+    }
+
+    /// Records a bearer token for an enrolled device: its SHA-256 is stored, the token itself never.
+    pub async fn issue_token(&self, household: HouseholdId, device: DeviceId, token: &[u8]) -> Result<(), PgError> {
+        self.store.add_token_hash(household, device, &token_hash(token)).await
+    }
+}
+
+fn role_from_db(role: &str) -> Option<Role> {
+    match role {
+        "owner" => Some(Role::Owner),
+        "delegate" => Some(Role::Delegate),
+        "driver" => Some(Role::Driver),
+        _ => None,
+    }
+}
+
+impl Directory for PgDirectory {
+    fn caller<'a>(&'a self, household: HouseholdId, token: &'a [u8]) -> BoxFuture<'a, Option<Caller>> {
+        Box::pin(async move {
+            let hash = token_hash(token);
+            match self.store.token_owner(household, &hash).await {
+                Ok(Some((stored, device, role))) if ct_eq(&stored, &hash) => Some(Caller { household, device, role: role_from_db(&role)? }),
+                Ok(_) => None,
+                Err(e) => {
+                    tracing::warn!("token lookup failed: {e}");
+                    None
+                }
+            }
+        })
+    }
+
+    fn device_key(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<VerifyingKey>> {
+        Box::pin(async move {
+            let row = self.store.active_device(household, device).await.ok()??;
+            VerifyingKey::from_sec1_bytes(&row.public_key).ok()
+        })
+    }
+
+    fn owns_car(&self, household: HouseholdId, car: u128) -> BoxFuture<'_, bool> {
+        Box::pin(async move { self.store.owns_car(household, car).await.unwrap_or(false) })
+    }
+
+    fn revoke(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, bool> {
+        Box::pin(async move { self.store.revoke_device(household, device).await.unwrap_or(false) })
+    }
+}
+
 pub struct Api {
     pub directory: Arc<dyn Directory>,
-    pub store: Arc<dyn Store + Send + Sync>,
+    pub state: Arc<dyn ServerState>,
     pub signer: Arc<dyn ServerSigner + Send + Sync>,
     pub relay: Arc<Relay>,
     pub clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
     pub min_app_version: String,
-    state: Mutex<State_>,
+    chunks: Mutex<State_>,
 }
 
 impl Api {
+    /// With the in-memory state over a sync `Store` (tests).
     pub fn new(
         directory: Arc<dyn Directory>,
         store: Arc<dyn Store + Send + Sync>,
@@ -103,19 +481,27 @@ impl Api {
         clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
         min_app_version: &str,
     ) -> Self {
-        Self { directory, store, signer, relay, clock, min_app_version: min_app_version.to_owned(), state: Mutex::default() }
+        Self::with_state(directory, Arc::new(MemState::new(store)), signer, relay, clock, min_app_version)
+    }
+
+    pub fn with_state(
+        directory: Arc<dyn Directory>,
+        state: Arc<dyn ServerState>,
+        signer: Arc<dyn ServerSigner + Send + Sync>,
+        relay: Arc<Relay>,
+        clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
+        min_app_version: &str,
+    ) -> Self {
+        Self { directory, state, signer, relay, clock, min_app_version: min_app_version.to_owned(), chunks: Mutex::default() }
     }
 
     fn lock(&self) -> MutexGuard<'_, State_> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.chunks.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Queues a notice for one device (the producer is the notify unit); numbered per recipient.
-    pub fn enqueue_notice(&self, household: HouseholdId, recipient: DeviceId, tier: &str, body: &str) {
-        let mut st = self.lock();
-        let q = st.notices.entry((household, recipient)).or_default();
-        let seq = q.last().map_or(1, |n| n.seq + 1);
-        q.push(NoticeDto { seq, tier: tier.to_owned(), body: body.to_owned() });
+    pub async fn enqueue_notice(&self, household: HouseholdId, recipient: DeviceId, tier: &str, body: &str) -> Result<(), ApiError> {
+        self.state.enqueue_notice(household, recipient, tier.to_owned(), body.to_owned()).await
     }
 }
 
@@ -134,6 +520,7 @@ type ApiResult<T> = Result<T, ApiError>;
 const FORBIDDEN: ApiError = ApiError(StatusCode::FORBIDDEN, "forbidden", "Not allowed for this caller");
 const NOT_FOUND: ApiError = ApiError(StatusCode::NOT_FOUND, "not-found", "No such resource");
 const UNAVAILABLE: ApiError = ApiError(StatusCode::SERVICE_UNAVAILABLE, "unavailable", "Storage is unavailable, retry later");
+const BAD_RECORD: ApiError = ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-record", "Record refused");
 const INTERNAL: ApiError = ApiError(StatusCode::INTERNAL_SERVER_ERROR, "internal", "Internal error");
 
 impl From<WireError> for ApiError {
@@ -214,9 +601,9 @@ fn load_all(store: &dyn Store, order: &[RecordId]) -> ApiResult<Vec<Envelope>> {
         .collect()
 }
 
-fn signed_head(api: &Api, order: &[RecordId]) -> ApiResult<TreeHeadDto> {
-    let head = tree_head(&load_all(&*api.store, order)?)?;
-    let sig = api.signer.sign_tree_head(&head).map_err(|_| UNAVAILABLE)?;
+fn signed_head(signer: &dyn ServerSigner, envs: &[Envelope]) -> ApiResult<TreeHeadDto> {
+    let head = tree_head(envs)?;
+    let sig = signer.sign_tree_head(&head).map_err(|_| UNAVAILABLE)?;
     Ok(codec::tree_head_to_wire(&head, &sig))
 }
 
@@ -231,27 +618,13 @@ async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
     if up.device != caller.device {
         return Err(FORBIDDEN);
     }
-    let key = api.directory.device_key(household, up.device).ok_or(FORBIDDEN)?;
+    let key = api.directory.device_key(household, up.device).await.ok_or(FORBIDDEN)?;
     let now = (api.clock)().unix_millis();
-    let out = blocking(move || {
-        let log = EventLog::new(Shared(api.store.clone()), household);
-        let mut st = api.lock(); // one writer at a time; released before any await
-        let mut accepted = 0u32;
-        for env in &up.records {
-            let bytes = env.encode().map_err(|_| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-record", "Record refused"))?;
-            if log.append(&bytes, &key)? == Appended::New {
-                st.order.entry(household).or_default().push(env.id);
-            }
-            accepted += 1;
-        }
-        st.last_upload_ms.insert((household, up.device), now);
-        let next_seq = api.store.last_seq(up.device).map_err(|_| UNAVAILABLE)?.map_or(1, |s| s.get() + 1);
-        let order = st.order.get(&household).cloned().unwrap_or_default();
-        drop(st);
-        let tree_head = signed_head(&api, &order)?;
-        Ok(UploadResponse { accepted, next_seq, tree_head })
-    })
-    .await?;
+    let stored = api.state.upload(household, up.device, key, up.records, now).await?;
+    let envs = api.state.records(household).await?;
+    let signer = api.signer.clone();
+    let tree_head = blocking(move || signed_head(&*signer, &envs)).await?;
+    let out = UploadResponse { accepted: stored.accepted, next_seq: stored.next_seq, tree_head };
     Ok(Json(out).into_response())
 }
 
@@ -263,37 +636,30 @@ struct PullQuery {
 async fn pull(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>, Query(q): Query<PullQuery>) -> ApiResult<Response> {
     // Only the employer reads the whole household log (PRV-002); delegates and drivers read through scoped projections.
     let household = owner_household(&caller, &h)?;
-    let start: usize = match q.cursor.as_deref() {
+    let after: u64 = match q.cursor.as_deref() {
         None | Some("") => 0,
         Some(c) => c.parse().map_err(|_| ApiError(StatusCode::BAD_REQUEST, "bad-request", "Malformed cursor"))?,
     };
-    let order = api.lock().order.get(&household).cloned().unwrap_or_default();
-    let end = start.saturating_add(PULL_PAGE).min(order.len());
-    let page = order.get(start.min(end)..end).unwrap_or_default();
-    let records = page
-        .iter()
-        .map(|id| {
-            let bytes = api.store.get(*id).map_err(|_| UNAVAILABLE)?.ok_or(INTERNAL)?;
-            Ok(codec::b64_encode(&bytes))
-        })
-        .collect::<ApiResult<Vec<_>>>()?;
-    Ok(Json(PullResponse { records, next_cursor: end.to_string(), more: end < order.len() }).into_response())
+    let page = api.state.page(household, after).await?;
+    let records = page.records.iter().map(|bytes| codec::b64_encode(bytes)).collect();
+    Ok(Json(PullResponse { records, next_cursor: page.last.to_string(), more: page.more }).into_response())
 }
 
 async fn tree_head_route(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> ApiResult<Response> {
     let household = owner_household(&caller, &h)?;
-    let order = api.lock().order.get(&household).cloned().unwrap_or_default();
-    Ok(Json(blocking(move || signed_head(&api, &order)).await?).into_response())
+    let envs = api.state.records(household).await?;
+    let signer = api.signer.clone();
+    Ok(Json(blocking(move || signed_head(&*signer, &envs)).await?).into_response())
 }
 
 async fn sync_status(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> ApiResult<Response> {
     let household = owner_household(&caller, &h)?;
     let mut devices: Vec<_> = api
-        .lock()
-        .last_upload_ms
-        .iter()
-        .filter(|((hh, _), _)| *hh == household)
-        .map(|((_, d), ms)| DeviceSyncDto { device_id: codec::id_to_hex(d.as_u128()), last_upload_ms: Some(*ms) })
+        .state
+        .upload_times(household)
+        .await?
+        .into_iter()
+        .map(|(d, ms)| DeviceSyncDto { device_id: codec::id_to_hex(d.as_u128()), last_upload_ms: Some(ms) })
         .collect();
     devices.sort_by(|a, b| a.device_id.cmp(&b.device_id));
     Ok(Json(SyncStatusResponse { devices }).into_response())
@@ -324,19 +690,14 @@ async fn chunks(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
 
 async fn outbox(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> ApiResult<Response> {
     let household = own_household(&caller, &h)?;
-    let st = api.lock();
-    let key = (household, caller.device); // a caller reads only its own outbox
-    let after = st.acked.get(&key).copied().unwrap_or(0);
-    let notices = st.notices.get(&key).map(|q| q.iter().filter(|n| n.seq > after).cloned().collect()).unwrap_or_default();
+    let notices = api.state.outbox(household, caller.device).await?; // a caller reads only its own outbox
     Ok(Json(OutboxResponse { notices }).into_response())
 }
 
 async fn outbox_ack(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>, body: Bytes) -> ApiResult<Response> {
     let household = own_household(&caller, &h)?;
     let req: AckRequest = codec::parse_json(&body)?;
-    let mut st = api.lock();
-    let acked = st.acked.entry((household, caller.device)).or_insert(0);
-    *acked = (*acked).max(req.up_to_seq);
+    api.state.ack(household, caller.device, req.up_to_seq).await?;
     Ok(Json(serde_json::json!({})).into_response())
 }
 
@@ -350,7 +711,7 @@ async fn push_token(State(api): State<Arc<Api>>, Extension(caller): Extension<Ca
     if !matches!(req.channel.as_str(), "fcm" | "apns") || !sane {
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-push-token", "Unknown channel or malformed token"));
     }
-    api.lock().push.insert(caller.device, (req.channel, req.token));
+    api.state.set_push(caller.household, caller.device, req.channel, req.token).await?;
     Ok(Json(serde_json::json!({})).into_response())
 }
 
@@ -360,7 +721,7 @@ async fn revoke_device(State(api): State<Arc<Api>>, Extension(caller): Extension
     }
     let target = codec::device_id_from_hex(&d)?;
     // The target must be an active device of the caller's own household; another household's device looks absent.
-    api.directory.device_key(caller.household, target).ok_or(NOT_FOUND)?;
+    api.directory.device_key(caller.household, target).await.ok_or(NOT_FOUND)?;
     if target == caller.device {
         return Err(ApiError(StatusCode::CONFLICT, "self-revoke", "An owner device cannot revoke itself"));
     }
@@ -368,21 +729,21 @@ async fn revoke_device(State(api): State<Arc<Api>>, Extension(caller): Extension
     let req: RevokeDeviceRequest = codec::parse_json(&body)?;
     let bytes = codec::b64_decode(&req.approval_record, "approval_record", codec::MAX_RECORD_BYTES)?;
     let env = Envelope::decode(&bytes).map_err(|_| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-approval", "Approval record refused"))?;
-    let key = api.directory.device_key(caller.household, caller.device).ok_or(FORBIDDEN)?;
+    let key = api.directory.device_key(caller.household, caller.device).await.ok_or(FORBIDDEN)?;
     if env.household != caller.household || env.id.device() != caller.device || env.verify(&key).is_err() {
         return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-approval", "Approval record refused"));
     }
-    if !api.directory.revoke(caller.household, target) {
+    if !api.directory.revoke(caller.household, target).await {
         return Err(NOT_FOUND);
     }
-    api.lock().push.remove(&target);
+    api.state.clear_push(caller.household, target).await?;
     Ok(Json(serde_json::json!({})).into_response())
 }
 
 async fn car_fix(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path((h, car)): Path<(String, String)>) -> ApiResult<Response> {
     let household = owner_household(&caller, &h)?;
     let car = codec::id_from_hex(&car)?;
-    if !api.directory.owns_car(household, car) {
+    if !api.directory.owns_car(household, car).await {
         return Err(NOT_FOUND);
     }
     let fix = api.relay.latest(HouseholdId::from_u128(car), (api.clock)()).ok_or(NOT_FOUND)?;
@@ -413,9 +774,12 @@ async fn require_idempotency_key(req: Request, next: Next) -> Response {
 
 /// Runs after `require_bearer`: resolves the token to a [`Caller`] and insists it is in the session's household.
 async fn resolve_caller(State(api): State<Arc<Api>>, mut req: Request, next: Next) -> Response {
-    let token = req.headers().get(header::AUTHORIZATION).and_then(|v: &HeaderValue| v.as_bytes().strip_prefix(b"Bearer "));
-    let caller = token.and_then(|t| api.directory.caller(t));
+    let token = req.headers().get(header::AUTHORIZATION).and_then(|v: &HeaderValue| v.as_bytes().strip_prefix(b"Bearer ")).map(<[u8]>::to_vec);
     let session = req.extensions().get::<Session>().copied();
+    let caller = match (&token, session) {
+        (Some(t), Some(s)) => api.directory.caller(s.household, t).await,
+        _ => None,
+    };
     match (caller, session) {
         (Some(c), Some(s)) if c.household == s.household => {
             req.extensions_mut().insert(c);

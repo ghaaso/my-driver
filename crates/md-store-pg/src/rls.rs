@@ -22,6 +22,21 @@ pub const APP_ROLE: &str = "md_app";
 /// The transaction setting the policies read.
 pub const HOUSEHOLD_SETTING: &str = "app.household_id";
 
+/// One tenant table: the columns, then ENABLE and FORCE row level security and the `household_isolation` policy of `md_records`.
+macro_rules! tenant_table {
+    ($table:literal, $columns:literal, $grants:literal) => {
+        concat!(
+            "CREATE TABLE ", $table, " (", $columns, ");
+ALTER TABLE ", $table, " ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ", $table, " FORCE ROW LEVEL SECURITY;
+CREATE POLICY household_isolation ON ", $table, "
+  USING (household_id = nullif(current_setting('app.household_id', true), '')::uuid)
+  WITH CHECK (household_id = nullif(current_setting('app.household_id', true), '')::uuid);
+GRANT ", $grants, " ON ", $table, " TO md_app;"
+        )
+    };
+}
+
 pub const MIGRATIONS: &[Migration] = &[
     Migration {
         number: 1000,
@@ -48,6 +63,70 @@ CREATE POLICY household_isolation ON md_records
   USING (household_id = nullif(current_setting('app.household_id', true), '')::uuid)
   WITH CHECK (household_id = nullif(current_setting('app.household_id', true), '')::uuid);
 GRANT SELECT, INSERT ON md_records TO md_app;",
+    },
+    Migration {
+        number: 1002,
+        sql: tenant_table!(
+            "md_acceptance",
+            "household_id uuid NOT NULL, position bigint NOT NULL CHECK (position >= 1), device_id uuid NOT NULL, seq bigint NOT NULL,
+  PRIMARY KEY (household_id, position), UNIQUE (household_id, device_id, seq)",
+            "SELECT, INSERT"
+        ),
+    },
+    Migration {
+        number: 1003,
+        sql: tenant_table!(
+            "md_devices",
+            "household_id uuid NOT NULL, device_id uuid NOT NULL, role text NOT NULL CHECK (role IN ('owner', 'delegate', 'driver')),
+  public_key bytea NOT NULL, revoked boolean NOT NULL DEFAULT false, PRIMARY KEY (household_id, device_id)",
+            "SELECT, INSERT, UPDATE"
+        ),
+    },
+    Migration {
+        number: 1004,
+        sql: tenant_table!("md_cars", "household_id uuid NOT NULL, car_id uuid NOT NULL, PRIMARY KEY (household_id, car_id)", "SELECT, INSERT"),
+    },
+    Migration {
+        number: 1005,
+        sql: tenant_table!(
+            "md_tokens",
+            "household_id uuid NOT NULL, token_hash bytea NOT NULL CHECK (length(token_hash) = 32), device_id uuid NOT NULL,
+  PRIMARY KEY (household_id, token_hash)",
+            "SELECT, INSERT"
+        ),
+    },
+    Migration {
+        number: 1006,
+        sql: tenant_table!(
+            "md_upload_times",
+            "household_id uuid NOT NULL, device_id uuid NOT NULL, last_upload_ms bigint NOT NULL, PRIMARY KEY (household_id, device_id)",
+            "SELECT, INSERT, UPDATE"
+        ),
+    },
+    Migration {
+        number: 1007,
+        sql: tenant_table!(
+            "md_push_tokens",
+            "household_id uuid NOT NULL, device_id uuid NOT NULL, channel text NOT NULL, token text NOT NULL, PRIMARY KEY (household_id, device_id)",
+            "SELECT, INSERT, UPDATE, DELETE"
+        ),
+    },
+    Migration {
+        number: 1008,
+        sql: tenant_table!(
+            "md_notices",
+            "household_id uuid NOT NULL, recipient uuid NOT NULL, seq bigint NOT NULL CHECK (seq >= 1), tier text NOT NULL, body text NOT NULL,
+  PRIMARY KEY (household_id, recipient, seq)",
+            "SELECT, INSERT"
+        ),
+    },
+    Migration {
+        number: 1009,
+        sql: tenant_table!(
+            "md_acks",
+            "household_id uuid NOT NULL, device_id uuid NOT NULL, up_to bigint NOT NULL, PRIMARY KEY (household_id, device_id)",
+            "SELECT, INSERT, UPDATE"
+        ),
     },
 ];
 
