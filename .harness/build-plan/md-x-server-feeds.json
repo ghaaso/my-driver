@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-server-feeds",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-relay"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "a fuel-price job (ADR-004 SRV-31, scheduled under D6): fetches the official notified fuel-price list from a URL given in configuration (https, except on loopback; never in source) with the workspace `reqwest`, turns it into `md_fuel::price::PriceList::update` calls, and keeps the last good list when a fetch or parse fails. md-wire `ROUTES` gains `GET /v1/fuel-prices` (any signed-in device), which serves the current list and the time it was fetched, for the phones' price check",
+    "a traffic job (ADR-004 SRV-18): fetches traffic items from a source URL given in configuration, runs md-traffic (`live_items`, `dedupe`, `relevance`, `owner_alert`) against each car whose relay gate is open (md-x-server-relay's duty state and latest fix), and queues relevant owner alerts in the existing outbox. It is a soft dependency: a failing or unconfigured source never blocks, slows or errors any other route",
+    "Bilal's documents name no source for either feed, so the builder defines one small JSON format for each, writes it as a doc comment on the parser, and lists it in the hand-back as an audit item",
+    "configuration goes through md-x-server-main's configuration function and environment variables; a missing feed URL turns that job off with one log line and does not stop the server from starting. The last good lists live in memory (single replica, ADR-004); a restart fetches again",
+    "md-server gains md-fuel and md-traffic as path dependencies (workspace crates; no new external crate); md-c-wire tests adjusted only where they enumerate routes or DTO names; no migration"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_feeds.rs",
+    "ids": [
+      "server_feeds_inv_001",
+      "server_feeds_inv_002",
+      "server_feeds_inv_003",
+      "server_feeds_inv_004"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, all 7, cap 400 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from ADR-004 SRV-18 and SRV-31 (the coverage check found md-traffic and md-fuel with no callers): server_feeds_inv_001 = a price list fetched from a local fake endpoint is served by `GET /v1/fuel-prices`, and `PriceList::check` on a fuel event uses it; server_feeds_inv_002 = a failing or malformed fetch keeps the previous list; server_feeds_inv_003 = a traffic item relevant to a car with an open gate produces one owner alert in the outbox, while an irrelevant or duplicate item produces none; server_feeds_inv_004 = with the traffic source down or not configured, uploads and pulls answer exactly as before. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

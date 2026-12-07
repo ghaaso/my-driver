@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-server-media",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-flags"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "photos and documents on the server (ADR-004 SRV-05; ADR-009 AD-8 settled item: selfies and documents live on the server): md-wire `ROUTES` gains, with DTOs, `POST /v1/households/{household_id}/media` (the object kind, limited to md-archive's `ObjectKind::Selfie`, `Document`, `FuelPhoto` and `FaceCheckPhoto`, and the bytes; answers the content id) and `GET /v1/households/{household_id}/media/{content_id}` (members of that household only)",
+    "objects are stored sealed through md-archive's `Archive` (crates/md-archive/src/objects.rs), named by content as md-archive names them, so the same file sent twice is stored once and the backend never sees plaintext. Uploads have a size limit (over it: 413) and a kind outside the list is refused with 422; neither stores anything",
+    "one metadata row per object in PostgreSQL (household, kind, content id, size, created, deletion deadline from `md_archive::retention::deadline`), a migration in md-archive's range (raise `used` from 0 in crates/md-wire/src/pg_migrations.rs) with ENABLE and FORCE ROW LEVEL SECURITY and the `household_isolation` policy",
+    "a daily job (jitter as crates/md-server/src/jobs.rs does) deletes each face-check photo 30 days after the flag citing it closes (ADR-004 SRV-06, UR-4), using the close times md-x-server-flags stores and `md_flags::citations::Citations::check_delete`; it deletes the archive object and the metadata row, and logs each deletion as md-archive's `retention::Deletion` defines. A photo cited by an open flag is never deleted; other kinds keep their own retention",
+    "`build_server` and the binary start the job",
+    "added from md-x-server-flags' hand-back note (c): in the served binary the flag pass reads only hash-chain breaks, because no record kind for evidence packages or flag close events is declared yet, so the server may never learn that a flag citing a face-check photo exists or closed. Backstop so UR-4 holds anyway: a face-check photo that no flag stored by md-x-server-flags cites is deleted 30 days after its upload, by the same job and with the same deletion log entry; one cited by a stored open flag is kept, and one cited by a stored closed flag goes 30 days after the close, as above"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_media.rs",
+    "ids": [
+      "server_media_inv_001",
+      "server_media_inv_002",
+      "server_media_inv_003",
+      "server_media_inv_004",
+      "server_media_inv_005",
+      "server_media_inv_006"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, all 7, cap 400 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from ADR-004 SRV-05 and SRV-06 (the coverage check found no media route and no face-photo deletion): server_media_inv_001 = an uploaded photo reaches the archive backend sealed, never as plaintext, and the same bytes sent twice give one object and the same content id; server_media_inv_002 = a member of the household reads it back byte-identical, and a caller from another household gets nothing; server_media_inv_003 = a face-check photo whose citing flag closed 30 days ago (injected clock) is deleted by the job with exactly one deletion log entry, while one at 29 days, or one cited by an open flag, is kept; server_media_inv_004 = a selfie and a document are not deleted by the face-photo job; server_media_inv_005 = an upload over the size limit, or of a kind outside the list, is refused and nothing is stored; server_media_inv_006 (added from md-x-server-flags' note (c)) = a face-check photo that no stored flag cites is deleted 30 days after upload with one deletion log entry and kept at 29 days, while one cited by a stored open flag is kept past 30 days. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

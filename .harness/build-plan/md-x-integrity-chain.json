@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-integrity-chain",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-integrity"
+  ],
+  "expected_M": 3,
+  "limit_M": 8,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "the attestation chain check in crates/md-integrity/src/attestation.rs, following RFC 5280 section 6.1.4: besides basicConstraints cA (already checked at line 458), an issuing certificate whose KeyUsage extension is present must assert keyCertSign (6.1.4 n; an issuer with cA and no KeyUsage is accepted), and the number of intermediates below an issuer must not exceed its pathLenConstraint when present (6.1.4 l, m); a chain failing either is refused with its own error variant",
+    "the test fixture builder cert()/CertSpec in crates/md-integrity/tests/it/integrity.rs (test-only, md-integrity is landed and no other unit touches it): CA certificates get a critical KeyUsage with keyCertSign by default, CertSpec gains key_usage (present with keyCertSign by default, or absent, or present without keyCertSign) and path_len: Option<u64>, and cert/CertSpec and the helpers they need become pub(crate) for reuse; existing tests keep passing unchanged",
+    "uses x509-cert's existing KeyUsage and BasicConstraints types (already in the manifest); no new dependency, no new parsing code"
+  ],
+  "tests": {
+    "crate": "md-integrity",
+    "file": "crates/md-integrity/tests/it/x_integrity_chain.rs",
+    "ids": [
+      "integrity_chain_inv_001",
+      "integrity_chain_inv_002",
+      "integrity_chain_inv_003",
+      "integrity_chain_inv_004"
+    ],
+    "ids_source": "parent session decisions 2026-12-07 ~14:15 and ~15:00 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-integrity's hand-back line 6 ('Not checked: KeyUsage keyCertSign, pathLenConstraint') and RFC 5280 section 6.1.4: integrity_chain_inv_001 = the existing valid fixture chain still passes; integrity_chain_inv_002 = a chain whose intermediate has cA and a KeyUsage without keyCertSign is refused; integrity_chain_inv_003 = a chain with more intermediates than an issuer's pathLenConstraint allows is refused; integrity_chain_inv_004 = an issuer with cA and no KeyUsage extension is accepted"
+  },
+  "basis": "r57-0173"
+}

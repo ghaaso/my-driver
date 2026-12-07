@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-flags-binding",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-flags-proofs"
+  ],
+  "expected_M": 3,
+  "limit_M": 8,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "contract",
+  "owns": [
+    "EvidencePackage in crates/md-flags/src/packages.rs: each flagged record entry carries that record's signed envelope bytes instead of opaque leaf bytes; verify decodes the envelope, checks its RecordId equals the flagged record's id, computes the leaf data exactly as md-records' log does when it appends (the envelope hash, crates/md-records/src/log.rs:219), and proves inclusion of leaf_hash of that value; an entry whose envelope does not match its flagged id or does not produce the proven leaf fails verify. No opaque leaf field remains",
+    "verify's public signature stays unchanged",
+    "every place under crates/ that builds an EvidencePackage fills the envelope instead of the leaf (line-disjoint edits only)",
+    "existing x_flags_proofs tests adjusted only where they built packages from opaque leaf bytes; their assertions keep their meaning"
+  ],
+  "tests": {
+    "crate": "md-flags",
+    "file": "crates/md-flags/tests/it/x_flags_binding.rs",
+    "ids": [
+      "flags_binding_inv_001",
+      "flags_binding_inv_002",
+      "flags_binding_inv_003"
+    ],
+    "ids_source": "parent session decision 2026-12-07 ~15:40 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-x-flags-proofs' hand-back ('leaf bytes are opaque, so a RecordId is not bound to its leaf'): flags_binding_inv_001 = a valid package passes verify; flags_binding_inv_002 = a package pairing a flagged record with another record's real leaf and valid inclusion proof fails verify; flags_binding_inv_003 = an entry whose envelope's RecordId differs from the flagged id fails verify"
+  },
+  "basis": "r57-0173"
+}

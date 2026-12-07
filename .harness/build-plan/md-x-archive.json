@@ -1,0 +1,32 @@
+{
+  "unit": "md-x-archive",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-archive"
+  ],
+  "expected_M": 3,
+  "limit_M": 8,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "sha2 (workspace dependency) in the md-archive manifest",
+    "md-archive recomputes the ObjectId hash (the algorithm md-types defines for ObjectId) over the stored bytes on every put and rejects a mismatch; it never trusts the phone's claimed id",
+    "the real HTTP storage backend (reqwest + rustls, already in the manifest) behind md-archive's existing store trait, with the in-memory backend kept for tests",
+    "the md-core Clock port instead of Timestamp arguments in md-archive"
+  ],
+  "tests": {
+    "crate": "md-archive",
+    "file": "crates/md-archive/tests/it/x_archive.rs",
+    "ids": [
+      "archive_inv_001",
+      "archive_inv_002"
+    ],
+    "ids_source": "parent session decision 2026-12-07 ~11:35 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md): archive_inv_001 = a put whose bytes do not hash to the claimed ObjectId is rejected and nothing is stored; archive_inv_002 = the HTTP backend round-trips an object against a local test server"
+  },
+  "basis": "r57-0173"
+}

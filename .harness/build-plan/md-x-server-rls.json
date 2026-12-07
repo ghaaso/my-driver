@@ -1,0 +1,32 @@
+{
+  "unit": "md-x-server-rls",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-server-edge",
+    "md-store-pg"
+  ],
+  "expected_M": 3,
+  "limit_M": 8,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "tokio-postgres (workspace dependency) as a dev-dependency of md-server",
+    "the real live tenant-isolation test prv_001_live_rls against MD_PG_URL: two households, each session sees only its own rows through RLS, a cross-household read and write are refused",
+    "removal of the panicking ignored stub prv_001_live_rls from crates/md-server/tests/it/server_edge.rs (that one fn only)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_rls.rs",
+    "ids": [
+      "PRV-001"
+    ],
+    "ids_source": "parent session decision 2026-12-07 ~12:10 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md): md-server-edge left PRV-001's live RLS test ignored with a panicking body; this unit writes it for real. It runs when MD_PG_URL is set (md-driver-pg, 127.0.0.1:55432) and the full suites set it."
+  },
+  "basis": "r57-0173"
+}
