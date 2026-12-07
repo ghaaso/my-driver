@@ -1039,6 +1039,7 @@ async fn resolve_caller(State(api): State<Arc<Api>>, mut req: Request, next: Nex
 /// The `/v1` router. Wrap it with `edge::edge_stack` for the edge limits.
 pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
     let sessions_for_signin = sessions.clone();
+    let sessions_for_live = sessions.clone();
     let authed = Router::new()
         .route("/v1/households/{household_id}/records", post(upload).get(pull))
         .route("/v1/households/{household_id}/tree-head", get(tree_head_route))
@@ -1059,7 +1060,262 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/min-version", get(min_version))
         .merge(signin::routes(api.clone(), sessions_for_signin))
         .merge(authed)
+        .merge(live::routes(api.clone(), sessions_for_live, Arc::new(live::Live::default())))
         .with_state(api)
+}
+
+/// Find my driver, live (md-x-server-relay; ADR-004 D10, SRV-17): the driver device publishes its latest fix, the owner's
+/// devices read it over a WebSocket. Memory only: a position is never written to PostgreSQL, the archive or a log, so these
+/// routes sit outside the `Idempotency-Key` replay store (it would keep a hash of the body); every write here sets state and
+/// is safe to repeat, and the header is still required. Roles are checked before anything else: the driver device publishes
+/// and opens or closes duty, owner devices open finds and subscribe. The relay is keyed by the car id, as `car_fix` does.
+pub mod live {
+    use std::{
+        collections::HashMap,
+        sync::{Arc, Mutex, PoisonError},
+        time::Duration,
+    };
+
+    use axum::{
+        Extension, Router,
+        body::Bytes,
+        extract::{
+            DefaultBodyLimit, Path, State,
+            ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade},
+        },
+        http::{HeaderValue, StatusCode, header},
+        middleware::{from_fn, from_fn_with_state},
+        response::{IntoResponse, Response},
+        routing::{get, post},
+    };
+    use md_identity::roles::Role;
+    use md_relay::{
+        channel::{Fix, Relay, RelayError},
+        duty::Caller as FindCaller,
+    };
+    use md_types::{ids::HouseholdId, time::Timestamp};
+    use md_wire::dto::{DutyRequest, FixDto};
+    use tokio::{sync::watch, time::Instant};
+
+    use super::{
+        Api, ApiError, ApiResult, Caller, FORBIDDEN, NOT_FOUND, codec, owner_household, own_household, require_idempotency_key,
+        resolve_caller,
+    };
+    use crate::{
+        auth::{Sessions, require_bearer},
+        jobs::{self, ClockFn},
+    };
+
+    /// A fix or duty body is a few dozen bytes; anything larger is refused before it is read.
+    const MAX_BODY: usize = 512;
+    /// The most one incoming WebSocket frame may hold (owners send nothing but pongs and closes).
+    const MAX_FRAME: usize = 1024;
+
+    const CLOSED: ApiError = ApiError(StatusCode::CONFLICT, "relay-closed", "No duty and no open find session: the position is dropped");
+    const TOO_MANY: ApiError = ApiError(StatusCode::TOO_MANY_REQUESTS, "too-many-connections", "Too many live connections for this household");
+
+    /// The WebSocket limits and the count of open connections per household.
+    pub struct Live {
+        max_per_household: usize,
+        ping_every: Duration,
+        pong_within: Duration,
+        open: Mutex<HashMap<HouseholdId, usize>>,
+    }
+
+    impl Default for Live {
+        /// Four connections per household, a ping every 20 s, a connection closed after 60 s without a pong.
+        fn default() -> Self {
+            Self::new(4, Duration::from_secs(20), Duration::from_secs(60))
+        }
+    }
+
+    impl Live {
+        pub fn new(max_per_household: usize, ping_every: Duration, pong_within: Duration) -> Self {
+            Self { max_per_household, ping_every, pong_within, open: Mutex::default() }
+        }
+
+        /// Takes one of the household's connection slots; `None` when they are all in use.
+        fn take(self: &Arc<Self>, household: HouseholdId) -> Option<Slot> {
+            let mut open = self.open.lock().unwrap_or_else(PoisonError::into_inner);
+            let n = open.entry(household).or_insert(0);
+            if *n >= self.max_per_household {
+                return None;
+            }
+            *n = n.saturating_add(1);
+            Some(Slot { live: self.clone(), household })
+        }
+    }
+
+    /// One taken connection slot, given back on drop (also when the upgrade never happens).
+    struct Slot {
+        live: Arc<Live>,
+        household: HouseholdId,
+    }
+
+    impl Drop for Slot {
+        fn drop(&mut self) {
+            let mut open = self.live.open.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(n) = open.get_mut(&self.household) {
+                *n = n.saturating_sub(1);
+                if *n == 0 {
+                    open.remove(&self.household);
+                }
+            }
+        }
+    }
+
+    /// The relay routes, behind the same bearer-token and directory caller path as every `/v1` route.
+    pub fn routes(api: Arc<Api>, sessions: Arc<Sessions>, live: Arc<Live>) -> Router<Arc<Api>> {
+        const CAR: &str = "/v1/households/{household_id}/cars/{car_id}";
+        let socket = get(socket).layer(Extension(live));
+        Router::new()
+            .route(&format!("{CAR}/fix"), post(publish))
+            .route(&format!("{CAR}/duty"), post(duty))
+            .route(&format!("{CAR}/find"), post(find_open))
+            .route(&format!("{CAR}/find/close"), post(find_close))
+            .route(&format!("{CAR}/live"), socket)
+            .layer(DefaultBodyLimit::max(MAX_BODY))
+            .layer(from_fn(require_idempotency_key))
+            .layer(from_fn_with_state(api, resolve_caller))
+            .layer(from_fn_with_state(sessions, require_bearer))
+    }
+
+    /// The car of the path, if this household owns it.
+    async fn car_of(api: &Api, household: HouseholdId, car: &str) -> ApiResult<HouseholdId> {
+        let car = codec::id_from_hex(car)?;
+        if api.directory.owns_car(household, car).await { Ok(HouseholdId::from_u128(car)) } else { Err(NOT_FOUND) }
+    }
+
+    /// The household of the path, only for the household's driver device.
+    fn driver_household(caller: &Caller, hex: &str) -> ApiResult<HouseholdId> {
+        let household = own_household(caller, hex)?;
+        if caller.role == Role::Driver { Ok(household) } else { Err(FORBIDDEN) }
+    }
+
+    fn empty() -> Response {
+        axum::Json(serde_json::json!({})).into_response()
+    }
+
+    fn to_dto(fix: Fix) -> FixDto {
+        FixDto { lat_microdeg: fix.lat_microdeg, lon_microdeg: fix.lon_microdeg, accuracy_m: fix.accuracy_m, at_ms: fix.at.unix_millis() }
+    }
+
+    async fn publish(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path((h, car)): Path<(String, String)>, body: Bytes) -> ApiResult<Response> {
+        let household = driver_household(&caller, &h)?;
+        let car = car_of(&api, household, &car).await?;
+        let dto: FixDto = codec::parse_json(&body)?;
+        codec::fix_from_wire(&dto)?; // range checks of the coordinates
+        let fix = Fix { lat_microdeg: dto.lat_microdeg, lon_microdeg: dto.lon_microdeg, accuracy_m: dto.accuracy_m, at: Timestamp::from_unix_millis(dto.at_ms) };
+        match api.relay.publish(car, fix, (api.clock)()) {
+            Ok(()) => Ok(empty()),
+            Err(RelayError::Closed) => Err(CLOSED),
+        }
+    }
+
+    async fn duty(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path((h, car)): Path<(String, String)>, body: Bytes) -> ApiResult<Response> {
+        let household = driver_household(&caller, &h)?;
+        let car = car_of(&api, household, &car).await?;
+        let req: DutyRequest = codec::parse_json(&body)?;
+        if req.on_duty { api.relay.start_duty(car) } else { api.relay.stop_duty(car, (api.clock)()) }
+        Ok(empty())
+    }
+
+    async fn find_open(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path((h, car)): Path<(String, String)>) -> ApiResult<Response> {
+        let household = owner_household(&caller, &h)?;
+        let car = car_of(&api, household, &car).await?;
+        api.relay.start_find(car, FindCaller::Employer, (api.clock)()).map_err(|_| FORBIDDEN)?;
+        Ok(empty())
+    }
+
+    async fn find_close(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path((h, car)): Path<(String, String)>) -> ApiResult<Response> {
+        let household = owner_household(&caller, &h)?;
+        let car = car_of(&api, household, &car).await?;
+        api.relay.close_find(car, (api.clock)());
+        Ok(empty())
+    }
+
+    /// The handshake: roles and ownership first, then the per-household cap (429), then the upgrade. The bearer token was
+    /// checked by the layers before this runs; `Origin` is not looked at.
+    async fn socket(
+        State(api): State<Arc<Api>>,
+        Extension(caller): Extension<Caller>,
+        Extension(live): Extension<Arc<Live>>,
+        Path((h, car)): Path<(String, String)>,
+        ws: WebSocketUpgrade,
+    ) -> ApiResult<Response> {
+        let household = owner_household(&caller, &h)?;
+        let car = car_of(&api, household, &car).await?;
+        let Some(slot) = live.take(caller.household) else {
+            let mut res = TOO_MANY.into_response();
+            res.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from(5));
+            return Ok(res);
+        };
+        let rx = api.relay.subscribe(car, (api.clock)());
+        Ok(ws.max_frame_size(MAX_FRAME).max_message_size(MAX_FRAME).on_upgrade(move |ws| pump(ws, rx, live, slot)))
+    }
+
+    /// The text frame of a value: the fix DTO as JSON, or `null`.
+    fn frame(value: Option<Fix>) -> Message {
+        // A DTO of plain numbers always serialises.
+        Message::Text(serde_json::to_string(&value.map(to_dto)).unwrap_or_else(|_| "null".to_owned()).into())
+    }
+
+    async fn send(ws: &mut WebSocket, msg: Message, within: Duration) -> bool {
+        matches!(tokio::time::timeout(within, ws.send(msg)).await, Ok(Ok(())))
+    }
+
+    /// Sends the current value, then every change; pings on a fixed interval and ends when pongs stop, a data frame arrives or
+    /// the peer goes. Never holds a lock across an await.
+    async fn pump(mut ws: WebSocket, mut rx: watch::Receiver<Option<Fix>>, live: Arc<Live>, _slot: Slot) {
+        let within = live.pong_within;
+        let mut sent = *rx.borrow_and_update();
+        if !send(&mut ws, frame(sent), within).await {
+            return;
+        }
+        let mut ping = tokio::time::interval_at(Instant::now() + live.ping_every, live.ping_every);
+        let mut last_pong = Instant::now();
+        let close = loop {
+            tokio::select! {
+                changed = rx.changed() => {
+                    if changed.is_err() { break None }
+                    let now = *rx.borrow_and_update();
+                    // The expire tick re-announces a closed relay on every pass; say it once.
+                    if now != sent {
+                        sent = now;
+                        if !send(&mut ws, frame(now), within).await { return }
+                    }
+                }
+                _ = ping.tick() => {
+                    if last_pong.elapsed() > within { break Some((1001, "no pong")) }
+                    if !send(&mut ws, Message::Ping(Bytes::new()), within).await { return }
+                }
+                msg = ws.recv() => match msg {
+                    Some(Ok(Message::Pong(_) | Message::Ping(_))) => last_pong = Instant::now(),
+                    Some(Ok(Message::Text(_) | Message::Binary(_))) => break Some((1008, "owners send no data")),
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                },
+            }
+        };
+        if let Some((code, reason)) = close {
+            let _ = send(&mut ws, Message::Close(Some(CloseFrame { code, reason: reason.into() })), within).await;
+        }
+    }
+
+    /// Calls `Relay::expire` every `period` plus a jitter of up to a fifth of it, so a find session ends at 15 minutes by
+    /// itself and a closed car's subscribers hear `null`. The returned handle stops the loop when aborted.
+    pub fn spawn_expiry(relay: Arc<Relay>, clock: ClockFn, period: Duration) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(async move {
+            let mut round: u128 = 0;
+            loop {
+                round = round.wrapping_add(1);
+                tokio::time::sleep(period + jobs::jitter("relay-expire", HouseholdId::from_u128(round), period / 5)).await;
+                relay.expire(clock());
+            }
+        })
+    }
+
+    /// How often `build_server` runs the expire tick.
+    pub const EXPIRE_EVERY: Duration = Duration::from_secs(5);
 }
 
 /// Sign-in (md-x-server-signin; ARCHITECTURE F10, ADR-007 D1, D8, D9): owner and driver enrolment, nonces, refresh, and the
@@ -2314,11 +2570,12 @@ pub mod app {
             ServerClock(clock.clone()),
         );
         let pg_state = Arc::new(PgState::new(store.clone()));
+        let relay = Arc::new(md_relay::channel::Relay::new());
         let mut api = Api::with_state(
             Arc::new(PgDirectory::new(store.clone())),
             pg_state.clone(),
             Arc::new(Ed25519Signer::from_seed(&signing_seed)),
-            Arc::new(md_relay::channel::Relay::new()),
+            relay.clone(),
             clock.clone(),
             &min_app_version,
         )
@@ -2359,6 +2616,7 @@ pub mod app {
         let sessions = Arc::new(Sessions::default().with_sign_in(sign_in.clone()));
 
         let mut handles = vec![jobs::spawn_token_purge(store, clock.clone(), jobs::DAILY)];
+        handles.push(super::live::spawn_expiry(relay, clock.clone(), super::live::EXPIRE_EVERY));
         if let Some(url) = revocation_url {
             let feed = RevocationFeed::new(&url).map_err(|e| StartError::Build(e.to_string()))?;
             handles.push(jobs::spawn_revocation_refresh(

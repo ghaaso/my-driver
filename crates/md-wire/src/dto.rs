@@ -26,6 +26,7 @@ pub const NAMES: &[&str] = &[
     "PushTokenRequest",
     "RevokeDeviceRequest",
     "FixDto",
+    "DutyRequest",
     "InviteResponse",
     "WaiverRequest",
     "AnchorRequest",
@@ -218,12 +219,24 @@ pub struct RevokeDeviceRequest {
 }
 
 /// The latest relayed fix of a car (find my driver).
+///
+/// The driver device publishes it with `POST .../cars/{car_id}/fix` (409 while there is no duty and no open find session); an
+/// owner device reads it with `GET .../fix` or, live, over the WebSocket `GET .../cars/{car_id}/live`: each text frame is
+/// this DTO as JSON, or `null` while the relay is closed. A phone whose WebSocket drops reconnects after a random 0 to 5
+/// second delay, then with exponential backoff (doubling up to a cap), and answers the server's pings (a connection that
+/// stops answering is closed).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FixDto {
     pub lat_microdeg: i32,
     pub lon_microdeg: i32,
     pub accuracy_m: u32,
     pub at_ms: i64,
+}
+
+/// The driver device opens (`on_duty: true`) or closes duty; positions are relayed only on duty or in an open find session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DutyRequest {
+    pub on_duty: bool,
 }
 
 /// A fresh invite code for one driver to join the household, and the text of its QR code (the driver presents the QR text

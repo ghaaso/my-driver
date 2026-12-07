@@ -120,6 +120,31 @@ pub const ROUTES: &[Route] = &[
     get("/v1/households/{household_id}/cars/{car_id}/fix", "FixDto"),
     write(
         Method::Post,
+        "/v1/households/{household_id}/cars/{car_id}/fix",
+        "FixDto",
+        "Empty",
+    ),
+    write(
+        Method::Post,
+        "/v1/households/{household_id}/cars/{car_id}/duty",
+        "DutyRequest",
+        "Empty",
+    ),
+    write(
+        Method::Post,
+        "/v1/households/{household_id}/cars/{car_id}/find",
+        "Empty",
+        "Empty",
+    ),
+    write(
+        Method::Post,
+        "/v1/households/{household_id}/cars/{car_id}/find/close",
+        "Empty",
+        "Empty",
+    ),
+    get("/v1/households/{household_id}/cars/{car_id}/live", "FixDto"),
+    write(
+        Method::Post,
         "/v1/households/{household_id}/invites",
         "Empty",
         "InviteResponse",
