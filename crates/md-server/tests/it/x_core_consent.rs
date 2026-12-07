@@ -510,17 +510,14 @@ fn core_consent_round_trip() {
     assert_eq!(w::breach_of(&w::breach_record(&b)).expect("breach"), b);
 }
 
-/// With PostgreSQL: roles come from `md_devices`; the withdrawal flag, both exports and the breach list work over the stored log.
-#[tokio::test]
-#[ignore = "needs MD_PG_URL (PostgreSQL); run with --include-ignored"]
-async fn core_consent_pg() {
+/// A PostgreSQL-backed server over a fresh household (its own devices and tokens).
+async fn pg_server(url: &str) -> Server {
     static N: AtomicU64 = AtomicU64::new(0);
     let fresh = || {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         ((nanos << 16) | u128::from(N.fetch_add(1, Ordering::Relaxed) + 1)) | (1 << 127)
     };
-    let url = std::env::var("MD_PG_URL").expect("MD_PG_URL is set when the ignored tests are run");
-    let pool = connect(&url, 8).expect("pool");
+    let pool = connect(url, 8).expect("pool");
     migrate(&pool).await.expect("migrate");
     md_server::routes::idem::migrate_edge(&pool).await.expect("migrate edge");
     let store = PgStore::new(pool);
@@ -538,23 +535,16 @@ async fn core_consent_pg() {
     let clock = Arc::new(AtomicI64::new(START));
     let c = clock.clone();
     let api = Arc::new(Api::with_state(Arc::new(dir), state, Arc::new(Ed25519Signer::from_seed(&[9; 32])), Arc::new(md_relay::channel::Relay::new()), Arc::new(move || Timestamp::from_unix_millis(c.load(Ordering::SeqCst))), "1.0.0"));
-    let s = Server { app: router(api, Arc::new(table)), house, clock, owner, driver, driver2, t_owner, t_driver, t_driver2 };
-    withdrawal_scenario(&s).await;
-    s.clock.store(START, Ordering::SeqCst);
-    export_scenario_pg(&s).await;
+    Server { app: router(api, Arc::new(table)), house, clock, owner, driver, driver2, t_owner, t_driver, t_driver2 }
 }
 
-/// The PostgreSQL household already holds the withdrawal scenario's records, so the export is checked by membership, not by count.
-async fn export_scenario_pg(s: &Server) {
-    let mut b = s.driver2_phone();
-    b.apply(cx::build_terms(&b.actor(), &b.store, &b.keys, times(3), ts(3)));
-    s.send(&mut b).await;
-    let hex = |d: DeviceId| codec::id_to_hex(d.as_u128());
-    let (st, mine) = s.get_json("exports/driver", &s.t_driver).await;
-    assert_eq!(st, StatusCode::OK);
-    assert!(!mine["json"].as_str().expect("json").contains(&hex(s.driver2)));
-    let (_, all) = s.get_json("exports/household", &s.t_owner).await;
-    assert!(all["json"].as_str().expect("json").contains(&hex(s.driver2)));
-    assert_eq!(s.get_json("exports/household", &s.t_driver).await.0, StatusCode::FORBIDDEN);
-    breach_scenario(s).await;
+/// With PostgreSQL: roles come from `md_devices`; the withdrawal flag, both exports and the breach list work over the stored log
+/// (each scenario on its own household, so the devices' chains start fresh).
+#[tokio::test]
+#[ignore = "needs MD_PG_URL (PostgreSQL); run with --include-ignored"]
+async fn core_consent_pg() {
+    let url = std::env::var("MD_PG_URL").expect("MD_PG_URL is set when the ignored tests are run");
+    withdrawal_scenario(&pg_server(&url).await).await;
+    export_scenario(&pg_server(&url).await).await;
+    breach_scenario(&pg_server(&url).await).await;
 }
