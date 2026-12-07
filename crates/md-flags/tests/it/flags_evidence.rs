@@ -33,14 +33,14 @@ fn anchors(at: i64) -> Anchors {
 fn int_13() {
     for kind in FlagKind::ALL {
         let f = raised(kind, L::Hardware, 5000);
-        let p = EvidencePackage::for_flag(ev(1), &f, anchors(5000)).unwrap();
+        let p = EvidencePackage::for_flag(ev(1), &f, anchors(5000), crate::x_flags_proofs::proofs_for(2)).unwrap();
         assert_eq!(p.verify(), Ok(()), "{kind:?}");
         assert!(!p.sent_to_driver);
         assert_eq!(p.records, [rec(1), rec(2)]);
     }
     // A tampered package fails offline.
     let f = raised(FlagKind::MockLocation, L::Hardware, 5000);
-    let mut p = EvidencePackage::for_flag(ev(1), &f, anchors(5000)).unwrap();
+    let mut p = EvidencePackage::for_flag(ev(1), &f, anchors(5000), crate::x_flags_proofs::proofs_for(2)).unwrap();
     p.grade = Grade::Soft;
     assert_eq!(p.verify(), Err(PackageError::GradeMismatch));
     p.grade = Grade::Hard;
@@ -48,7 +48,7 @@ fn int_13() {
     assert_eq!(p.verify(), Err(PackageError::NoEvidence));
     // The driver's copy exists once the deduction is confirmed.
     let (deducted, _entry) = f.confirm(DeviceId::from_u128(9), t(6000)).deduct(Money::from_minor(500)).unwrap();
-    let copy = EvidencePackage::for_deduction(ev(1), &deducted, anchors(5000)).unwrap();
+    let copy = EvidencePackage::for_deduction(ev(1), &deducted, anchors(5000), crate::x_flags_proofs::proofs_for(2)).unwrap();
     assert!(copy.sent_to_driver);
     assert_eq!(copy.verify(), Ok(()));
 }
