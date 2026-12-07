@@ -12,5 +12,6 @@ pub mod revisions;
 pub mod rules;
 pub mod stops;
 pub mod trips;
+pub mod x_record_kinds;
 #[cfg(feature = "testkit")]
 pub mod testkit;
