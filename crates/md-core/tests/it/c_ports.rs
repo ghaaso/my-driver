@@ -192,17 +192,10 @@ fn ports_inv_005() {
     assert_eq!(clock.now().unwrap().unix_millis(), 70_005);
 }
 
-/// `md-core::ports` is synchronous: no `async fn`, no Tokio in the crate's dependency tree.
-#[test]
-fn ports_inv_006() {
-    let ports = read("crates/md-core/src/ports.rs");
-    assert!(!ports.contains("async "), "async in md-core::ports");
-    assert!(!ports.contains("Future"), "Future in md-core::ports");
-    let manifest = read("crates/md-core/Cargo.toml");
-    assert!(!manifest.contains("tokio"), "tokio in md-core's manifest");
-
-    // Walk Cargo.lock from md-core.
-    let lock = read("Cargo.lock");
+/// Crates reachable from md-core in a `Cargo.lock` text.
+// shortcut: does not descend into the wasm-only crates (Cargo.lock lists every target, but these are never built for our host or Android targets); upgrade if a build target ever needs them.
+pub(crate) fn reachable_from_md_core(lock: &str) -> BTreeSet<String> {
+    const WASM_ONLY: [&str; 4] = ["js-sys", "wasm-bindgen", "wasm-bindgen-futures", "web-sys"];
     let mut deps: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for block in lock.split("[[package]]").skip(1) {
         let mut name = String::new();
@@ -226,10 +219,23 @@ fn ports_inv_006() {
     let mut seen = BTreeSet::new();
     let mut todo = vec!["md-core".to_owned()];
     while let Some(n) = todo.pop() {
-        if seen.insert(n.clone()) {
+        if seen.insert(n.clone()) && !WASM_ONLY.contains(&n.as_str()) {
             todo.extend(deps.get(&n).cloned().unwrap_or_default());
         }
     }
+    seen
+}
+
+/// `md-core::ports` is synchronous: no `async fn`, no Tokio in the crate's dependency tree.
+#[test]
+fn ports_inv_006() {
+    let ports = read("crates/md-core/src/ports.rs");
+    assert!(!ports.contains("async "), "async in md-core::ports");
+    assert!(!ports.contains("Future"), "Future in md-core::ports");
+    let manifest = read("crates/md-core/Cargo.toml");
+    assert!(!manifest.contains("tokio"), "tokio in md-core's manifest");
+
+    let seen = reachable_from_md_core(&read("Cargo.lock"));
     assert!(seen.contains("md-types"), "the walk found no dependencies; parser fault");
     for banned in ["tokio", "async-std", "futures", "futures-util", "futures-core", "mio", "hyper", "reqwest", "rustls"] {
         assert!(!seen.contains(banned), "{banned} is in md-core's dependency tree");
