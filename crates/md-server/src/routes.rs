@@ -97,6 +97,12 @@ pub trait Directory: Send + Sync {
     fn owner_devices(&self, _household: HouseholdId) -> BoxFuture<'_, Vec<DeviceId>> {
         Box::pin(async { Vec::new() })
     }
+    /// The role of an active device of the household (md-x-server-evidence: the evidence reader uses a record only when a
+    /// device of the right role signed it). The default knows none, so a directory of fixed tokens gives every record the
+    /// "wrong role" answer and the reader skips it.
+    fn device_role(&self, _household: HouseholdId, _device: DeviceId) -> BoxFuture<'_, Option<Role>> {
+        Box::pin(async { None })
+    }
 }
 
 /// What a stored upload reports.
@@ -599,6 +605,14 @@ impl Directory for PgDirectory {
     fn owner_devices(&self, household: HouseholdId) -> BoxFuture<'_, Vec<DeviceId>> {
         Box::pin(async move { self.store.owner_devices(household).await.unwrap_or_default() })
     }
+
+    fn device_role(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<Role>> {
+        Box::pin(async move {
+            // The lookup runs scoped to the household (row-level security): a device of another household is not found.
+            let row = self.store.active_device(household, device).await.ok()??;
+            role_from_db(&row.role)
+        })
+    }
 }
 
 pub struct Api {
@@ -853,6 +867,22 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> ApiResult<T> + Send + '
     tokio::task::spawn_blocking(f).await.map_err(|_| INTERNAL)?
 }
 
+const FINAL_PAY_MISMATCH: ApiError = ApiError(StatusCode::CONFLICT, "final-pay-mismatch", "A final-pay record's figure is not what its signed input settles to, or it cannot be read");
+
+/// ADR-009 AD-8 conflict 6: money is never taken on a phone's word. Each final-pay record in the upload is recomputed with
+/// `md_ledger::final_pay::settle` from its signed input; a figure that differs, or a record the server cannot decode (a newer
+/// version or a bad payload) and so cannot recompute, refuses the whole upload, before anything is stored.
+fn final_pay_check(records: &[Envelope]) -> ApiResult<()> {
+    for rec in records.iter().filter(|r| r.tag == md_ledger::x_record_kinds::FinalPayRecord::TAG) {
+        let same = rec.schema_version == md_ledger::x_record_kinds::FinalPayRecord::SCHEMA_VERSION
+            && rec.payload_as::<md_ledger::x_record_kinds::FinalPayRecord>().is_ok_and(|f| md_ledger::final_pay::settle(&f.input).is_ok_and(|pay| pay == f.pay));
+        if !same {
+            return Err(FINAL_PAY_MISMATCH);
+        }
+    }
+    Ok(())
+}
+
 async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>, body: Bytes) -> ApiResult<Response> {
     let household = own_household(&caller, &h)?;
     let req = codec::parse_json::<UploadRequest>(&body)?;
@@ -863,6 +893,7 @@ async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
         return Err(FORBIDDEN);
     }
     let key = api.directory.device_key(household, up.device).await.ok_or(FORBIDDEN)?;
+    final_pay_check(&up.records)?;
     // A presented head is untrusted: checked before anything is stored.
     let seen = witness_check(&api, household, caller.device, req_seen.as_ref()).await?;
     let now = (api.clock)().unix_millis();
@@ -2245,7 +2276,7 @@ GRANT ", $grants, " ON ", $table, " TO md_app;"
 /// [`Flags::citations`], [`Flags::close_times`] or [`FlagStore::list`].
 pub mod flags {
     use std::{
-        collections::{BTreeMap, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         sync::{Arc, Mutex, MutexGuard, PoisonError},
         time::Duration,
     };
@@ -2281,9 +2312,10 @@ pub mod flags {
     /// without bound; the cost is one extra push per this many raises).
     const MAX_WATCHDOG_ITEMS: usize = 10_000;
     /// Most records one flag may cite (keeps a stored flag row small).
-    const MAX_CITES: usize = 1000;
+    pub(super) const MAX_CITES: usize = 1000;
     const NO_LOCATION: &str = "no-location";
     const NO_LOCATION_BODY: &str = "The driver's phone has sent nothing for more than 15 minutes while on duty.";
+    const SKIPPED_BODY: &str = "A stored record was not used: a device of the wrong role signed it, or it could not be read.";
     const HARD_BODY: &str = "A check of the household's signed records failed. Open the flag list to see the evidence.";
     /// The `driver_device` of a flag that names no one device.
     const NO_DEVICE: DeviceId = DeviceId::from_u128(0);
@@ -2469,6 +2501,49 @@ pub mod flags {
         pub closes: Vec<CloseEvent>,
     }
 
+    /// What the real reader gives the pass (md-x-server-evidence): the evidence for `md-flags`, and the state and notices the
+    /// household's domain records call for.
+    #[derive(Clone, Debug, Default)]
+    pub struct RecordEvidence {
+        pub evidence: HouseholdEvidence,
+        /// Flags the owner's device raised; kept as open flags with the records they cite.
+        pub raised: Vec<RaisedFlag>,
+        /// Flags the owner's device closed, with the close time.
+        pub closed_flags: Vec<(EventId, Timestamp)>,
+        /// Notices the records give rise to (no duty start, a failed face check); each key is raised once.
+        pub notices: Vec<EvidenceNotice>,
+        /// Stored records the reader skipped and counts: wrong role, or a known kind that does not decode.
+        pub skipped: Vec<Skipped>,
+        /// True when the household has published a shift plan, so the sweep keeps looking at it.
+        pub planned: bool,
+    }
+
+    /// A flag raised by an owner device, as the reader gives it to the pass.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct RaisedFlag {
+        pub id: EventId,
+        pub kind: String,
+        pub driver: DeviceId,
+        pub at: Timestamp,
+        pub cites: Vec<RecordId>,
+    }
+
+    /// One notice the evidence calls for. `key` makes it once-only: the pass opens a flag row under it and notifies on the first.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct EvidenceNotice {
+        pub kind: Kind,
+        pub driver: DeviceId,
+        pub key: String,
+        pub body: &'static str,
+    }
+
+    /// A record the reader stored but did not use, and why.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub struct Skipped {
+        pub record: RecordId,
+        pub why: &'static str,
+    }
+
     /// A flag the engine raised from the evidence.
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub struct DerivedFlag {
@@ -2566,6 +2641,8 @@ pub mod flags {
         pub notices: usize,
         pub gaps: Vec<Gap>,
         pub rejected: usize,
+        /// Skipped records seen for the first time (counted once each as an observation).
+        pub skipped: usize,
     }
 
     #[derive(Clone, Copy)]
@@ -2580,6 +2657,11 @@ pub mod flags {
         watchdog: Mutex<Watchdog>,
         duty: Mutex<HashMap<HouseholdId, DutyWatch>>,
         reader: EvidenceReader,
+        /// Read the household's records with `evidence::read_evidence` (needs device roles) instead of `reader`.
+        records: bool,
+        /// Households with a shift plan: the sweep looks at them too, so a missing duty start is noticed without an upload.
+        // shortcut: in memory, so a restart forgets them until the household's next upload or duty change; keep them in PostgreSQL if that matters.
+        planned: Mutex<HashSet<HouseholdId>>,
     }
 
     fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -2588,14 +2670,48 @@ pub mod flags {
 
     impl Flags {
         pub fn new(store: Arc<dyn FlagStore>) -> Self {
-            Self { store, watchdog: Mutex::default(), duty: Mutex::default(), reader: Arc::new(chain_evidence) }
+            Self { store, watchdog: Mutex::default(), duty: Mutex::default(), reader: Arc::new(chain_evidence), records: false, planned: Mutex::default() }
         }
 
         /// Reads evidence with `reader` instead of the default chain check.
         #[must_use]
         pub fn with_reader(mut self, reader: EvidenceReader) -> Self {
             self.reader = reader;
+            self.records = false;
             self
+        }
+
+        /// The real reader (md-x-server-evidence): the chain check plus the domain records of the household's log, each used
+        /// only when a device of the right role signed it. `build_server` turns it on.
+        #[must_use]
+        pub fn with_records(mut self) -> Self {
+            self.records = true;
+            self
+        }
+
+        /// How many items of `kind` the watchdog has counted (every observation goes through it).
+        pub fn counted(&self, kind: Kind) -> usize {
+            lock(&self.watchdog).items().iter().filter(|i| i.kind == kind).count()
+        }
+
+        async fn read(&self, api: &Api, household: HouseholdId, envs: &[Envelope], now: Timestamp) -> RecordEvidence {
+            if !self.records {
+                return RecordEvidence { evidence: (self.reader)(household, envs), ..RecordEvidence::default() };
+            }
+            let mut roles = HashMap::new();
+            for device in envs.iter().map(|e| e.id.device()).collect::<BTreeSet<_>>() {
+                if let Some(role) = api.directory.device_role(household, device).await {
+                    roles.insert(device, role);
+                }
+            }
+            let evidence = super::evidence::read_evidence(household, envs, &roles, now);
+            let mut planned = lock(&self.planned);
+            if evidence.planned {
+                planned.insert(household);
+            } else {
+                planned.remove(&household);
+            }
+            evidence
         }
 
         /// Raises one observation through the owner watchdog. If it starts a push, every owner device of the household gets
@@ -2650,7 +2766,8 @@ pub mod flags {
 
         /// The periodic pass over every household with a duty open. Returns how many households it looked at.
         pub async fn sweep(&self, api: &Api) -> usize {
-            let households: Vec<HouseholdId> = lock(&self.duty).keys().copied().collect();
+            let mut households: BTreeSet<HouseholdId> = lock(&self.duty).keys().copied().collect();
+            households.extend(lock(&self.planned).iter().copied());
             for household in &households {
                 self.run(api, *household, None).await;
             }
@@ -2704,8 +2821,40 @@ pub mod flags {
                     &loaded
                 }
             };
-            let evaluation = evaluate(&(self.reader)(household, envs), now);
+            let evidence = self.read(api, household, envs, now).await;
+            let evaluation = evaluate(&evidence.evidence, now);
             report.rejected = evaluation.rejected;
+            // Flags an owner device raised or closed are state, not news: they are stored with the times the records give and
+            // notify no one (the owner already knows).
+            for r in &evidence.raised {
+                let stored = StoredFlag { id: r.id, kind: r.kind.clone(), driver: r.driver, opened: r.at, closed: None, cites: r.cites.clone() };
+                if self.store.open(household, stored).await? {
+                    report.opened.push(r.id);
+                }
+            }
+            for (id, at) in &evidence.closed_flags {
+                if self.store.close(household, *id, *at).await? {
+                    report.closed.push(*id);
+                }
+            }
+            for n in &evidence.notices {
+                let id = flag_id(&format!("ev:{}", n.key));
+                let stored = StoredFlag { id, kind: format!("{:?}", n.kind), driver: n.driver, opened: now, closed: None, cites: Vec::new() };
+                if self.store.open(household, stored).await? {
+                    report.opened.push(id);
+                    report.notices += self.observe(api, household, n.kind, n.driver, n.body).await;
+                }
+            }
+            for s in &evidence.skipped {
+                let (device, seq) = (s.record.device(), s.record.seq().get());
+                let id = flag_id(&format!("skip:{}:{seq}", uuid(device.as_u128())));
+                let stored = StoredFlag { id, kind: "SkippedRecord".to_owned(), driver: device, opened: now, closed: None, cites: Vec::new() };
+                if self.store.open(household, stored).await? {
+                    report.skipped += 1;
+                    // Tier "record": counted by the watchdog, no notice.
+                    self.observe(api, household, Kind::OtherNotice, device, SKIPPED_BODY).await;
+                }
+            }
             report.gaps = evaluation.gaps;
             for f in evaluation.flags {
                 let about = f.evidence.first().map_or(NO_DEVICE, |r| r.device());
@@ -2723,7 +2872,8 @@ pub mod flags {
         /// The evidence-gap digest now (WF-31), for the household.
         pub async fn gap_digest(&self, api: &Api, household: HouseholdId) -> ApiResult<Vec<Gap>> {
             let envs = api.state.records(household).await?;
-            Ok(evaluate(&(self.reader)(household, &envs), (api.clock)()).gaps)
+            let now = (api.clock)();
+            Ok(evaluate(&self.read(api, household, &envs, now).await.evidence, now).gaps)
         }
 
         /// The citations of the household's flags, rebuilt from the stored state.
@@ -2748,6 +2898,158 @@ pub mod flags {
         pub fn flags(&self) -> Option<&Arc<Flags>> {
             self.flags.as_ref()
         }
+    }
+}
+
+/// The server's reader of the household's domain records (md-x-server-evidence; ADR-009 AD-8 conflicts 6 and 7). It decodes
+/// the md-x-record-kinds kinds from the stored envelopes, on top of the chain check, and hands the flag pass what it found. The
+/// server writes no household record. A record of a kind or version it does not know is stored and skipped, never refused, so
+/// newer phones keep syncing; a record of a known kind whose payload does not decode, or that a device of the wrong role signed
+/// (duty and face-check records are the driver device's, the shift plan, flags and evidence package the owner device's), is
+/// skipped and counted as an observation for the watchdog. A changed app can skip md-core's own role rule, so the server
+/// applies it again, from the roles it holds for each enrolled device.
+pub mod evidence {
+    use std::{cmp::Ordering, collections::HashMap};
+
+    use md_attendance::{duty::DutyStarted, rules::RuleSet, x_record_kinds::{DutyEnded, ShiftPlanPublished}};
+    use md_face::{records::Decision, x_record_kinds::FaceCheckResult};
+    use md_flags::{
+        citations::EvidenceKind,
+        engine::{FlagKind, IntegrityLevel, Observation},
+        packages::EvidencePackage,
+        x_record_kinds::{FlagClosed, FlagRaised},
+    };
+    use md_identity::roles::Role;
+    use md_ledger::{final_pay::settle, x_record_kinds::FinalPayRecord};
+    use md_notify::tiers::Kind;
+    use md_records::{envelope::Envelope, kind::RecordKind};
+    use md_types::{
+        ids::{DeviceId, HouseholdId, RecordId},
+        time::Timestamp,
+    };
+
+    use super::flags::{EvidenceNotice, MAX_CITES, RaisedFlag, RecordEvidence, Skipped, chain_evidence};
+
+    const NO_DUTY_BODY: &str = "The planned time for starting duty has passed and the driver has not started duty.";
+    const FACE_BODY: &str = "A face check on the driver's phone failed.";
+    const NO_DEVICE: DeviceId = DeviceId::from_u128(0);
+    const MILLIS_PER_MINUTE: i64 = 60_000;
+
+    /// What the loop over the log keeps for the checks that need the whole log.
+    #[derive(Default)]
+    struct Seen {
+        starts: Vec<Timestamp>,
+        plans: Vec<RuleSet>,
+        photos: HashMap<[u8; 32], RecordId>,
+        raised: Vec<FlagRaised>,
+    }
+
+    /// The payload of `rec` as kind `K`, if the signing device has the role `want`. `Ok(None)`: a newer version, stored and skipped
+    /// without a count. `Err`: counted.
+    fn take<K: RecordKind>(rec: &Envelope, role: Option<Role>, want: Role) -> Result<Option<K>, &'static str> {
+        if role != Some(want) {
+            return Err("signed by a device of the wrong role");
+        }
+        match rec.schema_version.cmp(&K::SCHEMA_VERSION) {
+            Ordering::Greater => Ok(None),
+            Ordering::Less => Err("an older version with no reader"),
+            Ordering::Equal => rec.payload_as::<K>().map(Some).map_err(|_| "the payload does not decode"),
+        }
+    }
+
+    fn apply(rec: &Envelope, role: Option<Role>, out: &mut RecordEvidence, seen: &mut Seen) -> Result<(), &'static str> {
+        let tag = rec.tag;
+        if tag == DutyStarted::TAG {
+            if let Some(k) = take::<DutyStarted>(rec, role, Role::Driver)? {
+                seen.starts.push(k.record.at);
+            }
+        } else if tag == DutyEnded::TAG {
+            take::<DutyEnded>(rec, role, Role::Driver)?;
+        } else if tag == FaceCheckResult::TAG {
+            if let Some(k) = take::<FaceCheckResult>(rec, role, Role::Driver)? {
+                if k.check.decision == Decision::Fail {
+                    let key = format!("face:{}:{}", rec.id.device().as_u128(), rec.id.seq().get());
+                    out.notices.push(EvidenceNotice { kind: Kind::FailedFaceCheck, driver: rec.id.device(), key, body: FACE_BODY });
+                }
+                if let Some(photo) = k.photo {
+                    seen.photos.insert(photo, rec.id);
+                }
+            }
+        } else if tag == ShiftPlanPublished::TAG {
+            if let Some(k) = take::<ShiftPlanPublished>(rec, role, Role::Owner)? {
+                seen.plans.push(k.0);
+            }
+        } else if tag == FlagRaised::TAG {
+            if let Some(k) = take::<FlagRaised>(rec, role, Role::Owner)? {
+                if k.records.len() + k.media.len() > MAX_CITES {
+                    return Err("it cites too many records");
+                }
+                seen.raised.push(k);
+            }
+        } else if tag == FlagClosed::TAG {
+            if let Some(k) = take::<FlagClosed>(rec, role, Role::Owner)? {
+                out.closed_flags.push((k.flag, k.close.closed_at));
+                out.evidence.closes.push(k.close);
+            }
+        } else if tag == EvidencePackage::TAG {
+            if let Some(p) = take::<EvidencePackage>(rec, role, Role::Owner)? {
+                if p.verify().is_ok() {
+                    out.evidence.packages.push(p);
+                } else {
+                    // Never trusted: the failed check is itself a hard observation, about the record that carried it.
+                    out.evidence.observations.push(Observation::new(FlagKind::ConsistencyProofFailed, rec.times.wall, IntegrityLevel::None, vec![rec.id]));
+                }
+            }
+        } else if tag == FinalPayRecord::TAG
+            && let Some(k) = take::<FinalPayRecord>(rec, role, Role::Owner)?
+            && !settle(&k.input).is_ok_and(|pay| pay == k.pay)
+        {
+            return Err("its figure is not what the input settles to");
+        }
+        Ok(())
+    }
+
+    /// The household's evidence from its stored log. `roles` holds the active devices of the household; a device not in it
+    /// (unknown or revoked) has no role, so what it signed is skipped and counted.
+    pub fn read_evidence(household: HouseholdId, envs: &[Envelope], roles: &HashMap<DeviceId, Role>, now: Timestamp) -> RecordEvidence {
+        let mut out = RecordEvidence { evidence: chain_evidence(household, envs), ..RecordEvidence::default() };
+        let mut seen = Seen::default();
+        for rec in envs {
+            let role = roles.get(&rec.id.device()).copied();
+            if let Err(why) = apply(rec, role, &mut out, &mut seen) {
+                out.skipped.push(Skipped { record: rec.id, why });
+            }
+        }
+        for k in &seen.raised {
+            // A flag that cites a face-check photo by its content id cites the record that holds that photo.
+            let photos = k.media.iter().filter(|m| m.kind == EvidenceKind::FaceCheckPhoto).filter_map(|m| seen.photos.get(&m.content_id).copied());
+            let cites: Vec<RecordId> = k.records.iter().copied().chain(photos).collect();
+            let driver = cites.first().map_or(NO_DEVICE, |r| r.device());
+            out.raised.push(RaisedFlag { id: k.flag, kind: format!("{:?}", k.kind), driver, at: k.at, cites });
+        }
+        out.planned = !seen.plans.is_empty();
+        if let Some(n) = no_duty_start(&seen, roles, now) {
+            out.notices.push(n);
+        }
+        out
+    }
+
+    /// Duty has not started by the planned time (the first segment's start plus the grace) of the local day `now` falls on, under
+    /// the latest plan in force. A start on that local day, early or late, counts as started.
+    // shortcut: one notice for the household's first driver device; a household with several driver devices needs a plan per driver.
+    fn no_duty_start(seen: &Seen, roles: &HashMap<DeviceId, Role>, now: Timestamp) -> Option<EvidenceNotice> {
+        let (plan, today) = seen
+            .plans
+            .iter()
+            .filter_map(|p| p.local_date(now).ok().filter(|d| p.valid_from() <= *d).map(|d| (p, d)))
+            .max_by_key(|(p, _)| p.valid_from())?;
+        let first = plan.planned_segments(today).ok()?.first()?.0;
+        let due = first.unix_millis().saturating_add(i64::from(plan.grace().get()).saturating_mul(MILLIS_PER_MINUTE));
+        if now.unix_millis() <= due || seen.starts.iter().any(|at| plan.local_date(*at).ok() == Some(today)) {
+            return None;
+        }
+        let driver = roles.iter().filter(|(_, r)| **r == Role::Driver).map(|(d, _)| *d).min().unwrap_or(NO_DEVICE);
+        Some(EvidenceNotice { kind: Kind::NoDutyStart, driver, key: format!("noduty:{due}:{}", driver.as_u128()), body: NO_DUTY_BODY })
     }
 }
 
@@ -3722,7 +4024,7 @@ pub mod app {
         let sign_in = Arc::new(sign_in);
         let sessions = Arc::new(Sessions::default().with_sign_in(sign_in.clone()));
 
-        api = api.with_flags(Arc::new(flags::Flags::new(pg_state_for_flags.clone())));
+        api = api.with_flags(Arc::new(flags::Flags::new(pg_state_for_flags.clone()).with_records()));
         let media = Arc::new(media::Media::new(archive_for_media, pg_state_for_media, pg_state_for_flags, clock.clone()));
         api = api.with_media(media.clone());
         let api = Arc::new(api);
