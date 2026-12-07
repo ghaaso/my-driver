@@ -32,6 +32,11 @@ getrandom.workspace = true
 md-store-pg.workspace = true
 deadpool-postgres.workspace = true
 sha2.workspace = true
+md-archive.workspace = true
+md-push.workspace = true
+md-core.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
