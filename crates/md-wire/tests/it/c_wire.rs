@@ -80,16 +80,20 @@ fn wire_inv_002() {
         device_id: s("d"),
         first_seq: 7,
         records: vec![s("Zg==")],
+        seen_head: Some(head()),
     });
     round_trip(UploadResponse {
         accepted: 1,
         next_seq: 8,
         tree_head: head(),
+        consistency_proof: Some(vec![s("ab")]),
     });
     round_trip(PullResponse {
         records: vec![s("Zg==")],
         next_cursor: s("c"),
         more: false,
+        tree_head: Some(head()),
+        consistency_proof: None,
     });
     round_trip(head());
     round_trip(SyncStatusResponse {

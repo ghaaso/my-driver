@@ -129,6 +129,7 @@ impl Worker {
             device_id: codec::id_to_hex(self.device.as_u128()),
             first_seq: self.seq,
             records: vec![codec::record_to_wire(&e).expect("wire")],
+            seen_head: None,
         })
         .expect("json");
         Request::builder()

@@ -76,11 +76,14 @@ fn feed(s: &str) {
         device_id: s.to_owned(),
         first_seq: 1,
         records: vec![s.to_owned()],
+        seen_head: None,
     });
     let _ = pull_records(&PullResponse {
         records: vec![s.to_owned()],
         next_cursor: String::new(),
         more: false,
+        tree_head: None,
+        consistency_proof: None,
     });
     let _ = parse_json::<UploadRequest>(s.as_bytes());
 }
@@ -283,6 +286,7 @@ fn codec_inv_006() {
         device_id: id_to_hex(1),
         first_seq: 1,
         records: vec![wire; MAX_BATCH_RECORDS + 1],
+        seen_head: None,
     };
     assert!(matches!(
         upload_from_wire(&req),
@@ -304,6 +308,7 @@ fn codec_inv_006() {
         device_id: id_to_hex(1),
         first_seq: seq,
         records: vec![record_to_wire(&envelope(1, 2)).unwrap()],
+        seen_head: None,
     };
     assert_eq!(upload_from_wire(&r(3)), Err(WireError::BadSequence));
     assert_eq!(

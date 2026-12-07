@@ -145,7 +145,7 @@ async fn server_main_inv_001() {
     };
     let sig: Signature = dev_key(device).sign(&e.signing_bytes().expect("bytes"));
     e.signature = sig.to_bytes().to_vec();
-    let body = serde_json::to_string(&UploadRequest { device_id: codec::id_to_hex(device.as_u128()), first_seq: 1, records: vec![codec::record_to_wire(&e).expect("wire")] }).expect("json");
+    let body = serde_json::to_string(&UploadRequest { device_id: codec::id_to_hex(device.as_u128()), first_seq: 1, records: vec![codec::record_to_wire(&e).expect("wire")], seen_head: None }).expect("json");
     let uri = format!("/v1/households/{}/records", codec::id_to_hex(household.as_u128()));
     let call = |method: Method, body: String| {
         let req = Request::builder()
