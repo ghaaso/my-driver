@@ -96,6 +96,14 @@ impl Sessions {
     }
 }
 
+impl Sessions {
+    /// The session of an access token this process does not hold in memory (issued before a restart): its household comes
+    /// from the stored token row, which carries the token's expiry. Without sign-in configured there is no such token.
+    pub async fn lookup_stored(&self, presented: &[u8]) -> Option<Session> {
+        self.sign_in.as_ref()?.stored_session(presented).await
+    }
+}
+
 /// The value of an `Authorization: Bearer` header as bytes (never `to_str`: a non-ASCII value must not error).
 fn bearer(value: &HeaderValue) -> Option<&[u8]> {
     value.as_bytes().strip_prefix(b"Bearer ")
@@ -103,7 +111,11 @@ fn bearer(value: &HeaderValue) -> Option<&[u8]> {
 
 /// Middleware: `from_fn_with_state(Arc<Sessions>, require_bearer)`. Inserts the [`Session`] as a request extension.
 pub async fn require_bearer(State(sessions): State<Arc<Sessions>>, mut req: Request, next: Next) -> Response {
-    let session = req.headers().get(header::AUTHORIZATION).and_then(bearer).and_then(|t| sessions.lookup(t));
+    let token = req.headers().get(header::AUTHORIZATION).and_then(bearer);
+    let mut session = token.and_then(|t| sessions.lookup(t));
+    if let (None, Some(t)) = (session, token) {
+        session = sessions.lookup_stored(t).await;
+    }
     match session {
         Some(s) => {
             req.extensions_mut().insert(s);

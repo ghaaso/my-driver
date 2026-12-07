@@ -73,8 +73,8 @@ fn fixture() -> Fixture {
     getrandom::fill(&mut t_driver).expect("os random");
     Fixture {
         household: HouseholdId::from_u128(h),
-        owner: DeviceId::from_u128(h.wrapping_add(1)),
-        driver: DeviceId::from_u128(h.wrapping_add(2)),
+        owner: DeviceId::from_u128(fresh()),
+        driver: DeviceId::from_u128(fresh()),
         t_owner: hex_text(&t_owner),
         t_driver: hex_text(&t_driver),
     }
@@ -364,7 +364,7 @@ async fn server_pg_inv_005() {
         .iter()
         .map(|r| r.get(0))
         .collect();
-    assert_eq!(columns, ["device_id", "household_id", "token_hash"], "no column can hold a token");
+    assert_eq!(columns, ["device_id", "expires_ms", "household_id", "token_hash"], "no column can hold a token (expires_ms is a time)");
     let stored: Vec<Vec<u8>> = tx.query("SELECT token_hash FROM md_tokens", &[]).await.expect("rows").iter().map(|r| r.get(0)).collect();
     assert_eq!(stored.len(), 2);
     for token in [&f.t_owner, &f.t_driver] {

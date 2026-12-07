@@ -1,10 +1,12 @@
 //! Owner unit: md-server-api
 //! Module `routes` of md-server: the handlers of the md-wire `/v1` routes. Deny by default: every household route checks the
 //! caller's household against the path, and every route that changes or reveals another person's data checks the caller's
-//! role (md-identity `Role`) first. The four sign-in routes and the invites route are in `signin` (md-x-server-signin).
+//! role (md-identity `Role`) first. The sign-in routes and the invites route are in `signin` (md-x-server-signin, hardened by
+//! md-x-server-harden); `Idempotency-Key` replay, waivers, anchors and chunk names are in `idem` (md-x-server-idem).
 // The acceptance order, upload times, push tokens and notices live behind `ServerState`: `PgState` (md-store-pg) in the
-// server, `MemState` for tests. Chunks go through md-archive's `Archive` (md-x-server-archive). The `Idempotency-Key` header is required
-// but replays are not cached: uploads are idempotent per (device, seq) by themselves.
+// server, `MemState` for tests. Chunks go through md-archive's `Archive` (md-x-server-archive). The `Idempotency-Key` header is
+// required on every write; with an `EdgeStore` (`Api::with_edge`) a 2xx answer is stored in PostgreSQL for 72 hours and replayed
+// to a retry, and a key whose request ended in any other way is released so the retry runs again.
 
 use std::{
     collections::HashMap,
@@ -80,6 +82,11 @@ pub trait Directory: Send + Sync {
     /// The caller of a bearer token inside the household its session names (compare token hashes with `auth::ct_eq`);
     /// `None` for an unknown or revoked one.
     fn caller<'a>(&'a self, household: HouseholdId, token: &'a [u8]) -> BoxFuture<'a, Option<Caller>>;
+    /// Like `caller`, for a store whose tokens expire: a token that expired at `now_ms` or earlier is refused. The default
+    /// ignores the time (a directory of fixed tokens).
+    fn caller_at<'a>(&'a self, household: HouseholdId, token: &'a [u8], _now_ms: i64) -> BoxFuture<'a, Option<Caller>> {
+        self.caller(household, token)
+    }
     /// The active public key of `device` inside `household`; `None` if it is not an active device of that household.
     fn device_key(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<VerifyingKey>>;
     fn owns_car(&self, household: HouseholdId, car: u128) -> BoxFuture<'_, bool>;
@@ -550,10 +557,15 @@ fn role_from_db(role: &str) -> Option<Role> {
 }
 
 impl Directory for PgDirectory {
+    /// Without a time, every token that carries an expiry is refused (fail closed); only operator-provisioned tokens pass.
     fn caller<'a>(&'a self, household: HouseholdId, token: &'a [u8]) -> BoxFuture<'a, Option<Caller>> {
+        self.caller_at(household, token, i64::MAX)
+    }
+
+    fn caller_at<'a>(&'a self, household: HouseholdId, token: &'a [u8], now_ms: i64) -> BoxFuture<'a, Option<Caller>> {
         Box::pin(async move {
             let hash = token_hash(token);
-            match self.store.token_owner(household, &hash).await {
+            match self.store.token_owner(household, &hash, now_ms).await {
                 Ok(Some((stored, device, role))) if ct_eq(&stored, &hash) => Some(Caller { household, device, role: role_from_db(&role)? }),
                 Ok(_) => None,
                 Err(e) => {
@@ -943,7 +955,7 @@ async fn resolve_caller(State(api): State<Arc<Api>>, mut req: Request, next: Nex
     let token = req.headers().get(header::AUTHORIZATION).and_then(|v: &HeaderValue| v.as_bytes().strip_prefix(b"Bearer ")).map(<[u8]>::to_vec);
     let session = req.extensions().get::<Session>().copied();
     let caller = match (&token, session) {
-        (Some(t), Some(s)) => api.directory.caller(s.household, t).await,
+        (Some(t), Some(s)) => api.directory.caller_at(s.household, t, (api.clock)().unix_millis()).await,
         _ => None,
     };
     match (caller, session) {
@@ -987,7 +999,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
 pub mod signin {
     use std::{
         collections::HashMap,
-        sync::{Arc, Mutex, PoisonError},
+        sync::{Arc, Mutex, PoisonError, RwLock},
     };
 
     use axum::{
@@ -1004,7 +1016,7 @@ pub mod signin {
         invite::{Invite, InviteError, parse_qr},
         passkey::OwnerAccount,
     };
-    use md_integrity::attestation::{Expected, RevocationCache, TrustRoot, assess, verify};
+    use md_integrity::attestation::{Expected, RevocationCache, RevocationList, TrustRoot, assess, verify};
     use md_store_pg::store::{
         InviteRow, PgStore, tx_add_refresh, tx_add_token_hash, tx_attestation, tx_enrol_device, tx_invite, tx_invite_spend, tx_invite_wrong,
         tx_owner_passkey, tx_put_invite, tx_take_refresh,
@@ -1042,8 +1054,9 @@ pub mod signin {
     const BAD_DEVICE_KEY: ApiError = ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-device-key", "Device public key refused");
     const TOO_MANY_NONCES: ApiError = ApiError(StatusCode::TOO_MANY_REQUESTS, "too-many-nonces", "Too many open nonces, retry later");
 
-    /// What the server checks an enrolment's attestation against; it is passed in when the server is built.
-    // shortcut: the revocation list is fixed at build time; wrap it in a lock and refresh it daily (UR-15) when the fetcher exists.
+    /// What the server checks an enrolment's attestation against; it is passed in when the server is built. `revocation` is
+    /// the list in force at the start (the one pinned at release); the daily job (`jobs::refresh_revocation`) replaces it
+    /// through [`SignIn::update_revocation`], and every later check uses the current list.
     pub struct AttestationPolicy {
         pub roots: Vec<TrustRoot>,
         pub revocation: RevocationCache,
@@ -1064,18 +1077,40 @@ pub mod signin {
         store: PgStore,
         clock: Arc<dyn Fn() -> Timestamp + Send + Sync>,
         attestation: Option<AttestationPolicy>,
+        /// The revocation list in force; starts as the policy's and is replaced by the daily fetch.
+        revocation: RwLock<Option<RevocationCache>>,
         nonces: Mutex<HashMap<[u8; 32], i64>>,
     }
 
     impl SignIn {
         pub fn new(store: PgStore, clock: Arc<dyn Fn() -> Timestamp + Send + Sync>) -> Self {
-            Self { store, clock, attestation: None, nonces: Mutex::default() }
+            Self { store, clock, attestation: None, revocation: RwLock::new(None), nonces: Mutex::default() }
         }
 
         #[must_use]
         pub fn with_attestation(mut self, policy: AttestationPolicy) -> Self {
+            self.revocation = RwLock::new(Some(policy.revocation.clone()));
             self.attestation = Some(policy);
             self
+        }
+
+        /// A fetched revocation list takes the place of the one in force (`Cache-Control` as the server sent it). A fetch that
+        /// failed is simply not reported here: the last good list stays. No-op without an attestation policy.
+        pub fn update_revocation(&self, list: RevocationList, cache_control: &str) {
+            if let Some(cache) = self.revocation.write().unwrap_or_else(PoisonError::into_inner).as_mut() {
+                cache.on_fetched(list, cache_control);
+            }
+        }
+
+        /// The session of an unexpired stored access token (see `Sessions::lookup_stored`).
+        pub(crate) async fn stored_session(&self, token: &[u8]) -> Option<Session> {
+            match self.store.token_household(&token_hash(token), self.now_ms()).await {
+                Ok(found) => found.map(|household| Session { household }),
+                Err(e) => {
+                    tracing::warn!("stored token lookup failed: {e}");
+                    None
+                }
+            }
         }
 
         pub(crate) fn now_ms(&self) -> i64 {
@@ -1101,27 +1136,27 @@ pub mod signin {
             expires.is_some_and(|e| e > now)
         }
 
-        /// Checks an enrolment's attestation (a JSON `{"nonce", "chain"}`); `None` if the request carried none.
+        /// Checks an enrolment's attestation (a JSON `{"nonce", "chain"}`); `None` if the request carried none. Evidence counts
+        /// as verified only when its challenge is a fresh, single-use server nonce (from `/v1/auth/nonce`): any other challenge,
+        /// or one already used, is stored as `unverified` and the certificates are not looked at.
         fn check_attestation(&self, raw: Option<&str>) -> Option<Evidence> {
             let raw = raw?;
-            let failed = |detail: &str| Some(Evidence { outcome: "failed", level: "None".to_owned(), detail: detail.to_owned() });
-            let Some(policy) = &self.attestation else {
-                return Some(Evidence { outcome: "not_checked", level: "None".to_owned(), detail: "no attestation policy is configured".to_owned() });
-            };
-            let Ok(doc) = codec::parse_json::<AttestationDoc>(raw.as_bytes()) else { return failed("malformed attestation") };
-            let Ok(nonce) = codec::b64_decode(&doc.nonce, "nonce", 32) else { return failed("malformed challenge") };
+            let evidence = |outcome: &'static str, detail: &str| Some(Evidence { outcome, level: "None".to_owned(), detail: detail.to_owned() });
+            let Some(policy) = &self.attestation else { return evidence("not_checked", "no attestation policy is configured") };
+            let Ok(doc) = codec::parse_json::<AttestationDoc>(raw.as_bytes()) else { return evidence("failed", "malformed attestation") };
+            let nonce = codec::b64_decode(&doc.nonce, "nonce", 32).ok().filter(|n| self.take_nonce(n));
+            let Some(nonce) = nonce else { return evidence("unverified", "challenge was not a fresh server nonce") };
             if doc.chain.len() > MAX_CHAIN {
-                return failed("chain too long");
+                return evidence("failed", "chain too long");
             }
             let Ok(chain) = doc.chain.iter().map(|c| codec::b64_decode(c, "certificate", MAX_CERT_BYTES)).collect::<Result<Vec<_>, _>>() else {
-                return failed("malformed certificate");
+                return evidence("failed", "malformed certificate");
             };
-            if !self.take_nonce(&nonce) {
-                return failed("challenge was not issued, is used or expired");
-            }
             let refs: Vec<&[u8]> = chain.iter().map(Vec::as_slice).collect();
             let expected = Expected { challenge: &nonce, package_name: &policy.package_name, signing_cert_sha256: policy.signing_cert_sha256 };
-            let result = verify(&refs, &policy.roots, &policy.revocation, &expected, (self.clock)());
+            let list = self.revocation.read().unwrap_or_else(PoisonError::into_inner);
+            let current = list.as_ref().unwrap_or(&policy.revocation);
+            let result = verify(&refs, &policy.roots, current, &expected, (self.clock)());
             let level = format!("{:?}", assess(&result).level);
             Some(match result {
                 Ok(_) => Evidence { outcome: "verified", level, detail: String::new() },
@@ -1200,7 +1235,7 @@ pub mod signin {
         refresh: &str,
         now_ms: i64,
     ) -> Result<(), md_store_pg::pool::PgError> {
-        tx_add_token_hash(tx, household, device, &token_hash(access.as_bytes())).await?;
+        tx_add_token_hash(tx, household, device, &token_hash(access.as_bytes()), now_ms + i64::from(ACCESS_TTL_S) * 1000).await?;
         tx_add_refresh(tx, household, device, &token_hash(refresh.as_bytes()), now_ms + REFRESH_TTL_MS).await
     }
 
@@ -1269,6 +1304,24 @@ pub mod signin {
         Some(invite)
     }
 
+    /// Tells each owner device of the household that a driver's phone failed attestation (ARCHITECTURE F11), as an outbox
+    /// notice. It runs after the enrolment committed and never undoes it: a failure here is logged, not returned.
+    async fn notify_owners(api: &super::Api, si: &SignIn, household: HouseholdId, device: DeviceId) {
+        let owners = match si.store.owner_devices(household).await {
+            Ok(o) => o,
+            Err(e) => {
+                tracing::warn!("could not list owner devices for an attestation notice: {e}");
+                return;
+            }
+        };
+        let body = format!("The phone of the driver who just joined (device {}) could not prove it is genuine; its records carry lower assurance.", codec::id_to_hex(device.as_u128()));
+        for owner in owners {
+            if api.enqueue_notice(household, owner, "daily", &body).await.is_err() {
+                tracing::warn!("could not queue an attestation notice");
+            }
+        }
+    }
+
     async fn enrol_driver(State(cx): State<Cx>, body: Bytes) -> ApiResult<Response> {
         let req: EnrolDriverRequest = codec::parse_json(&body)?;
         let si = cx.sign_in()?;
@@ -1278,6 +1331,7 @@ pub mod signin {
         let (household, code) = parse_qr(&req.invite_code).map_err(|_| INVITE_REFUSED)?;
         let presented = hex(&token_hash(code.as_bytes()));
         let evidence = run_attestation(&si, req.attestation).await?;
+        let tell_owners = evidence.as_ref().is_some_and(|e| matches!(e.outcome, "failed" | "unverified"));
         let (access, refresh) = (random_token()?, random_token()?);
         let now = si.now_ms();
         let (a, r) = (access.clone(), refresh.clone());
@@ -1309,6 +1363,9 @@ pub mod signin {
             .await
             .map_err(unavailable)?;
         done?;
+        if tell_owners {
+            notify_owners(&cx.api, &si, household, device).await;
+        }
         Ok(respond(&si, &cx.sessions, household, access, refresh, now))
     }
 
@@ -1392,7 +1449,7 @@ pub mod signin {
 /// SRV-28, INT-09). Rows live in PostgreSQL behind row level security (migrations 2000..: `md-server-edge`'s range) and are
 /// reached through [`EdgeStore`], which `PgState` implements; an `Api` without one keeps the earlier behaviour.
 pub mod idem {
-    use std::sync::Arc;
+    use std::{panic::AssertUnwindSafe, sync::Arc};
 
     use axum::{
         Extension, Json,
@@ -1403,7 +1460,7 @@ pub mod idem {
         response::{IntoResponse, Response},
     };
     use deadpool_postgres::Pool;
-    use futures_util::future::BoxFuture;
+    use futures_util::{FutureExt, future::BoxFuture};
     use md_store_pg::pool::PgError;
     use md_types::ids::{DeviceId, HouseholdId};
     use md_wire::dto::{AnchorRequest, AnchorResponse, WaiverRequest};
@@ -1678,7 +1735,8 @@ GRANT ", $grants, " ON ", $table, " TO md_app;"
 
     /// Runs after authentication and the key's format check. A key seen before with the same request (same method, path and
     /// query, body, and calling device) gets the stored response and the handler does not run; with another request, 422.
-    /// Only successful (2xx) responses are kept; a failure gives the key up so a retry runs again.
+    /// Only successful (2xx) responses are kept; any other end (a non-2xx answer, a panic, a store failure, a dropped request)
+    /// gives the key up so a retry with the same key runs the handler again.
     pub(super) async fn replay(State(api): State<Arc<super::Api>>, Extension(caller): Extension<Caller>, req: Request, next: Next) -> Response {
         let key = req.headers().get(super::IDEMPOTENCY_KEY_HEADER).and_then(|v| v.to_str().ok()).map(str::to_owned);
         let (Some(edge), Some(key)) = (api.edge.clone(), key) else { return next.run(req).await };
@@ -1707,23 +1765,60 @@ GRANT ", $grants, " ON ", $table, " TO md_app;"
                 res
             }
             Ok(Claim::New) => {
-                let res = next.run(Request::from_parts(parts, Body::from(bytes))).await;
+                let mut held = Held(Some((edge.clone(), caller.household, key)));
+                // A panicking handler is a 500, and the key is given up like any other failure.
+                let Ok(res) = AssertUnwindSafe(next.run(Request::from_parts(parts, Body::from(bytes)))).catch_unwind().await else {
+                    held.release().await;
+                    return INTERNAL.into_response();
+                };
                 let (rparts, rbody) = res.into_parts();
                 let Ok(rbytes) = to_bytes(rbody, codec::MAX_BODY_BYTES).await else {
-                    let _ = edge.release(caller.household, key).await;
+                    held.release().await;
                     return INTERNAL.into_response();
                 };
                 if rparts.status.is_success() {
                     let content_type = rparts.headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("application/json").to_owned();
                     let stored = Stored { status: rparts.status.as_u16(), content_type, body: rbytes.to_vec() };
-                    // A failed store leaves the key held: a retry answers 409 and never runs the effect twice.
-                    if edge.complete(caller.household, key, stored).await.is_err() {
+                    // Only a stored 2xx keeps the key; when it cannot be stored the key is given up, so the retry runs again.
+                    let kept = match &held.0 {
+                        Some((_, household, key)) => edge.complete(*household, key.clone(), stored).await.is_ok(),
+                        None => false,
+                    };
+                    if kept {
+                        held.0 = None;
+                    } else {
                         tracing::warn!("could not store an idempotent response");
+                        held.release().await;
                     }
-                } else if edge.release(caller.household, key).await.is_err() {
-                    tracing::warn!("could not release an idempotency key");
+                } else {
+                    held.release().await;
                 }
                 Response::from_parts(rparts, Body::from(rbytes))
+            }
+        }
+    }
+
+    /// A claimed key until its 2xx answer is stored. Dropped while still held (the client went away and the request future was
+    /// dropped mid-handler), it gives the key up in the background, so no way out of a request leaves a key held.
+    struct Held(Option<(Arc<dyn EdgeStore>, HouseholdId, String)>);
+
+    impl Held {
+        /// Gives the key up now, before the answer goes out, so an immediate retry finds it free.
+        async fn release(&mut self) {
+            if let Some((edge, household, key)) = self.0.take()
+                && edge.release(household, key).await.is_err()
+            {
+                tracing::warn!("could not release an idempotency key");
+            }
+        }
+    }
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            if let (Some((edge, household, key)), Ok(runtime)) = (self.0.take(), tokio::runtime::Handle::try_current()) {
+                runtime.spawn(async move {
+                    let _ = edge.release(household, key).await;
+                });
             }
         }
     }

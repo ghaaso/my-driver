@@ -62,8 +62,8 @@ fn fixture() -> Fixture {
     let h = fresh();
     Fixture {
         household: HouseholdId::from_u128(h),
-        owner: DeviceId::from_u128(h.wrapping_add(1)),
-        driver: DeviceId::from_u128(h.wrapping_add(2)),
+        owner: DeviceId::from_u128(fresh()),
+        driver: DeviceId::from_u128(fresh()),
         t_owner: token(),
         t_driver: token(),
     }

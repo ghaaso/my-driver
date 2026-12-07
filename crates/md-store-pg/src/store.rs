@@ -7,7 +7,7 @@ use md_records::ports::{Store, StoreError};
 use md_types::ids::{DeviceId, HouseholdId, RecordId, Seq};
 
 use crate::pool::PgError;
-use crate::rls::{TxFuture, begin, begin_device_lookup, uuid_text};
+use crate::rls::{TxFuture, begin, begin_unscoped, uuid_text};
 
 pub use md_records::ports::Appended;
 
@@ -384,9 +384,10 @@ impl PgStore {
         .await
     }
 
-    /// The stored hash, device and role of a token hash in the household, if its device is not revoked. The caller compares
-    /// the returned hash with the one it computed, in constant time.
-    pub async fn token_owner(&self, household: HouseholdId, hash: &[u8; 32]) -> Result<Option<(Vec<u8>, DeviceId, String)>, PgError> {
+    /// The stored hash, device and role of a token hash in the household, if its device is not revoked and the token has not
+    /// expired at `now_ms` (a token with no stored expiry never expires; pass `i64::MAX` to refuse every expiring token).
+    /// The caller compares the returned hash with the one it computed, in constant time.
+    pub async fn token_owner(&self, household: HouseholdId, hash: &[u8; 32], now_ms: i64) -> Result<Option<(Vec<u8>, DeviceId, String)>, PgError> {
         let hash = hash.to_vec();
         self.scoped(household, move |tx| {
             Box::pin(async move {
@@ -394,8 +395,8 @@ impl PgStore {
                     .query_opt(
                         "SELECT t.token_hash, t.device_id::text, d.role FROM md_tokens t
                          JOIN md_devices d ON d.household_id = t.household_id AND d.device_id = t.device_id
-                         WHERE t.token_hash = $1 AND NOT d.revoked",
-                        &[&hash],
+                         WHERE t.token_hash = $1 AND NOT d.revoked AND (t.expires_ms IS NULL OR t.expires_ms > $2)",
+                        &[&hash, &now_ms],
                     )
                     .await?;
                 row.map(|r| Ok((r.get(0), DeviceId::from_u128(id_from_db(r.get(1))?), r.get(2)))).transpose()
@@ -414,28 +415,27 @@ pub struct InviteRow {
     pub used: bool,
 }
 
-/// Enrols a device inside an open household transaction, unless that device id is already enrolled in any household
-/// (a device belongs to one household: a refresh finds the household from the device alone). `Ok(false)` = refused.
-/// Call it under `serialized`; a lock on the device id also orders two households racing for the same id.
+/// Enrols a device inside an open household transaction. A device id belongs to one household: the unique index on the
+/// device id refuses a second enrolment of it in any household, even two at the same moment. `Ok(false)` = refused.
 pub async fn tx_enrol_device(tx: &Transaction<'_>, household: HouseholdId, device: DeviceId, role: &str, public_key: &[u8]) -> Result<bool, PgError> {
     let (hh, dev) = (uuid_text(household.as_u128()), uuid_text(device.as_u128()));
-    tx.execute("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7002))", &[&dev]).await?;
-    tx.query_one("SELECT set_config('app.device_id', $1, true)", &[&dev]).await?;
-    if tx.query_opt("SELECT 1 FROM md_devices WHERE device_id = $1::text::uuid", &[&dev]).await?.is_some() {
-        return Ok(false);
-    }
-    tx.execute(
-        "INSERT INTO md_devices (household_id, device_id, role, public_key) VALUES ($1::text::uuid, $2::text::uuid, $3, $4)",
-        &[&hh, &dev, &role, &public_key],
-    )
-    .await?;
-    Ok(true)
+    let inserted = tx
+        .execute(
+            "INSERT INTO md_devices (household_id, device_id, role, public_key) VALUES ($1::text::uuid, $2::text::uuid, $3, $4) ON CONFLICT DO NOTHING",
+            &[&hh, &dev, &role, &public_key],
+        )
+        .await?;
+    Ok(inserted == 1)
 }
 
-/// Stores the SHA-256 of an access token (only the hash), inside an open household transaction.
-pub async fn tx_add_token_hash(tx: &Transaction<'_>, household: HouseholdId, device: DeviceId, hash: &[u8; 32]) -> Result<(), PgError> {
+/// Stores the SHA-256 of an access token (only the hash) and when it stops working (Unix ms), inside an open household transaction.
+pub async fn tx_add_token_hash(tx: &Transaction<'_>, household: HouseholdId, device: DeviceId, hash: &[u8; 32], expires_ms: i64) -> Result<(), PgError> {
     let (hh, dev, hash) = (uuid_text(household.as_u128()), uuid_text(device.as_u128()), hash.to_vec());
-    tx.execute("INSERT INTO md_tokens (household_id, token_hash, device_id) VALUES ($1::text::uuid, $2, $3::text::uuid)", &[&hh, &hash, &dev]).await?;
+    tx.execute(
+        "INSERT INTO md_tokens (household_id, token_hash, device_id, expires_ms) VALUES ($1::text::uuid, $2, $3::text::uuid, $4)",
+        &[&hh, &hash, &dev, &expires_ms],
+    )
+    .await?;
     Ok(())
 }
 
@@ -524,18 +524,47 @@ pub async fn tx_attestation(tx: &Transaction<'_>, household: HouseholdId, device
 }
 
 impl PgStore {
-    /// The household an active device belongs to, found from the device id alone (the `device_lookup` policy). `None` for
-    /// an unknown or revoked device, and for an id that more than one household holds.
+    /// The household an active device belongs to, found from the device id alone through `md_device_household` (a SECURITY
+    /// DEFINER function that returns the household id and nothing else). `None` for an unknown or revoked device.
     pub async fn device_household(&self, device: DeviceId) -> Result<Option<HouseholdId>, PgError> {
         let mut client = self.pool.get().await?;
-        let tx = begin_device_lookup(&mut client, device.as_u128()).await?;
-        let dev = uuid_text(device.as_u128());
-        let rows = tx.query("SELECT household_id::text FROM md_devices WHERE device_id = $1::text::uuid AND NOT revoked", &[&dev]).await?;
+        let tx = begin_unscoped(&mut client).await?;
+        let row = tx.query_one("SELECT md_device_household($1::text::uuid)::text", &[&uuid_text(device.as_u128())]).await?;
         tx.commit().await?;
-        match rows.as_slice() {
-            [row] => Ok(Some(HouseholdId::from_u128(id_from_db(row.get(0))?))),
-            _ => Ok(None),
-        }
+        let found: Option<String> = row.get(0);
+        found.map(|h| Ok(HouseholdId::from_u128(id_from_db(&h)?))).transpose()
+    }
+
+    /// The household of an unexpired access token (by its hash) whose device is active: how a restarted server finds the
+    /// session of a token it no longer holds in memory. `md_token_household` returns the household id and nothing else.
+    pub async fn token_household(&self, hash: &[u8; 32], now_ms: i64) -> Result<Option<HouseholdId>, PgError> {
+        let mut client = self.pool.get().await?;
+        let tx = begin_unscoped(&mut client).await?;
+        let row = tx.query_one("SELECT md_token_household($1, $2)::text", &[&hash.as_slice(), &now_ms]).await?;
+        tx.commit().await?;
+        let found: Option<String> = row.get(0);
+        found.map(|h| Ok(HouseholdId::from_u128(id_from_db(&h)?))).transpose()
+    }
+
+    /// Deletes access tokens expired at `now_ms` and refresh tokens that are used or expired, in every household
+    /// (`md_purge_expired_tokens`). Returns `(access tokens, refresh tokens)` deleted.
+    pub async fn purge_expired_tokens(&self, now_ms: i64) -> Result<(u64, u64), PgError> {
+        let mut client = self.pool.get().await?;
+        let tx = begin_unscoped(&mut client).await?;
+        let row = tx.query_one("SELECT access_deleted, refresh_deleted FROM md_purge_expired_tokens($1)", &[&now_ms]).await?;
+        tx.commit().await?;
+        Ok((u64_from_db(row.get(0))?, u64_from_db(row.get(1))?))
+    }
+
+    /// The active owner devices of a household (the order is the database's).
+    pub async fn owner_devices(&self, household: HouseholdId) -> Result<Vec<DeviceId>, PgError> {
+        self.scoped(household, move |tx| {
+            Box::pin(async move {
+                let rows = tx.query("SELECT device_id::text FROM md_devices WHERE role = 'owner' AND NOT revoked", &[]).await?;
+                rows.iter().map(|r| Ok(DeviceId::from_u128(id_from_db(r.get(0))?))).collect()
+            })
+        })
+        .await
     }
 
     /// The attestation evidence of a device as `(outcome, level, detail)`.

@@ -37,6 +37,14 @@ pub const NAMES: &[&str] = &[
 pub struct Empty {}
 
 /// Owner sign-up with a passkey credential.
+///
+/// Formats (md-server `routes::signin`; all binary values are base64, `device_id` is 32 hex digits):
+/// - `device_public_key`: the device's P-256 public key, SEC1 bytes.
+/// - `passkey_credential`: a JSON text `{"credential_id", "public_key", "recovery_codes": [..], "nonce", "assertion"}`;
+///   `nonce` comes from `POST /v1/auth/nonce`, `assertion` is the passkey's signature over the raw nonce bytes.
+/// - `attestation`: a JSON text `{"nonce", "chain": [..]}`, `chain` the leaf-first certificate chain (DER, base64); `nonce`
+///   is a fresh nonce from `POST /v1/auth/nonce` that the phone used as the key-attestation challenge. Any other challenge,
+///   or a nonce already used, is stored as unverified evidence; evidence never blocks enrolment.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnrolOwnerRequest {
     pub device_id: String,
@@ -46,6 +54,11 @@ pub struct EnrolOwnerRequest {
 }
 
 /// Driver join with an in-person invite code.
+///
+/// Formats (md-server `routes::signin`): `invite_code` is the text of the QR code the owner's phone shows
+/// (`InviteResponse.qr_payload`, `mdinv1.<household hex>.<code>`), never the bare code, because a bare code cannot name its
+/// household. `device_public_key` and `attestation` are as in [`EnrolOwnerRequest`]. A household has one live invite at a
+/// time: a new one replaces the old.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnrolDriverRequest {
     pub device_id: String,
@@ -70,6 +83,10 @@ pub struct NonceResponse {
 }
 
 /// Refresh by a device-key signature over a server nonce.
+///
+/// `nonce` is from `POST /v1/auth/nonce` (single use, 5 minutes), `signature` the device key's P-256 signature over the raw
+/// nonce bytes. The request carries the current refresh token as `Authorization: Bearer`, since this body has no token field;
+/// every refusal is the same answer, and a refresh token works once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RefreshRequest {
     pub device_id: String,

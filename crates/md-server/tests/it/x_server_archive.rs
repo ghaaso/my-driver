@@ -303,7 +303,9 @@ async fn server_archive_pg_push() {
     use md_store_pg::{pool::connect, rls::migrate, store::PgStore};
     let url = std::env::var("MD_PG_URL").expect("MD_PG_URL is set when the ignored tests are run");
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let (household, device) = (HouseholdId::from_u128((nanos << 8) | (1 << 127)), DeviceId::from_u128(((nanos << 8) | (1 << 127)) + 1));
+    let mut random = [0u8; 16];
+    getrandom::fill(&mut random).expect("os random");
+    let (household, device) = (HouseholdId::from_u128((nanos << 8) | (1 << 127)), DeviceId::from_u128(u128::from_be_bytes(random) | (1 << 126)));
     let pool = connect(&url, 4).expect("pool");
     migrate(&pool).await.expect("migrate");
     let store = PgStore::new(pool);
