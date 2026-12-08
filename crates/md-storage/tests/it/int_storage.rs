@@ -1,4 +1,4 @@
-//! Owner unit: md-x-int-storage. Tests int_storage_001 to 004 (INTEGRATION-PLAN section 9).
+//! Owner units: md-x-int-storage (001, 003) and md-x-int-storage-fix (002, 004). Tests int_storage_001 to 004 (INTEGRATION-PLAN sections 9 and 16).
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -10,12 +10,16 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use http_body_util::BodyExt;
-use md_archive::objects::HttpBackend;
+use md_archive::objects::{Archive, ArchiveError, HttpBackend, ObjectBackend, ObjectId, ObjectKind, StaticKeys};
+use md_core::ports::{Clock, ClockError};
 use md_storage::{Config, ConfigError, Store, router};
+use md_types::ids::HouseholdId;
+use md_types::time::Timestamp;
 use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 
 const HH: &str = "0123456789abcdef0123456789abcdef";
+const HH_NUM: u128 = 0x0123_4567_89ab_cdef_0123_4567_89ab_cdef;
 
 /// A scratch folder that is removed at the end of the test.
 struct Tmp(PathBuf);
@@ -126,8 +130,8 @@ async fn int_storage_001() {
     assert_eq!(files(&root).len(), 1, "only the empty object is left");
 }
 
-/// int_storage_002: a body that does not hash to the id is 400 and stored nowhere; a non-hex path part is 400 or 404 and
-/// nothing is written outside --dir; bad metadata headers are 400.
+/// int_storage_002: the id is an opaque key, so a body that does not hash to it is stored under it as sent; a non-hex household or
+/// id is 400 or 404 and nothing is written outside --dir; bad metadata headers are 400.
 #[tokio::test]
 async fn int_storage_002() {
     let tmp = Tmp::new();
@@ -138,14 +142,6 @@ async fn int_storage_002() {
     let body = b"the real bytes".to_vec();
     let id = sha_hex(&body);
     let other = sha_hex(b"other bytes");
-
-    // Hash mismatch: the id of other bytes, and an id of zeros.
-    for wrong in [other.as_str(), &"0".repeat(64)] {
-        let uri = format!("/objects/{HH}/{wrong}");
-        assert_eq!(call(&a, "PUT", &uri, &META, &body).await.0, StatusCode::BAD_REQUEST);
-        assert_eq!(call(&a, "GET", &uri, &[], b"").await.0, StatusCode::NOT_FOUND, "nothing stored under the claimed id");
-    }
-    assert_eq!(call(&a, "GET", &format!("/objects/{HH}/{id}"), &[], b"").await.0, StatusCode::NOT_FOUND, "nothing stored under the true id");
 
     // Metadata the archive always sends: missing or non-numeric values are refused, and nothing is stored.
     let uri = format!("/objects/{HH}/{id}");
@@ -186,6 +182,28 @@ async fn int_storage_002() {
     // The good request still works (the refusals did not wedge anything).
     assert_eq!(call(&a, "PUT", &uri, &META, &body).await.0, StatusCode::OK);
     assert_eq!(call(&a, "GET", &uri, &[], b"").await.2, body);
+    assert_eq!(files(&root).len(), 1);
+
+    // Opaque key: a body that does not hash to its id (md-archive sends sealed bytes under the plaintext's hash) is stored as sent,
+    // under the claimed id only: the id of other bytes, and an id of zeros.
+    let sealed = b"sealed bytes, not the plaintext".to_vec();
+    for claimed in [other.clone(), "0".repeat(64)] {
+        let claimed_uri = format!("/objects/{HH}/{claimed}");
+        assert_eq!(call(&a, "GET", &claimed_uri, &[], b"").await.0, StatusCode::NOT_FOUND);
+        assert_eq!(call(&a, "PUT", &claimed_uri, &META, &sealed).await.0, StatusCode::OK);
+        let (status, h, got) = call(&a, "GET", &claimed_uri, &[], b"").await;
+        assert_eq!((status, got), (StatusCode::OK, sealed.clone()));
+        assert_eq!(header(&h, "x-kind"), Some("3"));
+    }
+    assert_eq!(call(&a, "GET", &uri, &[], b"").await.2, body, "the object under the true id is untouched");
+    assert_eq!(call(&a, "GET", &format!("/objects/{HH}/{}", sha_hex(&sealed)), &[], b"").await.0, StatusCode::NOT_FOUND, "nothing is stored under the body's own hash");
+    assert_eq!(files(&root).len(), 3);
+    assert_eq!(files(&tmp.0), {
+        let mut all = files(&root);
+        all.push(tmp.0.join("sentinel.txt"));
+        all.sort();
+        all
+    }, "everything written is under --dir");
 }
 
 /// int_storage_003: /expired lists exactly the objects whose x-delete-after is at or before `now`, as `<household> <id> <kind>`.
@@ -239,87 +257,65 @@ async fn int_storage_003() {
 }
 
 
-/// The requests md-archive's `HttpBackend` makes (`crates/md-archive/src/objects.rs:283-343`), made by hand with the same
-/// URLs, headers and reply handling. md-storage's dev-dependencies cannot name `HouseholdId` or `Timestamp` (md-types is not in
-/// its Cargo.lock entry), so the backend's own methods cannot be called here; see `with_http_backend` below and HANDBACK.md.
-struct Wire {
-    client: reqwest::Client,
-    base: String,
-}
+/// A clock that always says the same time (the archive stamps `created` from it).
+struct FixedClock(Timestamp);
 
-type Fetched = (u32, i64, Option<i64>, Vec<u8>);
-
-impl Wire {
-    fn new(base: &str) -> Self {
-        // The real backend is built the way md-server builds it; doing so also installs the process's rustls provider.
-        HttpBackend::new(base).unwrap();
-        Self { client: reqwest::Client::builder().build().unwrap(), base: base.to_owned() }
-    }
-
-    fn url(&self, household: u128, id: &str) -> String {
-        format!("{}/objects/{household:032x}/{id}", self.base)
-    }
-
-    async fn put(&self, household: u128, id: &str, kind: u32, created: i64, delete_after: Option<i64>, sealed: &[u8]) -> bool {
-        let mut req = self.client.put(self.url(household, id)).header("x-kind", kind).header("x-created", created);
-        if let Some(t) = delete_after {
-            req = req.header("x-delete-after", t);
-        }
-        req.body(sealed.to_vec()).send().await.unwrap().status().is_success()
-    }
-
-    async fn get(&self, household: u128, id: &str) -> Option<Fetched> {
-        let resp = self.client.get(self.url(household, id)).send().await.unwrap();
-        if resp.status() == reqwest::StatusCode::NOT_FOUND {
-            return None;
-        }
-        assert!(resp.status().is_success());
-        let num = |name: &str| resp.headers().get(name).and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok());
-        let (kind, created, delete_after) = (u32::try_from(num("x-kind").unwrap()).unwrap(), num("x-created").unwrap(), num("x-delete-after"));
-        Some((kind, created, delete_after, resp.bytes().await.unwrap().to_vec()))
-    }
-
-    async fn expired(&self, now: i64) -> Vec<String> {
-        let resp = self.client.get(format!("{}/expired?now={now}", self.base)).send().await.unwrap();
-        assert!(resp.status().is_success());
-        resp.text().await.unwrap().lines().filter(|l| !l.is_empty()).map(str::to_owned).collect()
-    }
-
-    async fn delete(&self, household: u128, id: &str) -> bool {
-        let status = self.client.delete(self.url(household, id)).send().await.unwrap().status();
-        status.is_success() || status == reqwest::StatusCode::NOT_FOUND
+impl Clock for FixedClock {
+    fn now(&self) -> Result<Timestamp, ClockError> {
+        Ok(self.0)
     }
 }
 
-/// The HttpBackend's store, read, expired-list and delete round trip against the service at `base`, whose folder is `dir`.
-async fn exercise_wire(base: &str, dir: &Path) {
-    let wire = Wire::new(base);
-    let hh: u128 = 0x0123_4567_89ab_cdef_0123_4567_89ab_cdef;
-    let sealed = b"sealed bytes of a face-check photo".to_vec();
-    let id = sha_hex(&sealed);
+fn keys() -> StaticKeys {
+    StaticKeys([(HH_NUM, [7u8; 32])].into_iter().collect())
+}
 
-    assert_eq!(wire.get(hh, &id).await, None);
-    assert!(wire.put(hh, &id, 8, 1_000, Some(2_000), &sealed).await);
-    assert_eq!(wire.get(hh, &id).await, Some((8, 1_000, Some(2_000), sealed.clone())), "bytes and metadata come back unchanged");
+/// The archive's own put, get and delete through the real `HttpBackend` against the service at `base`, whose folder is `dir`.
+async fn exercise_archive(base: &str, dir: &Path) {
+    let archive = Archive::new(HttpBackend::new(base).unwrap(), keys(), FixedClock(Timestamp::from_unix_millis(1_000)));
+    let hh = HouseholdId::from_u128(HH_NUM);
+    let plain = b"a face-check photo, as the phone sent it".to_vec();
+    let id = ObjectId::of(&plain);
+    let id_hex = sha_hex(&plain);
+    let object_file = dir.join(HH).join(format!("{id_hex}.obj"));
+
+    assert_eq!(archive.get(hh, id).await, Ok(None));
+    let ack = archive.put(hh, id, ObjectKind::FaceCheckPhoto, Some(Timestamp::from_unix_millis(2_000)), &plain).await.unwrap();
+    assert_eq!((ack.id, ack.len), (id, plain.len() as u64));
+    assert_eq!(archive.get(hh, id).await, Ok(Some(plain.clone())), "the unsealed bytes equal what was put");
+    assert_eq!(files(dir), vec![object_file.clone()]);
+
+    // The service holds sealed bytes under the plaintext's hash: the id is only a key, and the plaintext is not on disk.
+    let on_disk = std::fs::read(&object_file).unwrap();
+    let nl = on_disk.iter().position(|b| *b == b'\n').unwrap();
+    let sealed = on_disk[nl + 1..].to_vec();
+    assert_ne!(sha_hex(&sealed), id_hex, "the stored body does not hash to its id");
+    assert!(!sealed.windows(plain.len()).any(|w| w == plain.as_slice()), "the plaintext is not stored");
+
+    // Putting the same bytes again is a no-op acknowledgement.
+    assert!(archive.put(hh, id, ObjectKind::FaceCheckPhoto, Some(Timestamp::from_unix_millis(2_000)), &plain).await.is_ok());
     assert_eq!(files(dir).len(), 1);
 
-    // An object with no deadline, of another kind.
-    let kept_id = sha_hex(b"kept");
-    assert!(wire.put(hh, &kept_id, 3, 5, None, b"kept").await);
-    assert_eq!(wire.get(hh, &kept_id).await, Some((3, 5, None, b"kept".to_vec())));
+    // An object with no deadline, of a keep-forever kind.
+    let kept = b"kept for ever".to_vec();
+    let kept_id = ObjectId::of(&kept);
+    archive.put(hh, kept_id, ObjectKind::FuelPhoto, None, &kept).await.unwrap();
+    assert_eq!(archive.get(hh, kept_id).await, Ok(Some(kept.clone())));
+    assert_eq!(archive.backend().expired(Timestamp::from_unix_millis(2_000)).await.unwrap(), vec![(hh, id, ObjectKind::FaceCheckPhoto)]);
 
-    assert!(wire.expired(1_999).await.is_empty());
-    assert_eq!(wire.expired(2_000).await, vec![format!("{hh:032x} {id} 8")]);
+    // A body changed on disk fails at the reader: the AEAD no longer opens.
+    let mut changed = on_disk.clone();
+    *changed.last_mut().unwrap() ^= 1;
+    std::fs::write(&object_file, &changed).unwrap();
+    assert!(matches!(archive.get(hh, id).await, Err(ArchiveError::Crypto(_))), "a changed body must not open");
+    std::fs::write(&object_file, &on_disk).unwrap();
+    assert_eq!(archive.get(hh, id).await, Ok(Some(plain)), "the original bytes open again");
 
-    // The service refuses bytes that do not hash to the id (the backend reports a failed store); nothing is written.
-    assert!(!wire.put(hh, &sha_hex(b"something else"), 8, 1_000, Some(2_000), &sealed).await);
-    assert_eq!(files(dir).len(), 2);
-
-    assert!(wire.delete(hh, &id).await);
-    assert_eq!(wire.get(hh, &id).await, None);
-    assert!(wire.delete(hh, &id).await, "deleting what is already gone is done");
-    assert!(wire.expired(9_999).await.is_empty());
-    assert_eq!(files(dir).len(), 1);
+    archive.backend().delete(hh, id).await.unwrap();
+    assert_eq!(archive.get(hh, id).await, Ok(None));
+    archive.backend().delete(hh, id).await.unwrap();
+    archive.backend().delete(hh, kept_id).await.unwrap();
+    assert!(files(dir).is_empty());
 }
 
 /// Kills the child process at the end of the test, even when an assertion fails.
@@ -332,9 +328,9 @@ impl Drop for Spawned {
     }
 }
 
-/// int_storage_004: the HttpBackend's requests (see `Wire`) store, read and delete through a running md-storage on
-/// 127.0.0.1:0, in process and then as the real binary; the binary refuses a non-loopback address with exit 1 and a bad command
-/// line with exit 2.
+/// int_storage_004: md-archive's `Archive` over its `HttpBackend` stores, reads back (unsealed bytes equal) and deletes an object
+/// through a running md-storage on 127.0.0.1:0, in process and then as the real binary, and an object whose body was changed on
+/// disk makes `Archive::get` fail; the binary refuses a non-loopback address with exit 1 and a bad command line with exit 2.
 #[tokio::test]
 async fn int_storage_004() {
     // In process.
@@ -344,7 +340,7 @@ async fn int_storage_004() {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let service = router(Arc::new(Store::open(&dir).await.unwrap()));
     let server = tokio::spawn(async move { axum::serve(listener, service).await });
-    exercise_wire(&base, &dir).await;
+    exercise_archive(&base, &dir).await;
     server.abort();
 
     // The binary: the command line is parsed by `Config`, and the process maps its errors to exit codes.
@@ -368,37 +364,5 @@ async fn int_storage_004() {
     BufReader::new(child.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
     let addr = line.trim().strip_prefix("md-storage listening on ").unwrap_or_else(|| panic!("unexpected first line {line:?}"));
     assert!(addr.starts_with("127.0.0.1:"), "{addr}");
-    exercise_wire(&format!("http://{addr}"), &dir2).await;
-}
-
-/// The same round trip through the real `HttpBackend`. Disabled (`cfg(any())` compiles nothing): it needs `md-types` among
-/// md-storage's dev-dependencies, which changes md-storage's entry in Cargo.lock, a file this unit does not own. To enable it,
-/// add `md-types.workspace = true` to `[dev-dependencies]`, add `"md-types",` to the md-storage entry of Cargo.lock, replace
-/// `cfg(any())` by `cfg(all())` and call `with_http_backend::exercise(&base, &dir)` from `int_storage_004`.
-#[cfg(any())]
-mod with_http_backend {
-    use md_archive::objects::{ObjectBackend, ObjectId, ObjectKind, StoredObject};
-    use md_types::ids::HouseholdId;
-    use md_types::time::Timestamp;
-
-    pub async fn exercise(base: &str, dir: &std::path::Path) {
-        let backend = super::HttpBackend::new(base).unwrap();
-        let hh = HouseholdId::from_u128(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef);
-        let sealed = b"sealed bytes of a face-check photo".to_vec();
-        let id = ObjectId::of(&sealed);
-        let object = StoredObject {
-            kind: ObjectKind::FaceCheckPhoto,
-            created: Timestamp::from_unix_millis(1_000),
-            delete_after: Some(Timestamp::from_unix_millis(2_000)),
-            sealed,
-        };
-        assert_eq!(backend.get(hh, id).await, Ok(None));
-        backend.put(hh, id, object.clone()).await.unwrap();
-        assert_eq!(backend.get(hh, id).await.unwrap(), Some(object.clone()));
-        assert_eq!(backend.expired(Timestamp::from_unix_millis(2_000)).await.unwrap(), vec![(hh, id, ObjectKind::FaceCheckPhoto)]);
-        assert!(backend.put(hh, ObjectId::of(b"something else"), object).await.is_err());
-        backend.delete(hh, id).await.unwrap();
-        assert_eq!(backend.get(hh, id).await, Ok(None));
-        assert!(super::files(dir).is_empty());
-    }
+    exercise_archive(&format!("http://{addr}"), &dir2).await;
 }

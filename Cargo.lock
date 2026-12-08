@@ -1877,6 +1877,8 @@ dependencies = [
  "hex",
  "http-body-util",
  "md-archive",
+ "md-core",
+ "md-types",
  "reqwest",
  "serde",
  "serde_json",
