@@ -2,16 +2,16 @@
 
 # My Driver: privacy, consent, retention and data-protection law (design paper, P28)
 
-This paper covers machinery only (X1): no screen is designed. The learner P28 (session fa0c8a49) made the decisions. A successor wrote them up and changed none of them. The decisions are in `.harness\P28-STATE.md` (D1-D9, RL1-RL11, PRV-001 to PRV-028, the risks and the proposals). Where this paper connects two decisions or a decision to a source line, the link is marked *inferred* and adds no new choice. Every legal point comes from the learner's study. It is not legal advice, and it is carried as an open legal risk with its certainty (Appendix D).
+This paper covers machinery only (X1): no screen is designed. The learner P28 (session fa0c8a49) made the decisions. A successor wrote them up and changed none of them. The decisions are in `archive\.harness\P28-STATE.md` (D1-D9, RL1-RL11, PRV-001 to PRV-028, the risks and the proposals). Where this paper connects two decisions or a decision to a source line, the link is marked *inferred* and adds no new choice. Every legal point comes from the learner's study. It is not legal advice, and it is carried as an open legal risk with its certainty (Appendix D).
 
 **Keys used in citations**
 
 | Key | File |
 |---|---|
-| ST | `.harness\P28-STATE.md` (the decision record; `ST:L<n>`) |
+| ST | `archive\.harness\P28-STATE.md` (the decision record; `ST:L<n>`) |
 | LR | `docs\learning\P28-learning-record.md`. `H<n>` is item n of "What I now hold" (H1 = LR:L28, so Hn = LR:L(27+n)). `[n]` is resource row n (LR:L(11+n)) |
 | TL | `docs\plan\product-timeline.md` (the user's words: §1.1 L17, §3.0 L67-93) |
-| EI | `docs\scout\ems-feature-inventory.md` |
+| EI | `archive\docs\scout\ems-feature-inventory.md` |
 | ML | `docs\research\market-landscape.md` |
 | PL | `docs\product\EMS-PORT-LEDGER.md` (DONE 2026-12-05 16:33:49) |
 | GS | `docs\product\EMS-GAP-SCAN.md` (DONE 2026-12-05 15:04) |

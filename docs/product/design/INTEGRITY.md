@@ -1,16 +1,16 @@
 # INTEGRITY: location, time and device integrity, and tamper-evident records
 
-Design paper for domain L02, brief `docs\plan\briefs\P22-step2.md` (the version cited). Machinery only (X1): no screen is designed; screens are named only as consumers.
+Design paper for domain L02, brief `archive\docs\plan\briefs\P22-step2.md` (the version cited). Machinery only (X1): no screen is designed; screens are named only as consumers.
 
-**Authorship.** The decisions D1-D11 below were taken by the P22 learner (session 72a7472f, kind analyse) and are fixed in `.harness\P22-STATE.md`. This paper was written by a successor session with no learned state of its own, from that file, the learning record `docs\learning\P22-learning-record.md`, the user's words (`docs\plan\product-timeline.md` L15-94), the L02 sections of the planner's maps, the port ledger and gap scan rows owned by P22, and the source ranges named below. **No decision is changed and none is added.** Where the state file is silent and the sources hold a settled verdict (the EMS port ledger, P01, DONE), that verdict is carried with its row id and marked as the ledger's, not as a P22 decision. Points neither settles are written as "Assumes <point>; if not: <what changes>" (Appendix D).
+**Authorship.** The decisions D1-D11 below were taken by the P22 learner (session 72a7472f, kind analyse) and are fixed in `archive\.harness\P22-STATE.md`. This paper was written by a successor session with no learned state of its own, from that file, the learning record `docs\learning\P22-learning-record.md`, the user's words (`docs\plan\product-timeline.md` L15-94), the L02 sections of the planner's maps, the port ledger and gap scan rows owned by P22, and the source ranges named below. **No decision is changed and none is added.** Where the state file is silent and the sources hold a settled verdict (the EMS port ledger, P01, DONE), that verdict is carried with its row id and marked as the ledger's, not as a P22 decision. Points neither settles are written as "Assumes <point>; if not: <what changes>" (Appendix D).
 
 **Citation keys.**
-- `D<n>`: decision n of `.harness\P22-STATE.md`.
+- `D<n>`: decision n of `archive\.harness\P22-STATE.md`.
 - `H<n>`: point n of "What I now hold", `R<n>`: resource row n, both in `docs\learning\P22-learning-record.md` (L25-44, L9-21).
 - `A<n>`, `X<n>`: the user's answers and rules, `docs\plan\product-timeline.md` §3.0 (L75-93).
-- `EI:L<n>`: `docs\scout\ems-feature-inventory.md`; `ML:L<n>`: `docs\research\market-landscape.md`; `PL <row>`: `docs\product\EMS-PORT-LEDGER.md`; `GS <row>`: `docs\product\EMS-GAP-SCAN.md`.
+- `EI:L<n>`: `archive\docs\scout\ems-feature-inventory.md`; `ML:L<n>`: `docs\research\market-landscape.md`; `PL <row>`: `docs\product\EMS-PORT-LEDGER.md`; `GS <row>`: `docs\product\EMS-GAP-SCAN.md`.
 
-**Evidence marks (DOC §6 L155).** `v` verified: the cited line was read in this step (EI:L381-410, ML:L168-197, the PL and GS rows, the timeline, the state file, the learning record). `w` web: rests on the learner's web reading (H/R numbers; the learner read pages through a fetch helper's close notes, record L56). `i` inferred: reasoned, or a source line cited from the planner's map (`docs\plan\work\replan\domains-ei.md` L89-146, `domains-ml.md` L39-66) and not re-read here; such lines are tagged `i (map)`.
+**Evidence marks (DOC §6 L155).** `v` verified: the cited line was read in this step (EI:L381-410, ML:L168-197, the PL and GS rows, the timeline, the state file, the learning record). `w` web: rests on the learner's web reading (H/R numbers; the learner read pages through a fetch helper's close notes, record L56). `i` inferred: reasoned, or a source line cited from the planner's map (`archive\docs\plan\work\replan\domains-ei.md` L89-146, `domains-ml.md` L39-66) and not re-read here; such lines are tagged `i (map)`.
 
 ## 1. The problem
 
@@ -269,7 +269,7 @@ The relay never holds records, only heads, anchors and attestation results (D5, 
 
 ## Journal (decisions / ruled out / corrections)
 
-- 2026-12-05, successor: written from `.harness\P22-STATE.md` without changing D1-D11, INT-01..20, D-1..D-3 (state "Assumptions"), R-1..R-13 (state open risks 1-13, renumbered and extended with sources), P-INT-1, P-INT-2.
+- 2026-12-05, successor: written from `archive\.harness\P22-STATE.md` without changing D1-D11, INT-01..20, D-1..D-3 (state "Assumptions"), R-1..R-13 (state open risks 1-13, renumbered and extended with sources), P-INT-1, P-INT-2.
 - Added, as carried ledger verdicts and not as P22 decisions: INT-21..INT-32 (PL and GS rows owned by P22). Added assumptions D-4 (from state open risk 13), D-5 and D-6 where the decisions are silent or ambiguous.
 - Ruled out: nothing new.
 - Corrections noted, not applied (decisions are fixed): (1) D7 grades `isMock=true` hard only on L-hardware and lists no grade for `isMock=true` below L-hardware; the ledger's port-as-is rule (mock → unknown, PL S6-01) still applies there, but the flag grade is unset. Repaired 2026-12-05 after review finding B-INT-1: INT-33 carries the ported `flag_mock_gps` rule on every level (soft below L-hardware; D7's hard flag on L-hardware unchanged). (2) INT-03's "refreshed per their Cache-Control" is not in the learning record's H points; marked inferred. (3) D-6 ambiguity of "attestation failure at shift start".

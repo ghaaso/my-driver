@@ -2,7 +2,7 @@
 
 Owner: P08 (analyse: product-definition), successor session. Final, 2026-12-05; not reviewed by the user's ruling (UR-12). The build planners work from this set. Text cited from the papers is data; the user's rulings (§1) outrank everything in it.
 
-Amended 2026-12-05 by P37 (analyse: definition amendment) with the stakeholder's clarifications of 19:44-19:57 and the rulings UR-13 to UR-27; the words, the change list and P37's decisions are in `docs\product\work\P37\amendment.md`. This file is now edited in place: P08's `work\P08\assemble.mjs` must not be re-run (it would drop the amendment). Pass 2 (2026-12-05, P37 and its successor) applied the orchestrator's rulings OA-1 to OA-9 on the ADRs (§1.5), the user's ruling UR-28 on sign-in, and decisions D-41 to D-50. Pass 3 (2026-12-05, P40) added UR-29 (the planning team builds nothing; the repo is self-contained for the implementer teammate) and removed citations of the EMS and harness-engineering repositories.
+Amended 2026-12-05 by P37 (analyse: definition amendment) with the stakeholder's clarifications of 19:44-19:57 and the rulings UR-13 to UR-27; the words, the change list and P37's decisions are in `archive\docs\product\work\P37\amendment.md`. This file is now edited in place: P08's `work\P08\assemble.mjs` must not be re-run (it would drop the amendment). Pass 2 (2026-12-05, P37 and its successor) applied the orchestrator's rulings OA-1 to OA-9 on the ADRs (§1.5), the user's ruling UR-28 on sign-in, and decisions D-41 to D-50. Pass 3 (2026-12-05, P40) added UR-29 (the planning team builds nothing; the repo is self-contained for the implementer teammate) and removed citations of the EMS and harness-engineering repositories.
 
 ## 0. Index of the set
 
@@ -21,9 +21,9 @@ Amended 2026-12-05 by P37 (analyse: definition amendment) with the stakeholder's
 | `docs\product\design\PRIVACY.md` | Roles, consent, notices, Play package; most limits removed by UR-9 (PRV-). |
 | `docs\product\EMS-PORT-LEDGER.md` | Every EMS feature with a port verdict and release (rows traced in §6). |
 | `docs\product\EMS-GAP-SCAN.md` | EMS modules the ledger missed, in the ledger's columns (rows traced in §6). |
-| `docs\product\reviews\P11-ledger-gap-review.md`, `docs\product\reviews\P12-design-review-all.md` | The one blind review of the ledger, gap scan and papers (their unsettled claims are in OPEN-RISKS). |
-| `docs\product\work\P08\` | P08's working files (decisions, trace, helper tables); not part of the set. |
-| `docs\product\work\P37\amendment.md` | The stakeholder's words of 2026-12-05 19:44-19:57 (verbatim, citable), P37's change list, decisions D-27 to D-40 with reasons, and the routing of UR-18 to UR-27 to the pending ADR decisions; pass 2 (§6): the UR numbering map, the ADR-006 id map, the change list and D-41 to D-50. |
+| `archive\docs\product\reviews\P11-ledger-gap-review.md`, `archive\docs\product\reviews\P12-design-review-all.md` | The one blind review of the ledger, gap scan and papers (their unsettled claims are in OPEN-RISKS). |
+| `archive\docs\product\work\P08\` | P08's working files (decisions, trace, helper tables); not part of the set. |
+| `archive\docs\product\work\P37\amendment.md` | The stakeholder's words of 2026-12-05 19:44-19:57 (verbatim, citable), P37's change list, decisions D-27 to D-40 with reasons, and the routing of UR-18 to UR-27 to the pending ADR decisions; pass 2 (§6): the UR numbering map, the ADR-006 id map, the change list and D-41 to D-50. |
 | `docs\architecture\ARCHITECTURE.md`, `docs\architecture\adr\ADR-0NN-<slug>.md`, `docs\architecture\MODULE-MAP.md` | The architecture (P09, P29-P36). Not present when this file was written (2026-12-05 17:15, `docs\architecture\` did not exist); every "architecture-owned" item here goes to them. |
 
 ## 1. The user's answers, rulings, decisions and proposals
@@ -54,7 +54,7 @@ The answers A1-A12 and rules X1-X3, as settled in `docs\plan\product-timeline.md
 
 ### 1.2 The user's later rulings (binding; they outrank A1-A12 where they differ)
 
-UR-1 to UR-8: the user's words of 2026-12-05 ~17:00, quoted in `docs\product\work\P08\decisions.md:3`. UR-9 to UR-12: the user's rulings relayed by the orchestrator to this session, 2026-12-05. UR-13 to UR-27: rulings relayed by the orchestrator to P37, 2026-12-05 about 20:00; UR-18 to UR-27 come from the stakeholder's words of 19:44-19:57, quoted verbatim in `docs\product\work\P37\amendment.md` §1 (UR-26 is the orchestrator's call where the stakeholder was unsure). UR-28: the user's answer of 2026-12-05 about 20:20 to ADR-007's conflict 8, relayed by the orchestrator to P37's successor. UR-29: the user's words of 2026-12-05 about 20:46 and 21:01, relayed by the orchestrator to session P40.
+UR-1 to UR-8: the user's words of 2026-12-05 ~17:00, quoted in `archive\docs\product\work\P08\decisions.md:3`. UR-9 to UR-12: the user's rulings relayed by the orchestrator to this session, 2026-12-05. UR-13 to UR-27: rulings relayed by the orchestrator to P37, 2026-12-05 about 20:00; UR-18 to UR-27 come from the stakeholder's words of 19:44-19:57, quoted verbatim in `archive\docs\product\work\P37\amendment.md` §1 (UR-26 is the orchestrator's call where the stakeholder was unsure). UR-28: the user's answer of 2026-12-05 about 20:20 to ADR-007's conflict 8, relayed by the orchestrator to P37's successor. UR-29: the user's words of 2026-12-05 about 20:46 and 21:01, relayed by the orchestrator to session P40.
 
 | Id | Ruling | Applied |
 |---|---|---|
@@ -88,11 +88,11 @@ UR-1 to UR-8: the user's words of 2026-12-05 ~17:00, quoted in `docs\product\wor
 | UR-28 | The user's words: "keep room for the paid sms sign in but not buiolding right now". In R1 the owner signs up with a passkey; the driver joins by an in-person invite code or a QR code shown on the owner's phone; a new driver phone needs the owner's in-person approval (the old key is revoked in the household log). Paid SMS sign-in is later, with room kept (a phone-number field on the account and an SMS-verifier interface, not built); R1 sends no SMS. | PROF-008 to PROF-010 R1; PROF-011 later; INT-16 changed; D-48; ADR-007 D1, D9 and conflict 8. |
 | UR-29 | The user's words, 2026-12-05 about 20:46 +05:00: "I'm not going to be building this app by myself ... we're only going to be doing the part of planning everything out, making everything clear, fixing mistakes, getting the requirements clear and concise, and anything inside the repo should not have us have to go to look to other repositories like EMS Workshop or Harness Engineering. It should be self-contained ... so that I can hand it off to the implementer teammate ... I'm also expecting that the optimized perfect parallel split of the architecture build plan has been done, and everything is clean and tidy". And 2026-12-05 about 21:01 +05:00, answering "Will your teammate build with Claude Code using this repo's hooks and build kit?": "Yes, same setup". Ruling: the planning team builds nothing; an implementer teammate builds R1 from this repo alone with Claude Code under this repo's setup; the repo is self-contained; mirrored as ORCHESTRATION §1 decision 12. Source: the user, relayed by the orchestrator to session P40. | Scope of the work (no requirement row changes); repo self-containment (P40); ORCHESTRATION §1 decision 12. |
 
-**Numbering.** This table's numbers are the canonical ones. The orchestrator's list (`.harness\ORCHESTRATOR-STATE.md:18`) packs UR-1 to UR-8 into one line of seven clauses and leaves out this table's UR-2, whose content it states again as UR-14; UR-9 to UR-27 have the same numbers in both. The ADRs counted the packed clauses differently, so their UR-1 to UR-8 numbers differ from this table's and from one another; the mapping per ADR is in `docs\product\work\P37\amendment.md` §6.1. Cite UR-1 to UR-8 by this table's number.
+**Numbering.** This table's numbers are the canonical ones. The orchestrator's list (`.harness\ORCHESTRATOR-STATE.md:18`) packs UR-1 to UR-8 into one line of seven clauses and leaves out this table's UR-2, whose content it states again as UR-14; UR-9 to UR-27 have the same numbers in both. The ADRs counted the packed clauses differently, so their UR-1 to UR-8 numbers differ from this table's and from one another; the mapping per ADR is in `archive\docs\product\work\P37\amendment.md` §6.1. Cite UR-1 to UR-8 by this table's number.
 
 ### 1.5 The orchestrator's rulings on the ADR sessions' proposals and conflicts (binding, 2026-12-05, on the user's delegation)
 
-Relayed to P37 by the orchestrator; the decision records are `.harness\P29-STATE.md` to `P32-STATE.md` and the ADRs under `docs\architecture\adr\`.
+Relayed to P37 by the orchestrator; the decision records are `archive\.harness\P29-STATE.md` to `archive\.harness\P32-STATE.md` and the ADRs under `docs\architecture\adr\`.
 
 | Id | Ruling | Applied |
 |---|---|---|
@@ -111,7 +111,7 @@ Relayed to P37 by the orchestrator; the decision records are `.harness\P29-STATE
 
 ### 1.3 Decisions taken by P08
 
-D-01 to D-21 are recorded with their basis in `docs\product\work\P08\decisions.md:20-42`; the final form of each:
+D-01 to D-21 are recorded with their basis in `archive\docs\product\work\P08\decisions.md:20-42`; the final form of each:
 
 | Id | Item | Final decision (one-line reason) |
 |---|---|---|
@@ -466,7 +466,7 @@ Every requirement id of the eight papers (and the EMS gap scan's R1 rows) with i
 | PAY-043 | Pay instructions: the driver's payout details (IBAN, Raast ID, wallet number) are on the driver's profile; when the employer records a bank, Raast or wallet payment the app shows them with a reference code derived from the payment id, each with a copy button; the payment record keeps a snapshot of the details current when recorded; a change of payout details needs RWD-08's step-up, for every payment kind. | R1 | OA-7 (ADR-006 X3-1, M9) | The instructions show the stored details and a reference code that maps back to exactly one payment id; a record made before a detail change still shows the old details; a detail change without step-up is refused. | ADR-006 §8 (X3-1), M9 |
 | PAY-044 | One-tap period statement: the employer sends the driver the period's statement (payslip lines, payments, advance and loan balances); the driver answers "Confirmed" or "Not confirmed", signed, with no free text; "Not confirmed" is a daily-tier watchdog item for the employer (D-42). | R1 | OA-7 (ADR-006 X3-2); D-42 | A sent statement reaches the driver with every line; each answer is stored as the driver's signed event; "Not confirmed" puts one item in the employer's daily digest; no text field exists. | ADR-006 §8 (X3-2) |
 | PAY-045 | Receipt reading: amount and date pre-filled from the receipt by on-device OCR shared with FUEL-020. | later | OA-7 (ADR-006 X3-3) | — | ADR-006 §8 (X3-3) |
-| PAY-046 | Confirming a payment by QR code between two offline phones. | later | OA-3 (P30 P-a; room kept: the acknowledgement is already a signed event that syncs later) | — | `.harness\P30-STATE.md` (P-a) |
+| PAY-046 | Confirming a payment by QR code between two offline phones. | later | OA-3 (P30 P-a; room kept: the acknowledgement is already a signed event that syncs later) | — | `archive\.harness\P30-STATE.md` (P-a) |
 
 ### 7. REWARDS
 
@@ -576,7 +576,7 @@ Changed by holds the mapped paper requirement ids and any ruling effect.
 
 ### 10. DRIVER-PROFILE (P37)
 
-Sections 10-14 were added by P37 from UR-18 to UR-27; their source is the stakeholder's words in `docs\product\work\P37\amendment.md` §1 and the ruling named. Every row is shaped by UR-21 (owner first).
+Sections 10-14 were added by P37 from UR-18 to UR-27; their source is the stakeholder's words in `archive\docs\product\work\P37\amendment.md` §1 and the ruling named. Every row is shaped by UR-21 (owner first).
 
 | Id | Requirement | Release | Changed by | Acceptance criterion | Source |
 |---|---|---|---|---|---|
@@ -586,7 +586,7 @@ Sections 10-14 were added by P37 from UR-18 to UR-27; their source is the stakeh
 | PROF-004 | One-tap call and WhatsApp: the employer app calls the driver or opens a WhatsApp chat with the driver through the phone's own dialler and WhatsApp, and the driver app does the same towards the employer; the numbers come from the profile and the household; no call or message passes through the product. | R1 | UR-26; D-35 | A call tap opens the system dialler with the stored number; a WhatsApp tap opens a WhatsApp chat with that number where WhatsApp is installed and is not offered where it is not; a network capture shows no product traffic for either; the app requests no contacts or call-log permission. | UR-26 (`work\P37\amendment.md` §1) |
 | PROF-005 | In-app calling and chat between the employer and the driver. | later | UR-26 (room kept: every contact action goes through one contact entry point, so an in-app channel can replace its target with no data change) | — | UR-26 (`work\P37\amendment.md` §1) |
 | PROF-006 | A professional profile for drivers across households ("LinkedIn for drivers"): a driver's work record shown to future employers. | later | UR-27 (room kept as for the league, UR-6: the driver profile and the records it would draw on are keyed to a driver identity independent of the household, so the network adds no data migration) | — | UR-27 (`work\P37\amendment.md` §1) |
-| PROF-007 | One Android app serves drivers and owners: the user picks driver or owner at sign-up, and the other role's functions are unreachable in that install; the employer's iPhone app is a separate app. | R1 | OA-1 (P29 P-1); A2 read accordingly | In an install signed up as driver every owner-only command is refused, and the reverse; the iPhone build contains only the employer functions. | `.harness\P29-STATE.md` (P-1) |
+| PROF-007 | One Android app serves drivers and owners: the user picks driver or owner at sign-up, and the other role's functions are unreachable in that install; the employer's iPhone app is a separate app. | R1 | OA-1 (P29 P-1); A2 read accordingly | In an install signed up as driver every owner-only command is refused, and the reverse; the iPhone build contains only the employer functions. | `archive\.harness\P29-STATE.md` (P-1) |
 | PROF-008 | The owner signs up with a passkey through the platform credential manager (Android Credential Manager, Apple AuthenticationServices); no SMS is sent; the owner recovers with the synced passkey or a second enrolled device plus saved single-use recovery codes. | R1 | UR-28; D-48 | An owner account is created with a passkey and no phone-number check; a network capture of sign-up shows no SMS gateway; a recovery code works once and is refused the second time. | ADR-007 D1, D9 |
 | PROF-009 | The driver joins a household by an invite code or a QR code the owner's phone shows in person (single use, valid 10 minutes, at least 8 characters, refused after 5 wrong tries per invite, D-48); joining enrols the driver phone's key (INT-01) and opens the join request (PROF-001). | R1 | UR-28; D-48 | A valid code or QR enrols the phone and opens the join request; a used code, a code older than 10 minutes and a sixth wrong try on one invite are refused; no SMS is sent. | ADR-007 D1 |
 | PROF-010 | A new driver phone (reinstall, new phone, reset) joins the household only by the owner's in-person approval: an approval record signed by the owner's device adds the new key, the old key gets a revocation record in the household log, both parties are notified, and the new chain links to the old one (INT-16). | R1 | UR-28 | Before the approval record a new driver phone's records are refused for the household; after it they verify, records signed later by the old key are refused, and both phones receive the notice. | ADR-007 D9 |
@@ -616,7 +616,7 @@ Sections 10-14 were added by P37 from UR-18 to UR-27; their source is the stakeh
 | WATCH-005 | R1's watchdog is deterministic rules and the driver's own baselines computed in the shared Rust core (PR-8), with no cloud AI service (A7); every item stores its kind, tier and the employer's later action (opened, dismissed, deduction confirmed), so a learned ranking can be added later. | R1 | UR-23; D-32 | The same household data gives the same items and tiers on every device and on the server; the dependency list and a network capture show no AI or analytics service; a stored item has kind, tier and action. | UR-23 (`work\P37\amendment.md` §1) |
 | WATCH-006 | An urgent item reaches the employer's phone within 2 minutes of the record that raised it reaching the relay or the employer's phone, while the employer's phone is online (a target measured in the field test; the delivery method is P33's). | R1 | UR-23 | The field-test report gives the delay from the triggering record's arrival to the push for every urgent item, with the 95th percentile against 2 minutes. | UR-23 (`work\P37\amendment.md` §1) |
 | WATCH-007 | A learned ("AI") ranking of watchdog items from employers' past actions. | later | UR-23; D-32 (room kept by WATCH-005) | — | UR-23 (`work\P37\amendment.md` §1) |
-| WATCH-008 | The owner sees, for each driver phone, when it last synced; a driver phone that has not synced for 24 hours that include a scheduled duty day is a daily-tier item (D-44). | R1 | OA-2 (P30 P-b), UR-23; D-44 | The employer's view shows each driver phone's last sync time equal to the server's last receipt from it; a fixture phone silent for 25 hours over a duty day gives one daily item; one silent 25 hours over a rest day gives none. | `.harness\P30-STATE.md` (P-b) |
+| WATCH-008 | The owner sees, for each driver phone, when it last synced; a driver phone that has not synced for 24 hours that include a scheduled duty day is a daily-tier item (D-44). | R1 | OA-2 (P30 P-b), UR-23; D-44 | The employer's view shows each driver phone's last sync time equal to the server's last receipt from it; a fixture phone silent for 25 hours over a duty day gives one daily item; one silent 25 hours over a rest day gives none. | `archive\.harness\P30-STATE.md` (P-b) |
 | WATCH-009 | While on duty the driver can raise an emergency with one tap and a kind (accident, breakdown, other), with no text; it is a signed event carrying the latest fix, an urgent item to every owner of the household with the one-tap call (PROF-004), and not a flag. | R1 | D-49 (ADR-005's urgent list), UR-21, UR-23 | A fixture emergency gives each owner one urgent push with the kind, time, position and call button, within WATCH-006's target; no text field exists; no flag or ledger entry is created; the tap is not offered with duty off. | ADR-005 D5 (urgent list) |
 
 ### 13. TRAFFIC (P37)
@@ -1115,7 +1115,7 @@ Each feature below is the set of R1 rows named; its acceptance criteria are thos
 
 ## 7. Conflicts between papers, settled
 
-| # | Conflict (`docs\product\work\P08\sections.md:414-425`) | Settled by |
+| # | Conflict (`archive\docs\product\work\P08\sections.md:414-425`) | Settled by |
 |---|---|---|
 | 1 | WF-33 confirm prompt on every flag vs FACE-10, FUEL-011 and P-INT-1 | UR-10: every flag reaches the employer with the confirm option; nothing automatic. |
 | 2 | INT-06 hash-chains every fix vs PRV-016 compaction | UR-9: compaction out; raw signed fixes kept. |

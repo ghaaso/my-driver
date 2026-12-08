@@ -1,16 +1,16 @@
 # Hand-over feed: design and record (session 09, build-invariant)
 
-Written 2026-12-05 by session 09 (Sonnet, high). Brief: `docs\plan\briefs\09-handover-feed.md`. Design source: `docs\plan\session-timeline.md` Part 2 §2.6. **This hook is not a PROVEN component**: it is built only because the user asked for it in words (RULES K18). Nothing in it has run live; session 10 checks it blind and live.
+Written 2026-12-05 by session 09 (Sonnet, high). Brief: `archive\docs\plan\briefs\09-handover-feed.md`. Design source: `docs\plan\session-timeline.md` Part 2 §2.6. **This hook is not a PROVEN component**: it is built only because the user asked for it in words (RULES K18). Nothing in it has run live; session 10 checks it blind and live.
 
 ## 1. What was built, and where it is
 
 | File | State |
 |---|---|
-| `.claude\hooks\handover-feed.mjs` (hook) | **Staged, not placed.** The app refused session 09's first write under `.claude\hooks\` ("This session only shares the folder, so it can't edit them"); the refusal was final and nothing was retried another way. Staged at `docs\plan\staged\handover\.claude\hooks\handover-feed.mjs`. |
+| `.claude\hooks\handover-feed.mjs` (hook) | **Staged, not placed.** The app refused session 09's first write under `.claude\hooks\` ("This session only shares the folder, so it can't edit them"); the refusal was final and nothing was retried another way. Staged at `archive\docs\plan\staged\handover\.claude\hooks\handover-feed.mjs`. |
 | `.claude\hooks\handover-feed.test.mjs` (test) | Staged beside it. |
 | `docs\harness\HANDOVER-TEMPLATE.md` | Written in place. |
-| `docs\plan\staged\settings.proposed.json` + `settings-merge-note.md` | Staged (session 03's merge note kept as `settings-merge-note.session03.md`). |
-| `docs\plan\staged\handover\PLACEMENT.md`, `settings.rollback.json` | Staged: manifest with order and rollback; the live settings as they were. |
+| `archive\docs\plan\staged\settings.proposed.json` + `settings-merge-note.md` | Staged (session 03's merge note kept as `settings-merge-note.session03.md`). |
+| `archive\docs\plan\staged\handover\PLACEMENT.md`, `settings.rollback.json` | Staged: manifest with order and rollback; the live settings as they were. |
 | `docs\harness\HANDOVER-FEED.md` | This record. |
 
 One Node ES module (standard library only), registered twice: PostToolUse `Write|Edit` (recorder) and SessionStart `clear` (feed). Root is derived from the script's own location (`..\..`), so a placed copy finds `.harness\ORCHESTRATOR-STATE.md` and `.claude\logs\`; the test copies the hook into a temporary project for the same reason.
@@ -39,7 +39,7 @@ Line numbers are in `handover-feed.mjs` as hashed in §6.
 | Every decision logged to `handover-feed.jsonl` with time, `session_id`, `session_title`, source, decision, reason | `rec` L98-103; skips L104-105, L119; not-loaded L55; fed L143 |
 | Template: `docs\harness\HANDOVER-TEMPLATE.md` (fields, at most 6,000 characters, no copied contents, `Session <8>` line update, title set before the hand-over) | the template file |
 | Tests: correct feed, each failure, each non-orchestrator case, the recorder | `handover-feed.test.mjs`, §4 |
-| Settings staged: exact two entries, no `bash`, JSON by Write/Edit, SHA-256 of both files in the merge note | `docs\plan\staged\settings.proposed.json`, `settings-merge-note.md` |
+| Settings staged: exact two entries, no `bash`, JSON by Write/Edit, SHA-256 of both files in the merge note | `archive\docs\plan\staged\settings.proposed.json`, `settings-merge-note.md` |
 
 ### Choices the brief left open (all within "build exactly this, nothing more")
 
@@ -89,15 +89,15 @@ Not tested here: any real app behaviour (see §7).
 
 | File | SHA-256 | Bytes |
 |---|---|---|
-| `docs\plan\staged\handover\.claude\hooks\handover-feed.mjs` | `C2F8D234B3DCDE793D84A33F0051A825C4839D9A1F4EA8D25FBD911BBC1356B5` | 9976 |
-| `docs\plan\staged\handover\.claude\hooks\handover-feed.test.mjs` | `FBA2BFEB63B4326CAC83FB71958BDF22765B231296E9366BD92B32F13FEFD547` | 18400 |
+| `archive\docs\plan\staged\handover\.claude\hooks\handover-feed.mjs` | `C2F8D234B3DCDE793D84A33F0051A825C4839D9A1F4EA8D25FBD911BBC1356B5` | 9976 |
+| `archive\docs\plan\staged\handover\.claude\hooks\handover-feed.test.mjs` | `FBA2BFEB63B4326CAC83FB71958BDF22765B231296E9366BD92B32F13FEFD547` | 18400 |
 | `docs\harness\HANDOVER-TEMPLATE.md` | `5B4FB07D2FF4BC33EA20801C9E8C2F5C9E9B9AE94152583808FA3A52656F3BE8` | 3067 |
-| `docs\plan\staged\settings.proposed.json` (staged for `.claude\settings.json`) | `E175FD809556E4CD617DCDA740614AF76817DB5D8A8DAFFE1E9FA6347E320E55` | 4571 |
+| `archive\docs\plan\staged\settings.proposed.json` (staged for `.claude\settings.json`) | `E175FD809556E4CD617DCDA740614AF76817DB5D8A8DAFFE1E9FA6347E320E55` | 4571 |
 | `.claude\settings.json` (live; the file I started from; not written by me) | `79DC73B5D29DBD6192AA94B63368DB2E70596EB2A926AA0EC0D6F19D58C3FFDF` | 4103 |
-| `docs\plan\staged\handover\settings.rollback.json` (copy of the live file) | `79DC73B5D29DBD6192AA94B63368DB2E70596EB2A926AA0EC0D6F19D58C3FFDF` | 4103 |
-| `docs\plan\staged\settings-merge-note.md` | `E24FDF6F5B4819FF40334079C8A3F1910179B4069CAD3ECDF6F6A54C40E63AA4` | 1959 |
-| `docs\plan\staged\settings-merge-note.session03.md` (session 03's note, unchanged) | `721B41685B30C72FA508D52F12C35F2D8F744AF8C750CE5BC3FA85E4B1F4C815` | 2022 |
-| `docs\plan\staged\handover\PLACEMENT.md` | `6621246987A618D13341C9108BEE9661293DA87063A8E167DEE3F0C36A8F8E29` | 2844 |
+| `archive\docs\plan\staged\handover\settings.rollback.json` (copy of the live file) | `79DC73B5D29DBD6192AA94B63368DB2E70596EB2A926AA0EC0D6F19D58C3FFDF` | 4103 |
+| `archive\docs\plan\staged\settings-merge-note.md` | `E24FDF6F5B4819FF40334079C8A3F1910179B4069CAD3ECDF6F6A54C40E63AA4` | 1959 |
+| `archive\docs\plan\staged\settings-merge-note.session03.md` (session 03's note, unchanged) | `721B41685B30C72FA508D52F12C35F2D8F744AF8C750CE5BC3FA85E4B1F4C815` | 2022 |
+| `archive\docs\plan\staged\handover\PLACEMENT.md` | `6621246987A618D13341C9108BEE9661293DA87063A8E167DEE3F0C36A8F8E29` | 2844 |
 
 The staged settings were checked by script: valid JSON; top-level keys unchanged; with `hooks.SessionStart` and `hooks.PostToolUse` removed it is deep-equal to the live file.
 
@@ -116,7 +116,7 @@ Everything live. Specifically:
 
 ## 8. Repair round (version 1, after the blind check REPAIR T6)
 
-Sections 1-7 describe version 0, which was placed and checked live. Where §8 disagrees, §8 holds. Source: `docs\harness\reviews\handover-check.md` and the orchestrator's rulings 1-7 for the user's requirement that the hand-over comes back "with surety". The line "never acts on `startup`" in brief 09 §4 was the planner's wording and is lifted by ruling 2. The repaired files are **staged, not placed** (the app refuses writes under `.claude\`); `docs\plan\staged\handover\PLACEMENT.md` is the manifest.
+Sections 1-7 describe version 0, which was placed and checked live. Where §8 disagrees, §8 holds. Source: `archive\docs\harness\reviews\handover-check.md` and the orchestrator's rulings 1-7 for the user's requirement that the hand-over comes back "with surety". The line "never acts on `startup`" in brief 09 §4 was the planner's wording and is lifted by ruling 2. The repaired files are **staged, not placed** (the app refuses writes under `.claude\`); `archive\docs\plan\staged\handover\PLACEMENT.md` is the manifest.
 
 ### 8.1 What the check found, and what version 1 does about it
 
@@ -129,7 +129,7 @@ Sections 1-7 describe version 0, which was placed and checked live. Where §8 di
 | B1: with no file and no record, a cleared session got only the quiet notice | `feed()` L124-141: on `clear`, if no key matches, only a title present in the input AND in the file that differs gives the quiet notice (a stranger). Anything else means no key could be checked (no file, no title line, no `session_title` in the input, no record): **loud** `HAND-OVER NOT LOADED: this session cannot be matched to the hand-over (<reasons>)`, with the context line, logged `not-loaded`. This also covers an input with no `session_title`, which the check's repair text did not name: a desktop session whose input lacks a title is not declared a stranger. |
 | Ruling 4, `startup` | L126: no key matches, silent logged skip (every helper session starts this way). A key matches: the same checks, failures loud with the context line (the context line goes only to a session a key matched), **except "already fed", a silent logged skip** (L157). On `clear` "already fed" stays loud (L158). An exception before a startup was identified is reported with a `systemMessage` only (no context line), so no helper is told to stop (L189). |
 | N1: unreadable input produced SessionStart-shaped output for any event | L178: `failLoud(..., false)`: `systemMessage` and the one stderr line only, no `hookSpecificOutput`. |
-| Ruling 6: a second route that needs no hook | `docs\plan\staged\handover\CLAUDE.md`: the live `CLAUDE.md` (`F1CF671C...79AD`) plus one section, "After a clear", 68 words; `diff` shows only the added lines. |
+| Ruling 6: a second route that needs no hook | `archive\docs\plan\staged\handover\CLAUDE.md`: the live `CLAUDE.md` (`F1CF671C...79AD`) plus one section, "After a clear", 68 words; `diff` shows only the added lines. |
 | Template | `HANDOVER-TEMPLATE.md` notes that a desktop clear gives a new session id and keeps the title, and that the `CLAUDE.md` section is the second route. |
 
 Open and unchanged: a single clear could possibly fire both `clear` and `startup`. The first feed wins; the second would find "already fed": silent on `startup`, loud on `clear` (a false alarm after a good feed, visible in the log). Whether this happens is shown by the logs of the next live run. The id of a session after a typed `/clear` is shown by `input_keys` plus `session_id` in the log.
@@ -148,14 +148,14 @@ Two: the title key (input `session_title` equals the file's `Orchestrator title:
 
 | File | SHA-256 | Bytes |
 |---|---|---|
-| `docs\plan\staged\handover\.claude\hooks\handover-feed.mjs` (version 1) | `3CD2997DAC70181552F5D22F1436C667269DAD52406E975A8335CBF9D871CBBE` | 12949 |
-| `docs\plan\staged\handover\.claude\hooks\handover-feed.test.mjs` | `C06486B3BDA23817F7ACC498FA3A7C29551CDA981318E6B89E03D6294A307C85` | 26610 |
-| `docs\plan\staged\settings.proposed.json` (SessionStart matcher `*`) | `D7FF20D704F4E4B2EE2280442E40FEF538E22ED1065DE16ADBDE7ED94D1275E1` | 4567 |
-| `docs\plan\staged\handover\CLAUDE.md` (live plus "After a clear") | `E09C357F35B363A0930BA7A35DC18BAE0C424C13E3DB2322EF2BAC8DC7463238` | 4273 |
-| `docs\plan\staged\settings-merge-note.md` | `1A5B7F940ED17288C856FC4ED0BA27541D8A985C715B45F500D5E1715849B672` | 1771 |
-| `docs\plan\staged\handover\PLACEMENT.md` | `42D1BF86618F824C4FA20DACEB18FF15F966178523841139970E96A09DE8A960` | 3816 |
+| `archive\docs\plan\staged\handover\.claude\hooks\handover-feed.mjs` (version 1) | `3CD2997DAC70181552F5D22F1436C667269DAD52406E975A8335CBF9D871CBBE` | 12949 |
+| `archive\docs\plan\staged\handover\.claude\hooks\handover-feed.test.mjs` | `C06486B3BDA23817F7ACC498FA3A7C29551CDA981318E6B89E03D6294A307C85` | 26610 |
+| `archive\docs\plan\staged\settings.proposed.json` (SessionStart matcher `*`) | `D7FF20D704F4E4B2EE2280442E40FEF538E22ED1065DE16ADBDE7ED94D1275E1` | 4567 |
+| `archive\docs\plan\staged\handover\CLAUDE.md` (live plus "After a clear") | `E09C357F35B363A0930BA7A35DC18BAE0C424C13E3DB2322EF2BAC8DC7463238` | 4273 |
+| `archive\docs\plan\staged\settings-merge-note.md` | `1A5B7F940ED17288C856FC4ED0BA27541D8A985C715B45F500D5E1715849B672` | 1771 |
+| `archive\docs\plan\staged\handover\PLACEMENT.md` | `42D1BF86618F824C4FA20DACEB18FF15F966178523841139970E96A09DE8A960` | 3816 |
 | `docs\harness\HANDOVER-TEMPLATE.md` | `2E790F79B41BAE7E647A9053A8F4A4A68E15B4F47BC7D8C71FB49103672E047C` | 3522 |
-| Version 0 originals, kept in `docs\plan\staged\handover\rollback\` | hook `C2F8D234...56B5`, test `FBA2BFEB...D547`, settings `E175FD80...0E55`, round-one PLACEMENT `66212469...8E29` | |
+| Version 0 originals, kept in `archive\docs\plan\staged\handover\rollback\` | hook `C2F8D234...56B5`, test `FBA2BFEB...D547`, settings `E175FD80...0E55`, round-one PLACEMENT `66212469...8E29` | |
 
 Live files at the start of the round matched the orchestrator's figures: hook `C2F8D234...`, test `FBA2BFEB...`, settings `E175FD80...`, `CLAUDE.md` `F1CF671C...`.
 
@@ -171,7 +171,7 @@ Everything in §7, plus: (a) the first SessionStart line in `handover-feed.jsonl
 
 ## 9. Second repair (version 2): the armed-write key
 
-Sections 1-8 stand; where §9 disagrees, §9 holds. Source: the re-check of version 1 (`docs\harness\reviews\handover-check.md`, "Re-check of version 1") and the orchestrator's ruling for the user ("with surety"); the brief's "no third key" line (C18) is lifted for exactly this key. The files are **staged, not placed**; manifest `docs\plan\staged\handover\PLACEMENT.md`.
+Sections 1-8 stand; where §9 disagrees, §9 holds. Source: the re-check of version 1 (`archive\docs\harness\reviews\handover-check.md`, "Re-check of version 1") and the orchestrator's ruling for the user ("with surety"); the brief's "no third key" line (C18) is lifted for exactly this key. The files are **staged, not placed**; manifest `archive\docs\plan\staged\handover\PLACEMENT.md`.
 
 ### 9.1 What the re-check measured
 
@@ -202,8 +202,8 @@ New key `armed-write`, in `feed()` (`handover-feed.mjs` L127-146, `matched_by` a
 
 | File | SHA-256 | Bytes |
 |---|---|---|
-| `docs\plan\staged\handover\.claude\hooks\handover-feed.mjs` (version 2) | `E29AFC3E755E2B4F6806B7FF66C012FA8BF82AE2C5AAF1364F67B5F9322E7139` | 14933 |
-| `docs\plan\staged\handover\.claude\hooks\handover-feed.test.mjs` | `3F38507DAB122E9D2076B86DBE1FE5A19DACC8F78A5954FD0352EEA078608E0A` | 33567 |
+| `archive\docs\plan\staged\handover\.claude\hooks\handover-feed.mjs` (version 2) | `E29AFC3E755E2B4F6806B7FF66C012FA8BF82AE2C5AAF1364F67B5F9322E7139` | 14933 |
+| `archive\docs\plan\staged\handover\.claude\hooks\handover-feed.test.mjs` | `3F38507DAB122E9D2076B86DBE1FE5A19DACC8F78A5954FD0352EEA078608E0A` | 33567 |
 | `docs\harness\HANDOVER-TEMPLATE.md` | `3DBDF0BB5EF3BBA16EED3FBCA12E803EBF816C351056A861B2C54472274A8C3E` | 4288 |
 | Live at the start of this round (matched the orchestrator's figures) | hook `3CD2997D...1CBBE`, test `C06486B3...7C85`, settings `D7FF20D7...75E1` (unchanged, none staged) | |
 | Version 1 copies for rollback, `rollback\` | `handover-feed.v1.mjs` `3CD2997D...1CBBE`, `handover-feed.test.v1.mjs` `C06486B3...7C85`, `PLACEMENT.v1.md` `42D1BF86...A960` | |

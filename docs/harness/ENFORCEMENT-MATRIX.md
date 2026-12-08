@@ -1,6 +1,6 @@
 # ENFORCEMENT-MATRIX
 
-Session 06 (enforce-wire), 2026-12-05. Deliverable: this file, with `CLAUDE.md`, `docs\harness\BRIEF-TEMPLATE.md` and the staged routes file (`docs\plan\staged\enforce\`, manifest `PLACEMENT.md`). Read in full: `docs\orchestration\ORCHESTRATION.md` (DOC, 352 lines; review verdict PASS after repair), the four live hooks, `.claude\settings.json`, `INSTALL-RECORD.md`, the inventory §2.2 and §2.11. No hook, script or settings key was added; nothing under `.claude\` was written by this session. **`CLAUDE.md`:** this session's Write of the project-root `CLAUDE.md` was refused by the app's permission classifier and not retried another way; it is staged at `docs\plan\staged\enforce\CLAUDE.md` (placement item 1 in `PLACEMENT.md`). Rows of type C are carried by that file once placed.
+Session 06 (enforce-wire), 2026-12-05. Deliverable: this file, with `CLAUDE.md`, `docs\harness\BRIEF-TEMPLATE.md` and the staged routes file (`archive\docs\plan\staged\enforce\`, manifest `PLACEMENT.md`). Read in full: `docs\orchestration\ORCHESTRATION.md` (DOC, 352 lines; review verdict PASS after repair), the four live hooks, `.claude\settings.json`, `INSTALL-RECORD.md`, the inventory §2.2 and §2.11. No hook, script or settings key was added; nothing under `.claude\` was written by this session. **`CLAUDE.md`:** this session's Write of the project-root `CLAUDE.md` was refused by the app's permission classifier and not retried another way; it is staged at `archive\docs\plan\staged\enforce\CLAUDE.md` (placement item 1 in `PLACEMENT.md`). Rows of type C are carried by that file once placed.
 
 ## Summary
 
@@ -39,8 +39,8 @@ Of the 195 rows that are rules (227 less 32 records): **36 are enforced by an in
 
 | Id | Rule | Type | Enforcement | What it cannot see / gap |
 |---|---|---|---|---|
-| §0.1 | Precedence: user decisions, then HE, then EMS; every session and helper reads this document **in full** before work (CLAUDE.md "Read first"; DOC line 3) | H (also C) | `read-gate.mjs` (PreToolUse `*`, settings.json entry added by this note): refuses every call but a Read of the document until its lines 1-N are covered by successful Reads since the last compaction; each helper judged on its own file; fail open | sees only the Read tool (not a copy read another way); does not check that the session understood or follows it; a same-length edit of the document after the read is not noticed; fails open on any error, unreadable transcript or missing data file; live check PASSED, `docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 (compaction, fork helper and context-clearing risks not settled there) |
-| §3.R | Re-read after a compaction (user, 2026-12-05: "agents may choose to forget to read them") | H | `read-gate.mjs`: a `compact_boundary` line resets coverage | preserved-across-compaction reads are not counted (an extra re-read, never a lock-out); compaction reset itself not exercised in the live check `docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 |
+| §0.1 | Precedence: user decisions, then HE, then EMS; every session and helper reads this document **in full** before work (CLAUDE.md "Read first"; DOC line 3) | H (also C) | `read-gate.mjs` (PreToolUse `*`, settings.json entry added by this note): refuses every call but a Read of the document until its lines 1-N are covered by successful Reads since the last compaction; each helper judged on its own file; fail open | sees only the Read tool (not a copy read another way); does not check that the session understood or follows it; a same-length edit of the document after the read is not noticed; fails open on any error, unreadable transcript or missing data file; live check PASSED, `archive\docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 (compaction, fork helper and context-clearing risks not settled there) |
+| §3.R | Re-read after a compaction (user, 2026-12-05: "agents may choose to forget to read them") | H | `read-gate.mjs`: a `compact_boundary` line resets coverage | preserved-across-compaction reads are not counted (an extra re-read, never a lock-out); compaction reset itself not exercised in the live check `archive\docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 |
 | §0.2 | Source copies under `docs\orchestration\source\` are never edited | U | none (record-guard not installed, C7) | any Write/Edit passes; needs the user's decision (C12) |
 | §0.3 | Status tags and the PROVEN scale | R | n/a, a legend | |
 | §0.4 | Paths in this project (`.harness\`, `docs\`; HE programs not here) | R | n/a; WC:98, 271-273 and CG:47 hard-code `.harness\` | |
@@ -218,7 +218,7 @@ Of the 195 rows that are rules (227 less 32 records): **36 are enforced by an in
 | §14.20 | Worktree helper without hooks/settings (hc1-0102) | U | none; see §4.9 | needs the user's decision (C12) |
 | §14.21 | Nested helpers poll (r57-0418) | U | none; see §4.5 | needs the user's decision (C12) |
 | §14.22 | Reviews and repairs eat the cap (r57-0063) | H | hook CR: CR:185-199 | as §8.5 |
-| §14.23 | Clean clone hides missing defaults: `autoCompactWindow` (C9) | A | on the original PC the user's own settings carried `modelSettings.claude-opus-5-5.autoCompactWindow = 400000` (INSTALL-RECORD "Settings"); for a clone the staged project settings (`docs\plan\staged\handoff\settings.proposed.json`) are to carry it, else the teammate must set it in their own user settings; WC reads it (WC:22-24 comment, lines()) | a clean clone is not tested; whether the orchestrator's model id matches is open claim O1 of the audit (for session 08) |
+| §14.23 | Clean clone hides missing defaults: `autoCompactWindow` (C9) | A | on the original PC the user's own settings carried `modelSettings.claude-opus-5-5.autoCompactWindow = 400000` (INSTALL-RECORD "Settings"); for a clone the staged project settings (`docs\plan\staged\handoff\settings.proposed.json`) carry it, so a clone has it once placed; WC reads it (WC:22-24 comment, lines()) | a clean clone is not tested; whether the orchestrator's model id matches is open claim O1 of the audit (for session 08) |
 | §14.24 | Rust: clippy loops, disk, cargo lock, unapproved downloads | U | none; Phase 4 | needs the user's decision (C12) |
 | §14.25 | A cut-off session does not report (API outage, SP L2077) | U | none | needs the user's decision (C12) |
 | §15.1 | What the document does not cover (EMS product content, HE build specifics) | R | n/a | |
@@ -254,7 +254,7 @@ Of the 195 rows that are rules (227 less 32 records): **36 are enforced by an in
 | §16.C6 | fanout-gate not installed | U | none | limit line, cap and meter are written rules only; needs the user's decision (C12) |
 | §16.C7 | record-guard not installed | U | none | source-copy protection and the `approve:` clause are written rules only; needs the user's decision (C12) |
 | §16.C8 | library-start not installed; `CLAUDE.md` points every session at the document | C | `CLAUDE.md` line "read in full" | a session may ignore it; text only; needs the user's decision (C12) |
-| §16.C9 | Opus compaction window | A | original PC: the user's settings carry `autoCompactWindow` 400000; clone: the staged project settings are to carry it (`docs\plan\staged\handoff\settings.proposed.json`), else the teammate sets it in their user settings | as §14.23 |
+| §16.C9 | Opus compaction window | A | original PC: the user's settings carry `autoCompactWindow` 400000; clone: the staged project settings (`docs\plan\staged\handoff\settings.proposed.json`) carry it, so a clone has it once placed | as §14.23 |
 | §16.C10 | Orchestrator hand-over file (settled) | H | as §1.C10 | |
 | §16.C11 | Job cap 77 M (settled) | U | as §1.C11 | needs the user's decision (C12) |
 | §16.C12 | Rules no PROVEN hook enforces are listed here | C | this matrix | any new hook needs the user's word; text only; needs the user's decision (C12) |
@@ -279,7 +279,7 @@ Rows above added 2026-12-05 from `docs\plan\staged\build-kit\merge-note.md` §10
 
 ## Routes before and after
 
-Live file (interim, session 03, SHA-256 `F2C4216CCF1333EEB8C2C40CE2CD6462248F970FFE85C5F69E96A2B2739BE54A`) against the staged final (`docs\plan\staged\enforce\.claude\hooks\tier-routes.json`, SHA-256 `25B220C0DC06CDF8E37780D655EE923D41BC3E1BCB43756F7B90FE1838E005F5`, repaired after the review `docs\harness\reviews\enforce-review.md`, B3). Both parse (node). Compared kind by kind, a script confirmed these are the only differences:
+Live file (interim, session 03, SHA-256 `F2C4216CCF1333EEB8C2C40CE2CD6462248F970FFE85C5F69E96A2B2739BE54A`) against the staged final (`archive\docs\plan\staged\enforce\.claude\hooks\tier-routes.json`, SHA-256 `25B220C0DC06CDF8E37780D655EE923D41BC3E1BCB43756F7B90FE1838E005F5`, repaired after the review `archive\docs\harness\reviews\enforce-review.md`, B3). Both parse (node). Compared kind by kind, a script confirmed these are the only differences:
 
 | Change | Before | After | Why |
 |---|---|---|---|
@@ -291,14 +291,14 @@ Live file (interim, session 03, SHA-256 `F2C4216CCF1333EEB8C2C40CE2CD6462248F970
 | `test` | models `haiku`, `sonnet`; efforts `low`, `medium`, `high` | models `haiku`; efforts `low` | DOC §3 table row `test` (Haiku, low); the tester is kind `run (judged)` on Sonnet (DOC §2, §3). **Order:** place only after brief 08 and timeline row 08 start session 08 as kind `run`; otherwise `test:` on Sonnet is refused |
 | every other kind, model and effort | | unchanged | |
 
-Kept on purpose, against DOC §3's "Model here": `run` and `build` allow Sonnet (A11, sessions 04 and 06); `locate` and `extract` allow Haiku and Sonnet (A5); no `design` kind (A2). 13 kinds after, 12 before; `never: ["mythos"]`; `large-context` is the only kind with `fable`. Scratch run of the unmodified `tier-hook.mjs` against the staged file (outside `.claude\`): `build` on sonnet allowed, on opus refused; `orchestrate-deep` on opus allowed, on fable refused; `large-context` on fable allowed; `analyse` on fable refused; `design:` refused; `test` on haiku allowed, on sonnet refused; `run` on sonnet and on haiku allowed; `run` on mythos refused. Placement and rollback: `docs\plan\staged\enforce\PLACEMENT.md`.
+Kept on purpose, against DOC §3's "Model here": `run` and `build` allow Sonnet (A11, sessions 04 and 06); `locate` and `extract` allow Haiku and Sonnet (A5); no `design` kind (A2). 13 kinds after, 12 before; `never: ["mythos"]`; `large-context` is the only kind with `fable`. Scratch run of the unmodified `tier-hook.mjs` against the staged file (outside `.claude\`): `build` on sonnet allowed, on opus refused; `orchestrate-deep` on opus allowed, on fable refused; `large-context` on fable allowed; `analyse` on fable refused; `design:` refused; `test` on haiku allowed, on sonnet refused; `run` on sonnet and on haiku allowed; `run` on mythos refused. Placement and rollback: `archive\docs\plan\staged\enforce\PLACEMENT.md`.
 
 ## Note on DOC
 
-(The three DOC faults first reported by this session were withdrawn after the review: none needs an amendment, `docs\harness\reviews\enforce-review.md` §3.4.) The "Open" column of §3 is empty for `read`, `collect`, `build`, `test`, `run (judged)`; this matrix treats them as settled.
+(The three DOC faults first reported by this session were withdrawn after the review: none needs an amendment, `archive\docs\harness\reviews\enforce-review.md` §3.4.) The "Open" column of §3 is empty for `read`, `collect`, `build`, `test`, `run (judged)`; this matrix treats them as settled.
 
-Matrix, template and staged files complete; the project-root `CLAUDE.md` awaits placement by the orchestrator (`docs\plan\staged\enforce\PLACEMENT.md`).
+Matrix, template and staged files complete; the project-root `CLAUDE.md` awaits placement by the orchestrator (`archive\docs\plan\staged\enforce\PLACEMENT.md`).
 
-Repaired 2026-12-05 after `docs\harness\reviews\enforce-review.md` (B1-B4 fixed; non-breaking 1-4, 6-10 fixed, 5 and 11 stand).
+Repaired 2026-12-05 after `archive\docs\harness\reviews\enforce-review.md` (B1-B4 fixed; non-breaking 1-4, 6-10 fixed, 5 and 11 stand).
 
 DONE 2026-12-05 05:30

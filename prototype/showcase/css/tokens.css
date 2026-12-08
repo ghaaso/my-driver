@@ -1,0 +1,66 @@
+:root {
+  color-scheme: light;
+
+  /* colour */
+  --c-bg:           #FAF8F5;
+  --c-surface:      #FFFFFF;
+  --c-surface-2:    #F1EEE8;
+  --c-text:         #1D2327;
+  --c-text-muted:   #4F585E;
+  --c-border:       #CFC9BD;
+  --c-primary:      #0F5C5A;
+  --c-on-primary:   #FFFFFF;
+  --c-urgent:       #B3261E;
+  --c-on-urgent:    #FFFFFF;
+  --c-warn:         #8A5A00;
+  --c-ok:           #1B6B3A;
+  --c-info:         #1F5F99;
+  --c-neutral:      #5B646B;
+  --c-focus:        #1457C8;
+
+  /* type (system stacks only; no web fonts) */
+  --font-ui:    system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-urdu:  "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Noto Naskh Arabic", "Geeza Pro", "Segoe UI", system-ui, sans-serif;
+  --fs-xs:   0.875rem;  /* 14px secondary only */
+  --fs-s:    1rem;      /* 16px body */
+  --fs-m:    1.125rem;  /* 18px row titles, button labels */
+  --fs-l:    1.375rem;  /* 22px section and page titles */
+  --fs-xl:   1.75rem;   /* 28px screen headline */
+  --fs-num:  2.5rem;    /* 40px big figures */
+  --fw-regular: 400;
+  --fw-strong:  650;
+  --lh-tight: 1.25;
+  --lh-body:  1.5;
+
+  /* space and shape (4px scale) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 20px;
+  --shadow-1: 0 1px 2px rgba(29, 35, 39, 0.10);
+  --shadow-2: 0 4px 12px rgba(29, 35, 39, 0.16);
+  --tap-min: 48px;
+
+  /* motion */
+  --dur-fast: 100ms;
+  --dur-base: 200ms;
+  --dur-slow: 300ms;
+  --ease-out:    cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Urdu: taller lines for Nastaliq; same token names, no new ones */
+:root[lang="ur"] {
+  --font-ui: var(--font-urdu);
+  --lh-tight: 1.6;
+  --lh-body: 1.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 0.01ms; --dur-base: 0.01ms; --dur-slow: 0.01ms; }
+}

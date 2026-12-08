@@ -10,7 +10,7 @@ Marks: **record** (a fact in P38's record, with its row or point), **ADR-00n** (
 
 ## 2. Context
 
-The stakeholder's words (verbatim, `docs\product\work\P37\amendment.md` §1, they outrank this ADR): "Like performance metrics about driving, speed limits, speed variations that can be captured with acceleration"; "Have to stay obsessed with what an owner wants from driver, gari uska asset hai" (the car is his asset); "features should be very simple specific and unavailable convenience".
+The stakeholder's words (verbatim, `archive\docs\product\work\P37\amendment.md` §1, they outrank this ADR): "Like performance metrics about driving, speed limits, speed variations that can be captured with acceleration"; "Have to stay obsessed with what an owner wants from driver, gari uska asset hai" (the car is his asset); "features should be very simple specific and unavailable convenience".
 
 What binds this decision:
 

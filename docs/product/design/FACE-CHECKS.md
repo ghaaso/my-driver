@@ -1,6 +1,6 @@
 # My Driver: face checks (design paper)
 
-- Domain: selfies and on-device face checks of the driver (brief `docs\plan\briefs\P24-step2.md`; id prefix `FACE-`).
+- Domain: selfies and on-device face checks of the driver (brief `archive\docs\plan\briefs\P24-step2.md`; id prefix `FACE-`).
 - Machinery only (X1, `docs\plan\product-timeline.md:91`): no screen is designed; screens are named as consumers.
 - Written 2026-12-05 by the successor of the learner `analyse: P24 learn-face-checks`. The learner made every decision; this paper writes them up and changes none.
 
@@ -10,10 +10,10 @@
 
 | Short | Path |
 |---|---|
-| ST | `.harness\P24-STATE.md` (the learner's decision record; D1-D12 are its decisions) |
+| ST | `archive\.harness\P24-STATE.md` (the learner's decision record; D1-D12 are its decisions) |
 | LR | `docs\learning\P24-learning-record.md` ("LR n" = item n of "What I now hold", L32-L122; "R n" = row n of its resource table, L17-L26) |
 | TL | `docs\plan\product-timeline.md` (the user's answers A1-A12 at L77-L88, rules X1-X3 at L91-L93) |
-| EI | `docs\scout\ems-feature-inventory.md` |
+| EI | `archive\docs\scout\ems-feature-inventory.md` |
 | ML | `docs\research\market-landscape.md` |
 | PL | `docs\product\EMS-PORT-LEDGER.md` |
 | GS | `docs\product\EMS-GAP-SCAN.md` |
@@ -334,6 +334,6 @@ Each was R1 in the ledger, owner P24. Each is moved to `later` because it confli
 - Ruled out: the brief's §7 read helper was not started (the start message's rules outrank §7: no helper, at most 20 tool calls, one drafting pass).
 - Points ST leaves open, carried rather than decided: selfie-evidence mode details and the EMS rows S3-04, S6-05, B5.7, G-38 (AS-2); evidence-photo retention until P1 is ruled on (AS-3); D8 against A8 (AS-1).
 - Corrections: ST's open risk on unverified EMS lines closed (Appendix D, "Closed in this run").
-- Repair, one round (orchestrator, blind review `docs\product\reviews\P12-design-review-all.md` finding B-FACE-1). Rows settled per PL L5: S3-04 is R1, carried from the ledger's verdict as FACE-20. S6-05, B5.7 and G-38 move to later, "needs a decision: P08 or the user", because they conflict with D2 (and B5.7 also with D1 and A9) (Appendix D, LT-1 to LT-3). No ST decision changed; nothing else changed.
+- Repair, one round (orchestrator, blind review `archive\docs\product\reviews\P12-design-review-all.md` finding B-FACE-1). Rows settled per PL L5: S3-04 is R1, carried from the ledger's verdict as FACE-20. S6-05, B5.7 and G-38 move to later, "needs a decision: P08 or the user", because they conflict with D2 (and B5.7 also with D1 and A9) (Appendix D, LT-1 to LT-3). No ST decision changed; nothing else changed.
 
 DONE 2026-12-05 16:56:54 +05:00

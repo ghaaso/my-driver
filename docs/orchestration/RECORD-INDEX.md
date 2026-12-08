@@ -6,7 +6,7 @@ Built mechanically by a node script, 2026-12-05 (session P40, helper h6). Not a 
 
 The harness-engineering (HE) record book (`library/`, `bash library/lookup.sh -f <id>`) is **not in this repository**. A record id (`r57-0108`, `t9-0102`, pattern `(r57|r58|t7|t8|t9|hc1|lb7|a1|b1|lf|wk1|fp1)-NNNN`) is therefore a citation only. This index says where in this repository each id cited by the operative files has its claim or figure stated, so that an implementer without HE can still find what a citation stands for. Where the table says "citation only", no claim text for that id exists in the repo.
 
-Operative files searched (114 files): `docs\orchestration\ORCHESTRATION.md`, `CLAUDE.md`, `docs\harness\*.md`, `docs\plan\BUILD-PLAN.md`, `docs\plan\work\P09\decision-record.md`, `.harness\build-plan\*.json`, `docs\architecture\**\*.md` (including its `work\` folder), `docs\product\**\*.md` (without `work\` folders), `docs\plan\product-timeline.md`, `docs\plan\session-timeline.md`, `.claude\hooks\*.mjs`. They cite **117** distinct ids. (The longer list of 382 ids in `docs\handoff\work\external-refs.md` §C1 covers more files.)
+Operative files searched (114 files): `docs\orchestration\ORCHESTRATION.md`, `CLAUDE.md`, `docs\harness\*.md`, `docs\plan\BUILD-PLAN.md`, `docs\plan\work\P09\decision-record.md`, `.harness\build-plan\*.json`, `docs\architecture\**\*.md` (including its `work\` folder), `docs\product\**\*.md` (without `work\` folders), `docs\plan\product-timeline.md`, `docs\plan\session-timeline.md`, `.claude\hooks\*.mjs`. They cite **117** distinct ids. (The longer list of 382 ids in `archive\docs\handoff\work\external-refs.md` §C1 covers more files.)
 
 Classes: **B** the claim is in `.harness\journal\basis.jsonl`; **S** the id appears on a line of a source copy under `docs\orchestration\source\harness-engineering\` (HK = `harness-kit\ORCHESTRATION.md`, KR = `harness-kit\RULES.md`, RT = `research-tree\ORCHESTRATION.md`), which carries the claim or the rule it supports (the line is quoted; a source line may cite several ids together, and some say only that a rule rests on the record); **H** no source copy or basis line, but the harness inventory (`docs\scout\harness-inventory.md`, "HI") restates it; **N** no claim text anywhere in the repo. Order of precedence B, S, H, N. Counts: B 17, S 58, H 38, N 4.
 
@@ -182,7 +182,7 @@ Four ids: three are made-up ids in hook tests or the live check (r57-0071, r57-0
 | r57-0424 | hooks\fanout-gate.test.mjs | none | citation only |
 | r57-9999 | harness\LIVE-CHECK-BUILD-KIT.md, hooks\build-kit.test.mjs, hooks\fanout-gate.test.mjs | none | citation only |
 
-Context of the N ids: `r57-0071` and `r57-0424` are made-up records inside hook test fixtures; `r57-9999` is an invented unknown id used by tests and the live check; `r57-0107` is cited at `docs\harness\PARALLEL-AUDIT.md:88` as the basis for the `autoCompactWindow` 400000 setting, with no claim stated.
+Context of the N ids: `r57-0071` and `r57-0424` are made-up records inside hook test fixtures; `r57-9999` is an invented unknown id used by tests and the live check; `r57-0107` is cited at `archive\docs\harness\PARALLEL-AUDIT.md:88` as the basis for the `autoCompactWindow` 400000 setting, with no claim stated.
 
 ## 7. Ids cited in ORCHESTRATION.md that rely on a figure stated nowhere in the repo
 

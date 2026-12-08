@@ -2,22 +2,22 @@
 
 ## 0. Header
 
-- **Status:** proposed by P32. The decisions D1-D14 were made by session P32 (f2859421, kind analyse) and are fixed in `.harness\P32-STATE.md`; this file is the write-up by a successor, which changed none. Where a decision contradicts a source read here, it is listed in section 10 and left as decided. The orchestrator ruled on every item of section 10 on 2026-12-05, on the user's delegation; those rulings are applied below and every edit they caused is marked "orchestrator's ruling".
-- **Requirement prefix:** `SRV-`. P32 chose it; the §6.5.8 value list has no P32 entry (`.harness\P32-STATE.md:5`).
+- **Status:** proposed by P32. The decisions D1-D14 were made by session P32 (f2859421, kind analyse) and are fixed in `archive\.harness\P32-STATE.md`; this file is the write-up by a successor, which changed none. Where a decision contradicts a source read here, it is listed in section 10 and left as decided. The orchestrator ruled on every item of section 10 on 2026-12-05, on the user's delegation; those rulings are applied below and every edit they caused is marked "orchestrator's ruling".
+- **Requirement prefix:** `SRV-`. P32 chose it; the §6.5.8 value list has no P32 entry (`archive\.harness\P32-STATE.md:5`).
 - **Marks:** *web* = from the learning record `docs\learning\P32-learning-record.md` (resources [n] were fetched in P32's run); *verified* = read in a project file by the writer of this ADR; *inferred* = P32's reasoning or the writer's trace, not shown by a source. `[n]` always means a P32 learning-record resource number.
 - **Precedence:** the user's rulings UR-1 to UR-27 (`.harness\ORCHESTRATOR-STATE.md:17-38`) and the answers A1-A12, X1-X3 (`docs\plan\product-timeline.md:67-93`) outrank this ADR. No ruling or answer is contradicted by a decision here (checked in section 9); points they leave open are written "Assumes X; if not: Y".
-- **Window and form:** P32 stopped at 255 K, past the window-ceiling hook's line, before reading `P32-step2.md` §1-§2 and product-timeline §3.0 (`.harness\P32-STATE.md:5`; form of `docs\plan\product-timeline.md:362-377`). This writer read both and checked every decision against them (section 9).
+- **Window and form:** P32 stopped at 255 K, past the window-ceiling hook's line, before reading `P32-step2.md` §1-§2 and product-timeline §3.0 (`archive\.harness\P32-STATE.md:5`; form of `docs\plan\product-timeline.md:362-377`). This writer read both and checked every decision against them (section 9).
 
 ## 1. Context
 
-**The problem** (`docs\plan\briefs\P32-step2.md:28` verified): decide "the smallest server set that serves 10,000-30,000 users with the data on the phones (A7), no third-party cloud APIs, hosting near the launch country, backups, tenancy and low operating cost". This ADR replaces P05 (server, tenancy, hosting) of the earlier plan.
+**The problem** (`archive\docs\plan\briefs\P32-step2.md:28` verified): decide "the smallest server set that serves 10,000-30,000 users with the data on the phones (A7), no third-party cloud APIs, hosting near the launch country, backups, tenancy and low operating cost". This ADR replaces P05 (server, tenancy, hosting) of the earlier plan.
 
 **What the user said** (`docs\plan\product-timeline.md:71`, verified, A7 and A10): "we want the data to live in the phones, and we want to not waste money on big servers"; at least 10,000 and up to 20,000-30,000 users; "no third-party cloud APIs"; push is skipped if possible; operating cost lowered. Rule X2 (`:92`): efficiency first, low operating cost.
 
 **Rulings that reach the server** (`.harness\ORCHESTRATOR-STATE.md:17-38`, verified):
-- UR-8: location is kept long term on "our own cheap-storage server". It overrides A10's "locally on the phones" for location only (also `.harness\P30-STATE.md:17`).
+- UR-8: location is kept long term on "our own cheap-storage server". It overrides A10's "locally on the phones" for location only (also `archive\.harness\P30-STATE.md:17`).
 - UR-4: face-check photos are deleted 30 days after the flag closes.
-- UR-9: no privacy limits; the server may read records (`.harness\P35-STATE.md:62`).
+- UR-9: no privacy limits; the server may read records (`archive\.harness\P35-STATE.md:62`).
 - UR-15: the server may fetch Google's public revoked-keys list daily.
 - UR-18, UR-19, UR-20: receipts, onboarding photos, NIC, licence and selfie reach the server; advances, loans and final pay are server-computable.
 - UR-22: phone-sensor driving data is uploaded (volume is P38's).
@@ -39,7 +39,7 @@ Cost against X2 is qualitative: no load test exists (decision 1, no experiments;
 | A. One application host (Rust binary plus PostgreSQL) plus one storage host at a different provider or location | Each task protects itself and sheds load [6 ch. 21][15] (web); one box keeps fan-out, jobs and database in-process or on-host | Two small machines; no managed-service fees; no per-request API fees | **Chosen** |
 | B. Managed cloud database or cloud object storage | none read; rejected on cost and A7 "no third-party cloud APIs" (`product-timeline.md:83`, verified) | recurring service fees; breaks A7 | Rejected |
 | C. Several app nodes behind a load balancer | [6 ch. 3] (web): the error budget does not need it yet; needs shared session and fan-out state | more machines and state to share | Rejected for R1 |
-| D. Kubernetes | none read; "operational weight on a tiny team" (`P32-STATE.md:15`) | high operating weight | Rejected |
+| D. Kubernetes | none read; "operational weight on a tiny team" (`archive\.harness\P32-STATE.md:15`) | high operating weight | Rejected |
 
 Scale-out path kept: deployment stamps with a tenant-to-deployment map table [18] (web). Machine size is not chosen (needs a load test).
 
@@ -69,7 +69,7 @@ Scale-out path kept: deployment stamps with a tenant-to-deployment map table [18
 
 **2.5 Images and documents (D4):** files on the storage host with metadata in PostgreSQL (chosen) against blobs in PostgreSQL (rejected: they inflate base backups and WAL [8]).
 
-**2.6 Background work (D6):** tokio tasks plus a PostgreSQL job table in one process (chosen) against a separate queue broker (one more system) and cron outside the binary (no shared deadlines, metrics or shutdown); both rejected (`P32-STATE.md:73`).
+**2.6 Background work (D6):** tokio tasks plus a PostgreSQL job table in one process (chosen) against a separate queue broker (one more system) and cron outside the binary (no shared deadlines, metrics or shutdown); both rejected (`archive\.harness\P32-STATE.md:73`).
 
 **2.7 Mobile protocol (D9):** HTTPS plus JSON (chosen) against gRPC (phone toolchain weight, proxy friction) and GraphQL (unbounded query cost on a small box [15]); both rejected.
 
@@ -79,7 +79,7 @@ Scale-out path kept: deployment stamps with a tenant-to-deployment map table [18
 
 ## 3. Decision
 
-The decisions are copied from `.harness\P32-STATE.md:9-142` and not altered. Each states what it is and where the learning record supports it.
+The decisions are copied from `archive\.harness\P32-STATE.md:9-142` and not altered. Each states what it is and where the learning record supports it.
 
 **D1. Server set.** One application host (one small Linux VM running one Rust binary on tokio and axum, with PostgreSQL on the same machine) and one storage host (a cheap large-disk machine holding backups, the WAL archive, archived location data and images, UR-8), at two different providers or locations. Scale-out path: deployment stamps [18].
 
@@ -111,7 +111,7 @@ The decisions are copied from `.harness\P32-STATE.md:9-142` and not altered. Eac
 
 ## 4. Consequences
 
-- One host is a single point of failure; the 99.5 % SLO and the 4 h RTO accept that for R1 (`P32-STATE.md:183`).
+- One host is a single point of failure; the 99.5 % SLO and the 4 h RTO accept that for R1 (`archive\.harness\P32-STATE.md:183`).
 - Monthly cost is two small machines; no third-party cloud API is called except the one UR-15 allows (SRV-19) and the public traffic sources UR-24 allows (SRV-18).
 - The server holds records and files for every household, not only a relay. That follows UR-8, UR-9 and UR-18, and sits against paper text listed in section 10.
 - The household id is in every tenant key and every policy; every new table must carry it (SRV-02, SRV-03).
@@ -164,16 +164,16 @@ Served: MOV-006, MOV-035, MOV-036, MOV-037; FACE-12; FUEL-017, FUEL-029; PAY-008
 
 ## 7. Dependencies on other ADRs (assumptions; none is written yet)
 
-- **ADR-002 local-first data (P30), `.harness\P30-STATE.md`:** assumes the server is a relay plus a durable archive with one append-only log per household and idempotent uploads by (device id, sequence) (`:47-49`); this ADR adds `Idempotency-Key` on top (D9). Assumes P30's sealed location chunks (`:57-66`) can be what the phones upload; if not, SRV-04's batch form decides. See C2 and R-16 (P09 sets one form; until then ADR-002's sealed 5-minute chunk is the upload and archive unit, orchestrator's ruling).
-- **ADR-005 notifications (P33), `.harness\P33-STATE.md:135`:** assumes delivery, classes, ranking, coalescing, caps and channels belong to ADR-005 and that P32's watchdog is its router; P32 owns the router's runtime. If ADR-005 changes the router, D7 and SRV-16 change.
-- **ADR-007 identity and keys (P35), `.harness\P35-STATE.md:17, 35, 49, 98`:** assumes the authenticated session that sets the RLS tenant id (D5); the server's attestation check, per-household Merkle log with an Ed25519 server key, and daily revocation fetch are said to be hosted by "the server ADR" (this one). See O-1; SRV-26 to SRV-29 carry them (orchestrator's ruling).
-- **ADR-003 offline maps (P31), `.harness\P31-STATE.md:63`:** uses this ADR's relay for the driver's live fix during a find session.
+- **ADR-002 local-first data (P30), `archive\.harness\P30-STATE.md`:** assumes the server is a relay plus a durable archive with one append-only log per household and idempotent uploads by (device id, sequence) (`:47-49`); this ADR adds `Idempotency-Key` on top (D9). Assumes P30's sealed location chunks (`:57-66`) can be what the phones upload; if not, SRV-04's batch form decides. See C2 and R-16 (P09 sets one form; until then ADR-002's sealed 5-minute chunk is the upload and archive unit, orchestrator's ruling).
+- **ADR-005 notifications (P33), `archive\.harness\P33-STATE.md:135`:** assumes delivery, classes, ranking, coalescing, caps and channels belong to ADR-005 and that P32's watchdog is its router; P32 owns the router's runtime. If ADR-005 changes the router, D7 and SRV-16 change.
+- **ADR-007 identity and keys (P35), `archive\.harness\P35-STATE.md:17, 35, 49, 98`:** assumes the authenticated session that sets the RLS tenant id (D5); the server's attestation check, per-household Merkle log with an Ed25519 server key, and daily revocation fetch are said to be hosted by "the server ADR" (this one). See O-1; SRV-26 to SRV-29 carry them (orchestrator's ruling).
+- **ADR-003 offline maps (P31), `archive\.harness\P31-STATE.md:63`:** uses this ADR's relay for the driver's live fix during a find session.
 - **P38 (sensor method, UR-22):** its upload size can change D3 and D14.
 - **ADR-006 money movement (P34) and P36 module architecture:** the server's modules and rails; no server change assumed beyond module room (SRV-25).
 
 ## 8. Open risks (device claims are open risks, never conclusions: `docs\orchestration\ORCHESTRATION.md:159`)
 
-Carried from `.harness\P32-STATE.md:172-184`, plus the writer's findings:
+Carried from `archive\.harness\P32-STATE.md:172-184`, plus the writer's findings:
 
 - **R-1 Capacity unmeasured.** No figure for one host's goodput; D14 is an estimate (inferred). Settled by: the build-phase load test (SRV-22).
 - **R-2 Hosting choice** (learning gap): providers, prices, latency to Pakistan, VPS against dedicated, data location. Constraint: PRV-023 says any relay or server is hosted in Pakistan.
@@ -189,13 +189,13 @@ Carried from `.harness\P32-STATE.md:172-184`, plus the writer's findings:
 - **R-11 Device claims.** How many phones upload at once, battery and network cost of batching, and WebSocket survival on Android background limits are device behaviour: none is verified here; they are for the field test. D9's batch cadence (30-60 s) is itself unmeasured on phones.
 - **R-12 Legal.** Hosting in Pakistan (PRV-023), storing NIC and licence images (PRV-020 says no CNIC unless a named workflow needs it), keeping location long term, and face-check photos on a server are legal risks whose certainty is low: Pakistan's law was not studied by P32 (`FACE-CHECKS.md:157` records the same gap for biometrics). Settled by: the privacy and law paper's open legal risks and a lawyer; not by this ADR.
 - **R-13 Backup scope of files (settled by the orchestrator's ruling on O-5).** Backups cover the database and the files (D8, SRV-32). Residual, for the build and inferred: a backup copy of a face-check photo must not outlive the UR-4 deadline by the backup retention; how the copy follows the deletion is not decided here.
-- **R-14 Retention of server-held records (settled by the orchestrator's ruling on O-5).** The server keeps records and files long term, except face-check photos (UR-4) (SRV-32). P32 gives no period; the figure on file is P30's 2 years on the server with a 2-3 year goal (`.harness\P30-STATE.md:76`). Assumes it; if not: a retention row is added here.
+- **R-14 Retention of server-held records (settled by the orchestrator's ruling on O-5).** The server keeps records and files long term, except face-check photos (UR-4) (SRV-32). P32 gives no period; the figure on file is P30's 2 years on the server with a 2-3 year goal (`archive\.harness\P30-STATE.md:76`). Assumes it; if not: a retention row is added here.
 - **R-15 Sizing basis.** D14 counts 20,000 active drivers; A7 counts 10,000-30,000 users in all, owners included (`product-timeline.md:83`). Assumes drivers are at most the user count; if not: the figure is conservative, not wrong (inferred).
 - **R-16 One location-upload form (orchestrator's ruling on C2).** ADR-002 D5's sealed chunk (about 5 minutes or 300 samples) and this ADR's D3 batch rows (D14: one upload per 30-60 s) differ. P09 (architecture) sets one form across ADR-002 and ADR-004. Until then ADR-002's sealed 5-minute chunk is the upload and archive unit and the live position goes over D10's channel; D3's partitions, D9's batch cadence and D14's request-rate figure are provisional. **P09 task (superseded by OR-7: AD-8 fixed the form):** fix the single location-upload form and amend D3, D9 and D14 to match.
 
 ## 9. Check against the step-2 brief and the user's answers
 
-Read: `docs\plan\briefs\P32-step2.md:1-76` and `docs\plan\product-timeline.md:15-94`. Findings:
+Read: `archive\docs\plan\briefs\P32-step2.md:1-76` and `docs\plan\product-timeline.md:15-94`. Findings:
 
 - **A1:** no server effect. **A2** (iPhone employer app): the relay and the API are plain HTTPS and WebSocket, usable from either platform (inferred). **A3, A4, A8, A9, A12:** no server decision depends on them except that A9 photos reach the server through UR-4 and UR-20 (see C4).
 - **A5** ("the app holds and pays money") is narrowed by UR-14 and UR-18 (no gateway in R1, app records payments); SRV-25 matches the rulings.
@@ -203,7 +203,7 @@ Read: `docs\plan\briefs\P32-step2.md:1-76` and `docs\plan\product-timeline.md:15
 - **A7** (data on phones; no big servers; no third-party cloud APIs; skip push if possible): D1 is two small machines; SRV-19 and SRV-18 are the two outside fetches, allowed by UR-15 and UR-24; D10 uses no push.
 - **A10** (90-day trails, 2-year records, 2-3 year server goal): UR-8 overrides it for location only; D3's 3-month hot window is a minor proposal (UR-11).
 - **X1** (no UI): satisfied; X2: sections 2 and 4; **X3:** section 11.
-- **Brief §3** names domain maps and the P12/P13 reviews as inputs; P12's review is `docs\product\reviews\P12-design-review-all.md`. The writer did not read it (UR-12: no review sessions; the writer's trace is by appendix id).
+- **Brief §3** names domain maps and the P12/P13 reviews as inputs; P12's review is `archive\docs\product\reviews\P12-design-review-all.md`. The writer did not read it (UR-12: no review sessions; the writer's trace is by appendix id).
 - **Brief §4 form** is followed: Status, Context, Options (at least three, with evidence by record number), Decision, Consequences, Requirements served, Dependencies, Open risks, Proposals, journal.
 - **UR numbering note:** the list `UR-1..8` in `.harness\ORCHESTRATOR-STATE.md:18` has seven clauses for eight ids, so a clause's id cannot be fixed by counting. This ADR cites only UR-4 (face photos) and UR-8 (location) and names the others by content. **Ruled OR-11 (2026-12-05 20:30-20:32):** UR numbers are cited by DEFINITION section 1.2 only; its UR-3 is the deduction floor and its UR-4 is the 30-day face-photo deletion, so every "UR-3" for face photos in this file was corrected to UR-4.
 
@@ -215,9 +215,9 @@ Two kinds: **conflicts** (a source says the opposite) and **omissions** (a sourc
 
 - **C1. Location on the server.** `docs\product\design\LOCATION-PRESENCE.md:253`: "The product server stores none of these in R1 (A7); the 2-3-year server goal of A10 is later and belongs to P09." Also `:225` MOV-036 "stored compactly on the driver's phone for 90 days and fetched by the employer on demand", `:242` ping retention "90 days", and `docs\product\design\PRIVACY.md:270` PRV-015 "trails at 90 days". D3 and SRV-04 put pings on the server long term. Follow UR-8 (it outranks the papers); the papers need an amendment.
   Ruling (orchestrator, 2026-12-05, on the user's delegation): the ADR stands. UR-4, UR-8, UR-9, UR-18, UR-20 and UR-25 are later than those lines and supersede them.
-- **C2. Cadence and form of the location upload.** `.harness\P30-STATE.md:66` (ADR-002 D5): "Sealed chunks upload to cheap object storage on our server (UR-8)", one chunk per "about 5 min or 300 samples" (`:58`). D3 stores pings as rows in monthly PostgreSQL partitions and D14 assumes "one batched upload per 30-60 s". Two forms and a 5-10x difference in request rate for the same data. Not settled here; ADR-002 and this ADR must agree before build. (Writer's count: 20,000 drivers at 300 s would be about 67 requests per second, inferred.)
+- **C2. Cadence and form of the location upload.** `archive\.harness\P30-STATE.md:66` (ADR-002 D5): "Sealed chunks upload to cheap object storage on our server (UR-8)", one chunk per "about 5 min or 300 samples" (`:58`). D3 stores pings as rows in monthly PostgreSQL partitions and D14 assumes "one batched upload per 30-60 s". Two forms and a 5-10x difference in request rate for the same data. Not settled here; ADR-002 and this ADR must agree before build. (Writer's count: 20,000 drivers at 300 s would be about 67 requests per second, inferred.)
   Ruling (orchestrator, 2026-12-05, on the user's delegation): P09 (architecture) sets one location-upload form across ADR-002 and ADR-004. Until then ADR-002's sealed 5-minute chunk is the upload and archive unit, and the live position goes over D10's channel. Carried as open risk R-16 and a P09 task. **Ruled OR-7 (2026-12-05 20:30-20:32):** P36 ruled the form (AD-8, conflict 3): the sealed chunk is the wire unit, uploaded in one batch every 30-60 s while on duty; D3, D9 and D14 amended.
-- **C3. Per-household encryption keys.** `docs\product\design\PRIVACY.md:256` PRV-001: "Each household is an isolated data domain with its own encryption keys, and no read crosses households." D5 is a pooled database under RLS with no per-household keys; `.harness\P35-STATE.md:60` gives "volume encryption, plus per-object encryption ... under server-held keys". Isolation by RLS holds; "own encryption keys" does not.
+- **C3. Per-household encryption keys.** `docs\product\design\PRIVACY.md:256` PRV-001: "Each household is an isolated data domain with its own encryption keys, and no read crosses households." D5 is a pooled database under RLS with no per-household keys; `archive\.harness\P35-STATE.md:60` gives "volume encryption, plus per-object encryption ... under server-held keys". Isolation by RLS holds; "own encryption keys" does not.
   Ruling (orchestrator, 2026-12-05, on the user's delegation): D5 stands. Per-household keys are not in R1 (PRV-001 is superseded by UR-9); encryption at rest stays.
 - **C4. Images leaving the phone.** `docs\product\design\FACE-CHECKS.md:47`: "Images and templates never leave the phone; the one exception is the evidence photo (§2.7)"; `:287` (LT-1) lists upload as a conflict "Needs a decision: P08 or the user". `docs\product\design\FUEL-MILEAGE.md:301` FUEL-017: "photos are downscaled, kept on the employer phone and dropped from the driver phone after sync". D4 stores receipts, onboarding photos and face-check photos on the storage host. UR-4, UR-18 and UR-20 support server storage; the papers' text does not.
   Ruling (orchestrator, 2026-12-05, on the user's delegation): the ADR stands. UR-4, UR-8, UR-9, UR-18, UR-20 and UR-25 are later than those lines and supersede them.
@@ -230,9 +230,9 @@ Two kinds: **conflicts** (a source says the opposite) and **omissions** (a sourc
 
 **Omissions** (5, not contradictions):
 
-- **O-1. Relay functions the integrity paper and ADR-007 put on the server.** `docs\product\design\INTEGRITY.md:182,187,189,192` (INT-02 attestation verifier, INT-07 head witness, INT-09 time anchors signed by the relay, INT-12 flag engine) and `.harness\P35-STATE.md:98`: "The server ADR hosts the log, the attestation check and the daily revocation fetch." The SRV set has only the revocation fetch (SRV-19). No SRV row for the attestation verifier, the per-household Merkle log or signed tree heads, a server signing key and its storage, or the time anchor. `INTEGRITY.md:229` also says "The relay never holds records, only heads, anchors and attestation results", against ADR-002's per-household log.
+- **O-1. Relay functions the integrity paper and ADR-007 put on the server.** `docs\product\design\INTEGRITY.md:182,187,189,192` (INT-02 attestation verifier, INT-07 head witness, INT-09 time anchors signed by the relay, INT-12 flag engine) and `archive\.harness\P35-STATE.md:98`: "The server ADR hosts the log, the attestation check and the daily revocation fetch." The SRV set has only the revocation fetch (SRV-19). No SRV row for the attestation verifier, the per-household Merkle log or signed tree heads, a server signing key and its storage, or the time anchor. `INTEGRITY.md:229` also says "The relay never holds records, only heads, anchors and attestation results", against ADR-002's per-household log.
   Ruling (orchestrator, 2026-12-05, on the user's delegation): fix. SRV-26 to SRV-29 added for the attestation verifier, the signed per-household log with the server signing key, the time anchor and the flag engine (INT-02, INT-07, INT-09, INT-12; ADR-007). **Ruled OR-1 and OR-7:** the server's flag engine (SRV-29, A4:153-156) is narrowed as AD-8 in ADR-009 says; the driver's phone makes evidence, not verdicts. **Ruled OR-12:** selfies, face-check photos and onboarding documents stay on our server (D4); the integrity crate does not own those files.
-- **O-2. Hosting in Pakistan.** `docs\product\design\PRIVACY.md:278` PRV-023: "Any relay or server is hosted in Pakistan"; `docs\plan\briefs\P32-step2.md:28`: "hosting near the launch country". D1 says "two different providers or locations" and names no country (R-2).
+- **O-2. Hosting in Pakistan.** `docs\product\design\PRIVACY.md:278` PRV-023: "Any relay or server is hosted in Pakistan"; `archive\docs\plan\briefs\P32-step2.md:28`: "hosting near the launch country". D1 says "two different providers or locations" and names no country (R-2).
   Ruling (orchestrator, 2026-12-05, on the user's delegation): hosting location stays open. P09 lists the options, and the user chooses (R-2).
 - **O-3. Room for the league relay.** `docs\product\design\REWARDS.md:185` RWD-17 (later): a weekly relay of handle and league value. The no-league-in-R1 ruling says "keep room"; SRV-25 lists the payment gateway, in-app call and chat, and profiles, but not the league.
   Ruling (orchestrator, 2026-12-05, on the user's delegation): fix. SRV-30 keeps room for the league relay (RWD-17).
@@ -254,7 +254,7 @@ The decision record holds no proposal that changes a requirement or an answer. M
 
 ## 12. Journal (decisions / ruled out / corrections)
 
-- Decisions D1-D14 taken by P32 before this file (`.harness\P32-STATE.md`); this writer changed none. Later edits to D6, D8, D10 and the SRV table are the orchestrator's rulings of 2026-12-05, marked in place.
+- Decisions D1-D14 taken by P32 before this file (`archive\.harness\P32-STATE.md`); this writer changed none. Later edits to D6, D8, D10 and the SRV table are the orchestrator's rulings of 2026-12-05, marked in place.
 - Ruled out by P32, with reasons in section 2: managed cloud services, several app nodes, Kubernetes, SQLite plus Litestream, PostgreSQL on a separate host in R1, database, table or schema per tenant, everything-in-PostgreSQL location data, a time-series database, blobs in PostgreSQL, a queue broker, outside cron, gRPC, GraphQL, polling, third-party realtime, warm standby in R1.
 - Corrections by this writer: none to decisions. Section 9 checks the two inputs P32 did not read; section 10 lists seven conflicts and five omissions; section 8 adds R-12 to R-15.
 - Not done: no helper started, no file but this one written, no commit, no review (UR-12).

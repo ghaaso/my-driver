@@ -1,6 +1,6 @@
 # ADR-007: Identity, keys and encryption
 
-Deliverable of the build helper `build: ADR-007 write-up`. Decisions are P35's, fixed in `.harness\P35-STATE.md` (cited `P35:Lnn`); this file changes none. Rulings P-1 to P-5 are the orchestrator's, all ACCEPTED. Learning-record numbers (`#n`) are P35's own (`docs\learning\P35-learning-record.md`) and were **not re-read** for this write-up. Marks: **verified** = the cited line was read for this file; **state** = taken from the decision record as written; **inferred** = reasoned here and labelled.
+Deliverable of the build helper `build: ADR-007 write-up`. Decisions are P35's, fixed in `archive\.harness\P35-STATE.md` (cited `P35:Lnn`); this file changes none. Rulings P-1 to P-5 are the orchestrator's, all ACCEPTED. Learning-record numbers (`#n`) are P35's own (`docs\learning\P35-learning-record.md`) and were **not re-read** for this write-up. Marks: **verified** = the cited line was read for this file; **state** = taken from the decision record as written; **inferred** = reasoned here and labelled.
 
 ## 1. Status
 
@@ -87,7 +87,7 @@ Curve: P-256 for device keys. Reason: the Secure Enclave supports only P-256 and
 
 ## 4. Decision
 
-All of this is P35's, except the passages marked "orchestrator's ruling" and the user's answer on conflict 8 (D1, D2, D3, D5, D6, D9). Text in parentheses is the line it came from in `.harness\P35-STATE.md`.
+All of this is P35's, except the passages marked "orchestrator's ruling" and the user's answer on conflict 8 (D1, D2, D3, D5, D6, D9). Text in parentheses is the line it came from in `archive\.harness\P35-STATE.md`.
 
 **D1. Sign-in without a third-party identity provider** (`P35:L8-L10`).
 - **R1 (the user's answer on conflict 8, applied by the orchestrator, 2026-12-05; replaces P35's SMS-code enrolment):**
@@ -264,7 +264,7 @@ Device claims below are for build and field tests on the drivers' phones; none i
   - WebAuthn section 7.2 steps 7 onward, and sections 13 and 14, were not read verbatim.
   - The MASVS control text and the MASTG authentication-architecture chapter (token and refresh guidance) were not read.
   - Not studied: OPAQUE, COSE and JSON canonicalization (RFC 8785), witness and gossip protocols, NIST constrained RBAC and separation of duty, operator coverage and SMS prices.
-- **Not read by P35, read for this write-up:** PT section 3.0, the design papers' appendices and the P12 review. Their findings are section 12. P12 had already found the same pattern of chains and signatures in other papers (`docs\product\reviews\P12-design-review-all.md:121`, OR-2: "Deleting or compacting chained records breaks the chain's tamper evidence unless the design says how"). This ADR's log and the 90-day location retention meet at that point (conflict 9).
+- **Not read by P35, read for this write-up:** PT section 3.0, the design papers' appendices and the P12 review. Their findings are section 12. P12 had already found the same pattern of chains and signatures in other papers (`archive\docs\product\reviews\P12-design-review-all.md:121`, OR-2: "Deleting or compacting chained records breaks the chain's tamper evidence unless the design says how"). This ADR's log and the 90-day location retention meet at that point (conflict 9).
 - **Unread inputs.** The learning-record numbers (#n) and the three other ADR files were not read here. OR-6 of the P12 review makes the same point about the papers.
 
 ## 10. Proposals (X3)
@@ -293,7 +293,7 @@ No new proposal was added by this write-up.
 Each ruling below is the orchestrator's, 2026-12-05, on the user's delegation. Where a ruling says "fix", the body of section 4 was edited and marked as the orchestrator's ruling; otherwise the decision is unchanged. Each conflict is a place where P35's decision differs from a source read for this write-up. The user's rulings (UR) outrank the papers and answers where both apply. Quotes are exact.
 
 **1. The server holds every signed record, against "data lives on the phones" and the integrity paper's "relay never holds records".**
-- P35 D3, D4, D5: `.harness\P35-STATE.md:35` "The server appends every signed record to a per-household append-only Merkle log"; L28 "A receipt photo or PDF is stored on the server".
+- P35 D3, D4, D5: `archive\.harness\P35-STATE.md:35` "The server appends every signed record to a per-household append-only Merkle log"; L28 "A receipt photo or PDF is stored on the server".
 - `docs\product\design\INTEGRITY.md:229`: "The relay never holds records, only heads, anchors and attestation results (D5, D6; A7)."
 - `docs\plan\product-timeline.md:71` (A7, user's words): "we want the data to live in the phones, and we want to not waste money on big servers"; `:86` (A10): "records take little space and live **locally on the phones**".
 - `docs\product\design\PAY-LEDGER.md:185` PAY-025 puts a server copy at "later"; `docs\product\design\PRIVACY.md:282` PRV-027 does the same.
@@ -301,13 +301,13 @@ Each ruling below is the orchestrator's, 2026-12-05, on the user's delegation. W
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** stands. UR-8 and UR-9 and ADR-002 D4 (server archive in R1) supersede those lines.
 
 **2. One key per device, against one key per shift.**
-- P35 D2: `.harness\P35-STATE.md:12` "One hardware key per device per person".
+- P35 D2: `archive\.harness\P35-STATE.md:12` "One hardware key per device per person".
 - `docs\product\design\INTEGRITY.md:185` INT-05: "At each shift start a new SIGN-only attested key is generated against a fresh challenge and the previous key signs the hand-over."
 - INT-16 (`:196`) and App B (`:219`, "Device key (per shift)") follow INT-05.
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** stands. One hardware key per device; INT-05 is superseded. **Ruled OR-4.**
 
 **3. Chain and log form differ in three papers and in D3/D4.**
-- P35 D3, D4: `.harness\P35-STATE.md:22` "deterministic CBOR (or JWS compact over exact bytes)"; L35 "signed tree heads with an Ed25519 server key".
+- P35 D3, D4: `archive\.harness\P35-STATE.md:22` "deterministic CBOR (or JWS compact over exact bytes)"; L35 "signed tree heads with an Ed25519 server key".
 - `docs\product\design\INTEGRITY.md:186` INT-06: a signed Merkle head produced "at least once per shift and once per day", per device, signed by the device key.
 - `docs\product\design\PAY-LEDGER.md:186` PAY-026: "hash-chained per household in EMS's pinned form: SHA-256(version‖payload‖prev), a genesis of 64 zeros, a positional JSON array without ASCII escaping (Urdu) ... a gapless per-household sequence".
 - `docs\product\design\FUEL-MILEAGE.md:300` FUEL-016 and `docs\product\design\PRIVACY.md:260` PRV-005 each name another hash chain.
@@ -315,14 +315,14 @@ Each ruling below is the orchestrator's, 2026-12-05, on the user's delegation. W
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** P09 sets one record and log form across ADR-002 and ADR-007, starting from ADR-007 D3/D4. Recorded as an open risk and a P09 task (section 9). **Ruled OR-8:** the log form (P22 per-device chain against this per-household log) stays open for P09.
 
 **4. Replication and ordering: the papers merge on phones, P35 orders on the server.**
-- P35 Open risks: `.harness\P35-STATE.md:123` "Order comes from the log only."
+- P35 Open risks: `archive\.harness\P35-STATE.md:123` "Order comes from the log only."
 - `docs\product\design\PAY-LEDGER.md:166` PAY-006: "The pay book is replicated on the employer's devices and the driver's phone and replicas merge by union of ids."
 - `docs\product\design\PAY-LEDGER.md:167` PAY-007: "One designated posting device per household enforces no-overdraft, resolve-once and the period close".
 - PAY-029 (`:189`), the chain anchor, is "later: needs a decision"; D4's witnessing is a candidate, but P35 does not name it for the pay book.
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** consistent. Phones merge by union (ADR-002 D3); the canonical order is the server log order (ADR-002 ruling 2).
 
 **5. Onboarding documents and the selfie on the server, against the face and CNIC rules.**
-- P35 D5: `.harness\P35-STATE.md:40` "the NIC front and back, driving licence and selfie are uploaded over TLS and stored on our server ... The selfie hash is the reference that face checks (P24) compare against."
+- P35 D5: `archive\.harness\P35-STATE.md:40` "the NIC front and back, driving licence and selfie are uploaded over TLS and stored on our server ... The selfie hash is the reference that face checks (P24) compare against."
 - `docs\product\design\FACE-CHECKS.md:287` LT-1: "the upload breaks D2, 'Images and templates never leave the phone'".
 - `docs\product\design\FACE-CHECKS.md:230` FACE-05: matching uses "one quantised MobileFaceNet-class embedding"; `:232` FACE-07: raw enrolment frames "are deleted once the template exists". A selfie hash is not an embedding.
 - `docs\product\design\FACE-CHECKS.md:228` FACE-03: enrolment "starts only after the employer confirms with a one-time code shown in person". D5 has the employer countersign instead.
@@ -331,13 +331,13 @@ Each ruling below is the orchestrator's, 2026-12-05, on the user's delegation. W
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** fix. UR-20, UR-9 and UR-5 (a failed face check goes to the employer) supersede FACE-CHECKS.md:287 and PRV-020, so documents and the selfie are stored. Face matching still uses the on-phone embedding (FACE-05, FACE-07). Enrolment still starts with the employer's in-person code (FACE-03). The selfie hash is the onboarding record, not the match reference. D5 is edited accordingly. **Ruled OR-12:** the selfie, face-check photos and onboarding documents are stored on our server; the integrity crate does not own those files.
 
 **6. Server-held encryption keys, against per-household keys on the phones.**
-- P35 D7: `.harness\P35-STATE.md:60` "per-object encryption ... under server-held keys that are rotated".
+- P35 D7: `archive\.harness\P35-STATE.md:60` "per-object encryption ... under server-held keys that are rotated".
 - `docs\product\design\PRIVACY.md:256` PRV-001: "Each household is an isolated data domain with its own encryption keys"; `:315`: "keys generated and held on the phones".
 - Also `docs\product\design\PRIVACY.md:278` PRV-023: "Any relay or server is hosted in Pakistan". P35 states no hosting place.
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** stands. No per-household keys in R1 (ADR-004 ruling C3). The hosting place is open; P09 lists options for the user.
 
 **7. Role set and number of approvers.**
-- P35 D6: `.harness\P35-STATE.md:44-47` roles "owner/employer (one or more per household); household member (a reduced owner ...); driver".
+- P35 D6: `archive\.harness\P35-STATE.md:44-47` roles "owner/employer (one or more per household); household member (a reduced owner ...); driver".
 - `docs\product\design\PRIVACY.md:257` PRV-002: "employer (all household records), delegate (only the record types the employer names), and driver".
 - `docs\product\design\PAY-LEDGER.md:227`: "Assumes the employer's primary device is always the posting device; if not (an employer with two co-equal devices, or a household with two employers): a hand-off rule for the posting role is needed (P09)."
 - `docs\product\design\WORKFLOW.md:186` D-A2: "if not (two employers in one household): approvals need a role rule". D6 allows two owners and gives no such rule.
@@ -345,25 +345,25 @@ Each ruling below is the orchestrator's, 2026-12-05, on the user's delegation. W
 
 **8. A7 "no third-party cloud APIs" against the sign-in path.**
 - `docs\plan\product-timeline.md:83` (A7): "**No third-party cloud APIs.** ... Payment rails needed by A5 are the one outside connection the answers imply".
-- P35 D1 (`.harness\P35-STATE.md:8`) needs an SMS gateway to send the one-time codes and names none. It also relies on the platform credential managers, whose passkey sync runs through the platform vendor's cloud (inferred). SMS Retriever and the Credential Manager are phone libraries (inferred).
+- P35 D1 (`archive\.harness\P35-STATE.md:8`) needs an SMS gateway to send the one-time codes and names none. It also relies on the platform credential managers, whose passkey sync runs through the platform vendor's cloud (inferred). SMS Retriever and the Credential Manager are phone libraries (inferred).
 - UR-15 allows the daily fetch of Google's revoked-keys list; it does not cover SMS or passkey sync. The orchestrator should decide whether those two count.
 - **Ruling (the user's answer, applied by the orchestrator, 2026-12-05):** the user said: "keep room for the paid sms sign in but not buiolding right now". D1 is fixed for R1: the owner signs up with a passkey; the driver joins by an in-person invite code or a QR code shown on the owner's phone; a new driver phone needs the owner's in-person approval, and the old key is revoked in the log. Paid SMS sign-in is a later item with room kept (a phone-number field and an SMS-verifier interface, not built). No SMS gateway is used in R1, so the A7 question does not arise in R1.
 
 **9. Location kept long term, against 90 days.**
-- P35 D7: `.harness\P35-STATE.md:60` "Location is kept long term on our own storage server (UR-8)."
+- P35 D7: `archive\.harness\P35-STATE.md:60` "Location is kept long term on our own storage server (UR-8)."
 - `docs\plan\product-timeline.md:86` (A10): "Location trails 90 days"; `docs\product\design\PRIVACY.md:270` PRV-015: "trails at 90 days, records at 2 years"; `docs\product\design\INTEGRITY.md:221`: "location 90 days".
-- UR-8 is the later ruling and P35 follows it. The papers and A10 are unchanged. P12 OR-2 (`docs\product\reviews\P12-design-review-all.md:121`) already notes that deleting chained records breaks the chain's tamper evidence.
+- UR-8 is the later ruling and P35 follows it. The papers and A10 are unchanged. P12 OR-2 (`archive\docs\product\reviews\P12-design-review-all.md:121`) already notes that deleting chained records breaks the chain's tamper evidence.
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** stands (UR-8). The chain holds hashes, so deleting a face-check photo under UR-4 does not break it.
 
 **10. A "dispute" decision in the driver's acknowledgement, against "no explanation in the app".**
-- P35 D3: `.harness\P35-STATE.md:31` "The driver's acknowledgement D signs hash(E) with a decision of confirm or dispute."
+- P35 D3: `archive\.harness\P35-STATE.md:31` "The driver's acknowledgement D signs hash(E) with a decision of confirm or dispute."
 - `docs\plan\product-timeline.md:84` (A8): "Disputes happen outside the app."
 - `docs\product\design\WORKFLOW.md:138` WF-29: "No step, errand or flag accepts free text or voice from the driver as an explanation."
 - UR-18 (newer) has the driver confirm. A signed dispute with no text may be compatible; assumption A-3 says so. The notice a dispute raises needs ADR-005.
 - **Ruling (orchestrator, 2026-12-05, on the user's delegation):** stands with assumption A-3. "Not received" is a signed flag with no text, as in ADR-006.
 
 **11. Time anchors, the verifier's location and app identity.**
-- P35 D3: `.harness\P35-STATE.md:27` "the author's clock time (a claim, not proof)"; L123 "Order comes from the log only."
+- P35 D3: `archive\.harness\P35-STATE.md:27` "the author's clock time (a claim, not proof)"; L123 "Order comes from the log only."
 - `docs\product\design\INTEGRITY.md:189` INT-09: "The relay signs time anchors over the chain-head hash as nonce with server time and radius"; `:206` INT-26 uses those anchors for EMS's clock-trust windows.
 - `docs\product\design\INTEGRITY.md:182` INT-02: the verifier runs "on the relay and in the employer app"; D2 runs it on the server.
 - `docs\product\design\INTEGRITY.md:194` INT-14: "the verifier pins the signing-certificate SHA-256". D2's list of server checks has no app-identity check.
@@ -371,7 +371,7 @@ Each ruling below is the orchestrator's, 2026-12-05, on the user's delegation. W
 
 ## 13. Journal (decisions / ruled out / corrections)
 
-- 20:15 (clock): started the write-up from `.harness\P35-STATE.md`. No decision was added, changed or dropped. Rulings P-1 to P-5 were added in section 5 as the orchestrator gave them.
+- 20:15 (clock): started the write-up from `archive\.harness\P35-STATE.md`. No decision was added, changed or dropped. Rulings P-1 to P-5 were added in section 5 as the orchestrator gave them.
 - Ruled out: adding a decision for any of the eleven conflicts. Each is listed in section 12 for the orchestrator.
 - Orchestrator's rulings on the eleven conflicts applied (2026-12-05, on the user's delegation): 1, 2, 4, 6, 9, 10 stand; 3 became an open risk and a P09 task; 5, 7, 11 edited D5, D6, D2 and D3; 8 was answered by the user ("keep room for the paid sms sign in but not buiolding right now"): D1 and D9 changed for R1 (passkey and invite code or QR; SMS later) and the open risk was dropped. The Play Integrity line in D2 was reworded to match ruling 11.
 - Ruled out: reading the learning record, the other ADRs and the EMS sources; the brief did not ask for them. Their numbers are cited as P35 gave them.

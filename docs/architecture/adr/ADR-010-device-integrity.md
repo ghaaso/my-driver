@@ -5,7 +5,7 @@ Deliverable: docs\architecture\adr\ADR-010-device-integrity.md
 ## 0. Provenance of this ADR
 
 - The device-integrity decisions below are P22's, written as decisions D1 to D11 in `docs\product\design\INTEGRITY.md` (cited `INT:line`; Appendix C is its "cloud and device dependencies" table, lines 231-241). P22 decided them from its learning record `docs\learning\P22-learning-record.md`; that record was not opened for this ADR, so P22's `H<n>` and `R<n>` numbers are carried unchecked.
-- P36's decision record (`.harness\P36-STATE.md`, cited `P36:line`) names this ADR and says P36 did not read Appendix C (P36:152). It lists `md-integrity` as "the device-integrity check of P22 appendix C, behind a port" (P36:26). This ADR records integrity as P22 wrote it, aligned with what P36 and ADR-007 already decided.
+- P36's decision record (`archive\.harness\P36-STATE.md`, cited `P36:line`) names this ADR and says P36 did not read Appendix C (P36:152). It lists `md-integrity` as "the device-integrity check of P22 appendix C, behind a port" (P36:26). This ADR records integrity as P22 wrote it, aligned with what P36 and ADR-007 already decided.
 - Writer: session `build: write ADR-010`, Sonnet, helper of the orchestrator. It decided nothing and changed no decision. No review is started (`docs\orchestration\ORCHESTRATION.md` §1 decision 10).
 - Numbering: ADR-008 is driving telematics, ADR-009 is module structure, ADR-010 is device integrity (this file). P36 had planned different numbers (P36:127); the orchestrator's assignment holds. UR numbers follow `docs\product\DEFINITION.md` §1.2 (DEF), which wins where the ADRs counted differently.
 - Marks: **verified** (the cited line was read for this file), **state** (taken from a decision record as written), **inferred** (reasoned here, labelled). Device behaviour is an open risk, never a conclusion (`ORCHESTRATION.md` §6, "Code yields candidates; device evidence yields conclusions").
@@ -265,13 +265,13 @@ Listed, not ruled. Quotes are exact where marked.
 
 ## 12. Journal (decisions / ruled out / corrections)
 
-- Written from INTEGRITY.md (all of it), P36-STATE.md, ADR-007, and grepped lines of DEFINITION, ADR-002 and ADR-004. No decision added, changed or dropped.
+- Written from INTEGRITY.md (all of it), archive\.harness\P36-STATE.md, ADR-007, and grepped lines of DEFINITION, ADR-002 and ADR-004. No decision added, changed or dropped.
 - Ruled out: reading the P22 learning record, the other ADRs in full and the EMS sources; the brief did not ask for them.
 - Correction noted: ADR-007 P-4 says P22's appendix A has no TLS-pinning requirement; confirmed here against INT Appendix A (INT:177-213, no such id), so the answer to "does P22 ask for pinning" is no.
 
 ## 13. Files read
 
-`docs\orchestration\ORCHESTRATION.md` (in full); `.harness\P36-STATE.md` (in full); `docs\architecture\adr\ADR-007-identity-keys.md` (in full); `docs\product\design\INTEGRITY.md` (in full); `docs\product\DEFINITION.md` lines 55-110 plus grepped INT, UR and D-row lines; grepped lines of `docs\architecture\adr\ADR-002-local-first-data.md`, `ADR-004-small-server.md` and the first lines of `ADR-001-client-technology.md`.
+`docs\orchestration\ORCHESTRATION.md` (in full); `archive\.harness\P36-STATE.md` (in full); `docs\architecture\adr\ADR-007-identity-keys.md` (in full); `docs\product\design\INTEGRITY.md` (in full); `docs\product\DEFINITION.md` lines 55-110 plus grepped INT, UR and D-row lines; grepped lines of `docs\architecture\adr\ADR-002-local-first-data.md`, `ADR-004-small-server.md` and the first lines of `ADR-001-client-technology.md`.
 - 20:35 (clock): rulings OR-1, OR-3, OR-4, OR-8, OR-11, OR-12 recorded against conflicts 1, 3, 4, 6, 7 and D5's note; "UR-7" in conflict 2 corrected. Open for P09, not decided: the log form.
 
 DONE 2026-12-05 20:30:17 +0500
