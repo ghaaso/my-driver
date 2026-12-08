@@ -1563,10 +1563,13 @@ dependencies = [
 name = "md-ffi"
 version = "0.0.0"
 dependencies = [
+ "md-attendance",
  "md-core",
  "md-fuel",
+ "md-ledger",
  "md-location",
  "md-records",
+ "md-rewards",
  "md-sensing",
  "md-types",
  "p256",
