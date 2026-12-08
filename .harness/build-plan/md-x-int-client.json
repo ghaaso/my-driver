@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-int-client",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-skel"
+  ],
+  "expected_M": 7,
+  "limit_M": 11,
+  "skills": [
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-client/src/* except the declarations of lib.rs fixed by skel, ops/vm-test/scenarios/ordinary-day.json, crates/md-client/tests/it/int_client.rs",
+    "RE-SCOPED by INTEGRATION-PLAN sections 0.0 and 10 (P45b, 2026-12-08; it wins over older text): md-client is compiled into the phone library, so it is synchronous and goes through md_core::ports::NetTransport and SecureKeyStore only (no reqwest, hyper, tokio or TLS crate); requests are K8 envelopes; it holds the /v1 protocol (nonce, enrol owner with a passkey assertion made by the caller, enrol driver, refresh by device-key signature, upload own chain, owner pull with cursor, outbox and ack, invites, media upload), the device folder with records.db through md-store-sqlite, and the sync step; md-driver-sim is NOT here (it is in md-owner-host); scenario file format K5; the end-to-end test uses a test NetTransport that calls md-server build_server in process (pattern x_server_relay.rs:112-155), so it needs no socket and no database",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, edits and builds in its copy under C:/my-driver-work/units/ on Windows, its own target folder C:/my-driver-work/target-<unit>, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock, any Cargo.toml outside its own crate, or any tests/it/main.rs (skel wrote them)",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-client",
+    "file": "crates/md-client/tests/it/int_client.rs",
+    "ids": [
+      "int_client_001",
+      "int_client_002",
+      "int_client_003",
+      "int_client_004",
+      "int_client_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 4 (unit md-x-int-client) and section 5 (V2, V3, V6, V7), P45, 2026-12-08. int_client_001 = FileKeyStore signs and the signature verifies, the key survives reopening the folder and a corrupt key file is refused; int_client_002 = records.db round trip through md-store-sqlite keeps the records and cursor across Device::open; int_client_003 = ordinary-day.json parses as a K5 scenario and an unknown writer or a malformed time is refused with exit 2; int_client_004 = a response of bad shape or an undecodable pulled record gives a ClientError and not a panic, and plain http to a non-loopback address is refused; int_client_005 (#[ignore], MD_PG_URL) = against build_server on 127.0.0.1:0 the owner enrols, issues an invite, the driver enrols with it, uploads a record and the owner pulls it (V2, V3)"
+  },
+  "basis": "r57-0173"
+}

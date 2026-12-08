@@ -1,0 +1,31 @@
+{
+  "unit": "md-x-int-android-shell",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-android-lib"
+  ],
+  "expected_M": 9,
+  "limit_M": 14,
+  "skills": [],
+  "lane": "top",
+  "owns": [
+    "android/ (new Gradle project: settings, app module, gradle wrapper, src/main, src/debug, src/test, src/androidTest), ops/android/README.md",
+    "the one Android app of INTEGRATION-PLAN section 8.1, package cc.mydriver.app, minSdk 28, target and compile 35, AGP 8.5.1+, Java 17: role choice first (owner / driver, other role unreachable, PROF-007); prototype/owner-ui copied into assets at build time by a Gradle task (not edited) and shown through WebViewAssetLoader; window.MDNative JavaScript interface with synchronous query/handle (K9) calling the UniFFI OwnerApp/DriverApp from md-x-android-lib; SecureKeyStoreFfi over the Android Keystore P-256 (StrongBox when present; require_user_auth through BiometricPrompt with CryptoObject); NetTransportFfi over HttpURLConnection executing K8 envelopes against the built-in base URL (release https://api.mydriver.cc, debug http://10.0.2.2:18080 with cleartext in the debug network config only); owner passkey through Credential Manager for rp mydriver.cc, plus a software passkey in the debug build only; invite code entry and QR scan for the driver; sync on open, after writes and every 15 min with WorkManager; release signing read from C:/my-driver-secrets (never in the repo); the Blob export handed to the Android share sheet",
+    "screen texts and code presentation of the pairing come from docs/design/DEMO-VIDEO-FLOW.md (value placeholder FLOW-P48, INTEGRATION-PLAN section 8.2): build with the placeholder named, do not land before it is filled",
+    "no Rust edit; Gradle downloads only the packages of INTEGRATION-PLAN section 12 wave D; the coordinator reruns the one check on the landed tip"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "android/app/src/test/java/cc/mydriver/app/ShellTest.kt",
+    "ids": [
+      "int_android_shell_001",
+      "int_android_shell_002",
+      "int_android_shell_003",
+      "int_android_shell_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) sections 8.1, 8.2. Check: android\\gradlew.bat assembleDebug testDebugUnitTest. 001 = the debug APK builds with libmd_ffi.so for the three ABIs; 002 = the base URL is https://api.mydriver.cc in release and 10.0.2.2:18080 in debug, and release forbids cleartext; 003 = the MDNative bridge passes query/handle strings through unchanged to a fake core; 004 = a role, once chosen, makes the other role's entry unreachable"
+  },
+  "basis": "r57-0173"
+}

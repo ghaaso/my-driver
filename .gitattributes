@@ -1,0 +1,2 @@
+# Rust and shell sources are LF in every checkout (INTEGRATION-PLAN First wave, W2)
+* text=auto eol=lf

@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-int-skel",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 2,
+  "limit_M": 4,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "contract",
+  "owns": [
+    "crates/md-client/, crates/md-owner/ and crates/md-owner-host/ (Cargo.toml, lib.rs or main.rs, and every K6 module file with its stub body), crates/md-storage/ (Cargo.toml with a lib and a bin md-storage, src/lib.rs with a module doc line only, src/main.rs that prints `md-storage: not built` and exits 2, tests/it/main.rs with `mod int_storage;`, tests/it/int_storage.rs with one comment line); crates/xtask/src/workspace.rs (the four new crate names md-client, md-owner, md-owner-host, md-storage in ADAPTERS only); Cargo.lock",
+    "this unit produces contract K6 of docs/plan/INTEGRATION-PLAN.md section 3.1 as amended in section 0 (exact signatures, bodies that return not_built or an empty value) and the K8 envelope types: md_owner::{Replica, query, handle, CommandCtx, CmdResult} with one module file per area views/{home,day,money}.rs and commands/{home,day,money}.rs; md_client::{Device, ClientError, Notice, envelope::{NetRequest, NetResponse}} where Device is generic over md-core's ports `md_core::ports::NetTransport` and `md_core::ports::SecureKeyStore` (crates/md-core/src/ports.rs:163-175) with Device::{open, enrol_owner, enrol_driver, upload, pull, outbox, invite, get_json, post_json}, synchronous (no tokio, no reqwest, no HTTP or TLS crate in md-client: it is compiled into the phone library later, ADR-001:79-82); md-owner-host (the TEST VEHICLE, never shipped) declares modules file_key_store (FileKeyStore implementing md_core::ports::SecureKeyStore over a P-256 key file) and net_reqwest (ReqwestTransport implementing md_core::ports::NetTransport by sending a K8 envelope over HTTP), and three binaries as stubs that exit 2: src/main.rs (md-owner-host), src/bin/md-driver-sim.rs, src/bin/md-loadsim.rs",
+    "K1 default: md_owner::query returns the notBuilt object for the 34 view ids of U-section 2a and None (unknown_view) otherwise; md_owner::handle returns not_built for the 29 command names and None otherwise. tests/it/main.rs of md-owner, md-client and md-owner-host are written here with every unit's `mod` line already present (int_skel, int_owner_core, int_views_day, int_views_money in md-owner; int_client in md-client; int_host and int_loadsim in md-owner-host), each named file created with one comment line where this unit writes no test, after which no other unit edits the tests/it/main.rs files",
+    "md-server/src/main.rs is NOT this unit's (unit md-x-int-wingate). This unit's own check is scoped to its crates; its landing changes Cargo.lock, so the landing check runs the whole workspace, which passes on Windows only after md-x-int-wingate has landed: the coordinator lands md-x-int-wingate first",
+    "Every Rust unit rule (INTEGRATION-PLAN section 4): kind build, Sonnet, edits and builds in its copy C:/my-driver-work/units/md-x-int-skel on Windows, target folder C:/my-driver-work/target-md-x-int-skel, cargo through kit-queue, --offline --locked, clippy -D warnings; this is the only unit that may edit Cargo.lock or the workspace Cargo.toml",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and already enabled by an existing crate (md-client: md-core, md-records, md-wire, md-store-sqlite, md-identity, md-types, serde, serde_json, base64 if present; md-owner-host: axum, tokio, reqwest with md-server's features, p256); no new external crate, no new feature; workspace crates as path dependencies only; afterwards `cargo metadata --offline --locked` still resolves (no download)"
+  ],
+  "tests": {
+    "crate": "md-owner",
+    "file": "crates/md-owner/tests/it/int_skel.rs",
+    "ids": [
+      "int_skel_001",
+      "int_skel_002",
+      "int_skel_003",
+      "int_skel_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 0 (First wave) and section 3.1 (K1, K6, K8); P45 2026-12-08, amended P45b 2026-12-08 after the user's phone-app ruling. int_skel_001 = query answers the notBuilt object for each of the 34 view ids of the owner UI; int_skel_002 = query answers unknown_view (None) for an id outside those 34; int_skel_003 = handle answers not_built for each of the 29 command names of the owner UI and None for an unknown name; int_skel_004 = the four new crate names are in xtask ADAPTERS, md-client's normal dependency tree holds no reqwest, hyper, tokio or rustls (cargo tree -p md-client -e normal --offline), and `cargo clippy -p xtask -p md-client -p md-owner -p md-owner-host -p md-storage --all-targets --offline --locked -- -D warnings` and `cargo test` of the same five packages pass on Windows"
+  },
+  "basis": "r58-0104"
+}

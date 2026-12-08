@@ -1,0 +1,28 @@
+{
+  "unit": "md-x-int-android-checks",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-android-shell"
+  ],
+  "expected_M": 4,
+  "limit_M": 7,
+  "skills": [],
+  "lane": "adapter",
+  "owns": [
+    "ops/vm-test/emu.ps1, android/app/src/androidTest/java/cc/mydriver/app/E2eTest.kt (and helpers in that folder)",
+    "checks E1-E4 of INTEGRATION-PLAN section 11: creates and starts AVDs md-owner and md-driver from system-images;android-35;google_apis;x86_64, installs the debug APK on both, runs the instrumented tests (owner sign-up with the debug software passkey; code from the owner app passed to the driver app; profile with a picture; owner accepts; driver duty start and checklist reach the owner Day), greps logcat for FATAL EXCEPTION and ANR in cc.mydriver.app; prints `<id> PASS|FAIL <evidence>` per line, exits non-zero on the first FAIL; `--print-plan` lists the steps without running",
+    "no Rust edit; the coordinator reruns `ops\\vm-test\\emu.ps1 --print-plan` on the landed tip; the real run is the run session of section 11"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "ops/vm-test/emu.ps1",
+    "ids": [
+      "int_android_checks_001",
+      "int_android_checks_002"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) section 11. 001 = emu.ps1 --print-plan lists E1-E4 with their commands and exits 0; 002 = the androidTest sources compile (android\\gradlew.bat compileDebugAndroidTestKotlin)"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,31 @@
+{
+  "unit": "md-x-int-public",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 2,
+  "limit_M": 4,
+  "skills": [
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-server/src/public.rs (new), the lines in crates/md-server/src/routes.rs or lib.rs that mount it and read its config, crates/md-server/tests/it/int_public.rs; the mod line for int_public in crates/md-server/tests/it/main.rs (the one edit of that file this unit makes)",
+    "serves, only when MD_PUBLIC_DIR is set, GET /.well-known/assetlinks.json and GET /app/ (index.html) and /app/<file>.apk from that folder (fixed names, no listing, no path escape, application/vnd.android.package-archive for .apk); first reads how md-server verifies the owner passkey at /v1/enrol/owner (routes.rs near 1661) and, if it checks an https origin only, also accepts the Android app origin `android:apk-key-hash:<base64url sha256 of the signing cert>` from MD_ANDROID_APK_HASHES (comma list) with relying party id from MD_PASSKEY_RP_ID (default mydriver.cc); writes what it found and changed into its HANDBACK.md (INTEGRATION-PLAN section 8 item 4)",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, edits and builds in its copy under C:/my-driver-work/units/ on Windows, its own target folder C:/my-driver-work/target-<unit>, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock, any Cargo.toml outside its own crate, or any other line of tests/it/main.rs",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/int_public.rs",
+    "ids": [
+      "int_public_001",
+      "int_public_002",
+      "int_public_003"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) section 8 item 4 and 8.3. 001 = with MD_PUBLIC_DIR set, assetlinks.json and /app/ are served with the right content type and a path with .. is refused; without MD_PUBLIC_DIR both answer 404; 002 = an owner passkey assertion made in software with origin android:apk-key-hash:<h> enrols when h is in MD_ANDROID_APK_HASHES and is refused otherwise; 003 = the existing https-origin enrolment still passes"
+  },
+  "basis": "r58-0104"
+}

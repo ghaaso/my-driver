@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-int-views-money",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-skel"
+  ],
+  "expected_M": 5,
+  "limit_M": 8,
+  "skills": [
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "crates/md-owner/src/views/money.rs, crates/md-owner/src/commands/money.rs, crates/md-owner/tests/it/int_views_money.rs",
+    "views/money.rs answers money, ledger, balances, payments and record-payment in the shape of MD_STANDIN.views (stand-in.js:20-98) from the Replica pay book (PayReplica book, balances, daily_figure); commands/money.rs answers record_payment and withdraw_deduction as the pages send them (U-section 2b fields, for example paymentId against the stub's id); it consumes K6 and produces K1 and K2 answers for these views and commands; its test builds Replica fields directly, not through replica.rs (owned by md-x-int-owner-core)",
+    "Every Rust unit rule (INTEGRATION-PLAN section 4): kind build, Sonnet, one target folder per unit under C:/my-driver-work/, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock or the workspace Cargo.toml, and no edit of lib.rs, main.rs or tests/it/main.rs of any crate (fixed by md-x-int-skel)",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-owner",
+    "file": "crates/md-owner/tests/it/int_views_money.rs",
+    "ids": [
+      "int_views_money_001",
+      "int_views_money_002",
+      "int_views_money_003",
+      "int_views_money_004",
+      "int_views_money_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 4 (unit md-x-int-views-money) and section 5 (V5), P45, 2026-12-08. int_views_money_001 = the money view of a Replica pay book has the stand-in shape and its balance equals the ledger sum; int_views_money_002 = the ledger view lists a deduction row for a posted deduction transaction (V5); int_views_money_003 = balances and payments views list each party's balance and each payment from the pay book; int_views_money_004 = record_payment writes a balanced pay transaction and the payments view then lists it; int_views_money_005 = withdraw_deduction reverses a deduction with a balanced transaction and reading the command with the page's field names (paymentId) works"
+  },
+  "basis": "r57-0173"
+}

@@ -7,7 +7,7 @@
   "check_all_timeout_s": 1800,
   "landing_branch": "build",
   "unit_prefix": "u/",
-  "copies_dir": "/Users/eash/my-driver-work/units",
+  "copies_dir": "C:/my-driver-work/units",
   "queue_slots": 4,
   "shards": {}
 }

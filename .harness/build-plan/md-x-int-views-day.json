@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-int-views-day",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-skel"
+  ],
+  "expected_M": 5,
+  "limit_M": 8,
+  "skills": [
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "crates/md-owner/src/views/day.rs, crates/md-owner/src/commands/day.rs, crates/md-owner/tests/it/int_views_day.rs",
+    "views/day.rs answers day, month, trip, checklist-run and errand in the shape of MD_STANDIN.views (stand-in.js:20-98) from the Replica fields md-x-int-skel declares (EmployerData day/month/trip and WorkflowBook); commands/day.rs answers request_errand, cancel_errand, save_checklist and save_shift as the pages send them (U-section 2b fields); it consumes K6 and produces K1 and K2 answers for these views and commands; its test builds Replica fields directly, not through replica.rs (owned by md-x-int-owner-core)",
+    "Every Rust unit rule (INTEGRATION-PLAN section 4): kind build, Sonnet, one target folder per unit under C:/my-driver-work/, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock or the workspace Cargo.toml, and no edit of lib.rs, main.rs or tests/it/main.rs of any crate (fixed by md-x-int-skel)",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-owner",
+    "file": "crates/md-owner/tests/it/int_views_day.rs",
+    "ids": [
+      "int_views_day_001",
+      "int_views_day_002",
+      "int_views_day_003",
+      "int_views_day_004",
+      "int_views_day_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 4 (unit md-x-int-views-day) and section 5 (V4, V6), P45, 2026-12-08. int_views_day_001 = the day view of a Replica with a shift and events has the stand-in shape and non-empty events (V4); int_views_day_002 = the trip view of a Replica with a trip has km greater than 0 and the month view totals match the days; int_views_day_003 = the checklist-run view returns the driver's answers (V4); int_views_day_004 = request_errand and cancel_errand write the errand records and the errand view reflects them, save_checklist and save_shift write their records (V6); int_views_day_005 = each command is read with the field names the pages send and an unknown field set answers ok false with an error"
+  },
+  "basis": "r57-0173"
+}

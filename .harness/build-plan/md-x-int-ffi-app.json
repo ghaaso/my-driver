@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-int-ffi-app",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-client",
+    "md-x-int-owner-core"
+  ],
+  "expected_M": 5,
+  "limit_M": 8,
+  "skills": [
+    "M",
+    "P",
+    "W"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-ffi/src/x_app.rs (new), its one mod line in crates/md-ffi/src/lib.rs, crates/md-ffi/Cargo.toml (path dependencies on md-client and md-owner only), crates/md-ffi/tests/it/int_ffi_app.rs and its mod line in crates/md-ffi/tests/it/main.rs",
+    "UniFFI objects OwnerApp and DriverApp (#[derive(uniffi::Object)], #[uniffi::export], pattern of crates/md-ffi/src/bindings.rs:55-56) built from the shell foreign traits NetTransportFfi and SecureKeyStoreFfi (bridge.rs:110-121) and a data folder path: OwnerApp::{new, sign_up, invite, query(view_id, params_json) -> String, handle(command_json) -> String, sync() -> String}; DriverApp::{new, enrol(code), query, handle, sync}; query/handle return the K1/K2 JSON of INTEGRATION-PLAN section 3.1 by calling md_owner::{query, handle}; requests go out as K8 envelopes; x_app.rs is outside the five files ffi_inv_002 scans (AN section 4), so surface.snap is unchanged",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, edits and builds in its copy under C:/my-driver-work/units/ on Windows, its own target folder C:/my-driver-work/target-<unit>, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock, any Cargo.toml outside its own crate, or any tests/it/main.rs (skel wrote them)",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-ffi",
+    "file": "crates/md-ffi/tests/it/int_ffi_app.rs",
+    "ids": [
+      "int_ffi_app_001",
+      "int_ffi_app_002",
+      "int_ffi_app_003",
+      "int_ffi_app_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) section 8 item 5. 001 = OwnerApp with a fake NetTransportFfi into md-server's router in process and a test SecureKeyStoreFfi signs up, invites and gets an mdinv1. code; 002 = DriverApp enrols with that code and uploads a driver record; 003 = OwnerApp.sync pulls it and query(\"day\", ...) returns a non-empty day in stand-in shape; 004 = query of an unknown view returns the unknown_view answer and handle of an unknown command the not_built answer, with no panic across the FFI"
+  },
+  "basis": "r57-0173"
+}

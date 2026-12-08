@@ -1,0 +1,35 @@
+{
+  "unit": "md-x-int-storage",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-skel"
+  ],
+  "expected_M": 4,
+  "limit_M": 7,
+  "skills": [
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-storage/src/* (lib and bin), crates/md-storage/Cargo.toml (its own dependencies only), crates/md-storage/tests/it/int_storage.rs",
+    "the HTTP object store md-server expects at MD_ARCHIVE_URL, contract of INTEGRATION-PLAN section 9 (crates/md-archive/src/objects.rs:250-343): PUT/GET/DELETE /objects/{household 32 hex}/{sha256 64 hex} with x-kind, x-created, x-delete-after kept and returned; GET /expired?now=<ms> answering lines `<household> <id> <kind>`; 2xx ok, 404 missing; disk-backed under --dir with atomic writes; PUT checks sha256(body) == id (else 400); hex-only path parts; CLI `md-storage --dir <path> --listen 127.0.0.1:<port>`, a non-loopback listen address exits 1",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, edits and builds in its copy under C:/my-driver-work/units/ on Windows, its own target folder C:/my-driver-work/target-<unit>, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock, any Cargo.toml outside its own crate, or any tests/it/main.rs (skel wrote them)",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-storage",
+    "file": "crates/md-storage/tests/it/int_storage.rs",
+    "ids": [
+      "int_storage_001",
+      "int_storage_002",
+      "int_storage_003",
+      "int_storage_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) section 9 and 10. 001 = PUT then GET returns the bytes and the three headers, DELETE then GET is 404; 002 = PUT with a body whose sha256 differs from the id is 400 and a non-hex path part is 400 or 404 with nothing written outside --dir; 003 = /expired lists exactly the objects whose x-delete-after is before now; 004 = md-archive's HttpBackend (crates/md-archive) stores, reads and deletes through a running md-storage on 127.0.0.1:0"
+  },
+  "basis": "r57-0173"
+}

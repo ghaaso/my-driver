@@ -1,0 +1,37 @@
+{
+  "unit": "md-x-int-host",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-skel",
+    "md-x-int-client",
+    "md-x-int-owner-core"
+  ],
+  "expected_M": 9,
+  "limit_M": 14,
+  "skills": [
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "crates/md-owner-host/src/* (lib modules file_key_store and net_reqwest, src/main.rs, src/bin/md-driver-sim.rs, src/bin/md-loadsim.rs), crates/md-owner-host/tests/it/int_host.rs and int_loadsim.rs, ops/vm-test/scenarios/*.json other than those of client and owner-core",
+    "RE-SCOPED by INTEGRATION-PLAN sections 0.0, 10 and 11 (P45b, 2026-12-08; it wins over older text): the TEST VEHICLE, never shipped, no browser UI server: FileKeyStore (P-256 key file) and ReqwestTransport (K8 envelopes over HTTP, a blocking call on its own runtime); md-driver-sim per K4; md-loadsim per section 11 (H households of 1 owner + 2 drivers as threads over the real socket, --server --households --minutes --restart-at --report --check pairing|day|flag, the five properties as PASS/FAIL lines in a JSON report, exit non-zero on any FAIL; the restart command is `wsl -d mydriver-test -- systemctl restart md-server`); src/main.rs prints usage and exits 2",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, edits and builds in its copy under C:/my-driver-work/units/ on Windows, its own target folder C:/my-driver-work/target-<unit>, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock, any Cargo.toml outside its own crate, or any tests/it/main.rs (skel wrote them)",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-owner-host",
+    "file": "crates/md-owner-host/tests/it/int_host.rs",
+    "ids": [
+      "int_host_001",
+      "int_host_002",
+      "int_host_003",
+      "int_host_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) sections 10 and 11. 001 = FileKeyStore signs and the signature verifies with its public key; 002 = ReqwestTransport sends a K8 envelope to a local axum echo and decodes the answer; 003 = md-loadsim against build_server on 127.0.0.1:0 with 2 households for a few seconds writes a report with all five property lines and PASS for isolation and money; 004 = a planted cross-household read makes the isolation line FAIL and the exit non-zero (the check is shown failing once)"
+  },
+  "basis": "r57-0173"
+}

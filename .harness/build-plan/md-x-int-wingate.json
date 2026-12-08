@@ -1,0 +1,29 @@
+{
+  "unit": "md-x-int-wingate",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1.5,
+  "limit_M": 3,
+  "skills": [
+    "P"
+  ],
+  "lane": "contract",
+  "owns": [
+    "crates/md-server/src/main.rs (only the SIGTERM listener at about line 36: the existing tokio::signal::unix select under #[cfg(unix)], tokio::signal::ctrl_c alone under #[cfg(not(unix))]; nothing else changed); crates/md-server/tests/it/main.rs (#[cfg(unix)] on the two mod lines x_ops_scripts and x_server_metrics, which use std::os::unix and run sh, psql and pg_dump; they still compile and run on Linux at check C1); the fewest #[cfg(unix)] or #[cfg_attr(not(unix), allow(dead_code))] attributes in crates/md-server/tests/it/*.rs that clippy -D warnings needs on Windows once those two modules are gated",
+    "purpose: the workspace check (cargo clippy --workspace --all-targets --offline --locked -- -D warnings, then cargo test --workspace --offline --locked) passes on this Windows PC, so that every later landing check can run here (docs/plan/INTEGRATION-PLAN.md section First wave, W1); it replaces check C0",
+    "no logic change in any teammate file: if a test fails on Windows for a reason other than a unix-only API, sh, psql or pg_dump (for example a path or line-ending assumption), this unit changes nothing for it and reports the failing test names, the first 20 lines of each failure and the file:line to the coordinator, which moves the build to the WSL fallback (INTEGRATION-PLAN section First wave, W1)",
+    "Every Rust unit rule (INTEGRATION-PLAN section 4): kind build, Sonnet, its own target folder C:/my-driver-work/target-md-x-int-wingate, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock or any Cargo.toml"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/main.rs",
+    "ids": [
+      "int_wingate_001",
+      "int_wingate_002"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section First wave (unit md-x-int-wingate), P45b, 2026-12-08; this unit adds no test function: its ids are commands run in its copy on Windows. int_wingate_001 = cargo clippy --workspace --all-targets --offline --locked -- -D warnings exits 0; int_wingate_002 = cargo test --workspace --offline --locked exits 0 (the PostgreSQL tests stay #[ignore]; the gated modules run on Linux at check C1)"
+  },
+  "basis": "r57-0173"
+}

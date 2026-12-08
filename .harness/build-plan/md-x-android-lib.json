@@ -4,14 +4,18 @@
   "kind": "build",
   "model": "sonnet",
   "needs": [
-    "md-ffi"
+    "md-x-int-ffi-app"
   ],
-  "expected_M": 4,
-  "limit_M": 10,
-  "skills": [],
+  "expected_M": 3,
+  "limit_M": 6,
+  "skills": [
+    "W",
+    "M"
+  ],
   "lane": "android",
   "owns": [
-    "cargo-ndk build of md-ffi for arm64-v8a, armeabi-v7a, x86_64"
+    "cargo-ndk build of md-ffi for arm64-v8a, armeabi-v7a, x86_64",
+    "RE-SCOPED by INTEGRATION-PLAN sections 8 item 6 and 10 (P45b, 2026-12-08; it wins over older text): also ops/android/build-lib.ps1 (cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 build of md-ffi with its phone feature, release profile, into android/app/src/main/jniLibs) and the Kotlin bindings step (uniffi 0.33 bindgen through its cli feature in a tooling binary or crate this unit adds, generated into android/app/src/main/java), plus the `phone` feature of md-ffi its test ndk_inv_004 expects (AN section 2); this unit may edit Cargo.lock for the bindgen feature after the one cargo fetch of section 12 wave C; it starts only after run I2 is recorded in docs/ops/ANDROID-ENV-RECORD.md"
   ],
   "tests": {
     "crate": "md-ffi",

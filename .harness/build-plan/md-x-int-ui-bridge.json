@@ -1,0 +1,30 @@
+{
+  "unit": "md-x-int-ui-bridge",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1,
+  "limit_M": 2,
+  "skills": [],
+  "lane": "adapter",
+  "owns": [
+    "prototype/owner-ui/data/ffi-live.js (new), prototype/owner-ui/index.html (the script choice only), prototype/owner-ui/js/shell.js (hide the state switcher when MD_FFI.live), prototype/owner-ui/test/bridge.test.mjs",
+    "ffi-live.js defines the same window.MD_FFI as the stub, synchronous like every page's calls, with two transports chosen at load: (1) the phone app: when window.MDNative exists (contract K9: the Android shell's JavaScript interface with synchronous methods query(viewId, paramsJson) -> string and handle(commandJson) -> string, each string being the K1 or K2 answer), it calls those; (2) the test vehicle: otherwise, synchronous same-origin XHR to POST /api/query and POST /api/handle; both consume contracts K1 (the view object in the shape of MD_STANDIN.views, or {notBuilt:true} which the page sees as null) and K2 (command object exactly as the pages send it, answer {ok, error?, effects, id?}); no page is edited for field names and no page other than shell.js changes",
+    "index.html loads ffi-live.js when window.MDNative exists or when served over http(s), and the stub when opened as a file or with ?standin, so design work on stand-in data keeps working",
+    "no Rust and no new tool: plain JavaScript and a node test with a fake XHR and a fake MDNative; no skill is loaded (script/build role of ORCHESTRATION section 13); no other file under prototype/ is touched; edits and runs its check in its copy C:/my-driver-work/units/md-x-int-ui-bridge on Windows"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "prototype/owner-ui/test/bridge.test.mjs",
+    "ids": [
+      "int_ui_bridge_001",
+      "int_ui_bridge_002",
+      "int_ui_bridge_003",
+      "int_ui_bridge_004",
+      "int_ui_bridge_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 0 (First wave) and section 3.1 (K1, K2, K9), P45 2026-12-08, amended P45b 2026-12-08 after the user's phone-app ruling; run as `node prototype/owner-ui/test/bridge.test.mjs`. int_ui_bridge_001 = over XHR, query posts the K1 body to /api/query and returns the parsed view object; int_ui_bridge_002 = a {notBuilt:true} answer and an unknown_view 404 both reach the page as null; int_ui_bridge_003 = handle posts the command object unchanged to /api/handle and returns the K2 envelope, and MD_FFI.live is true; int_ui_bridge_004 = with ?standin or a file origin the stub still loads and the state switcher is shown, and over http it is hidden; int_ui_bridge_005 = with a fake window.MDNative, query and handle call MDNative.query(viewId, paramsJson) and MDNative.handle(commandJson) synchronously, send no XHR, and give the page the same results as the XHR path"
+  },
+  "basis": "r58-0104"
+}

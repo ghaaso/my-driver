@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-int-owner-core",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-skel"
+  ],
+  "expected_M": 7,
+  "limit_M": 11,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "crates/md-owner/src/replica.rs, crates/md-owner/src/views/home.rs, crates/md-owner/src/commands/home.rs, ops/vm-test/scenarios/flag-day.json, crates/md-owner/tests/it/int_owner_core.rs",
+    "replica.rs builds the owner read models (Replica) from records with md-core and md-flags, and views/home.rs answers home, setup, inbox, flag and evidence in the shape of MD_STANDIN.views (stand-in.js:20-98); commands/home.rs answers confirm_deduction (writes FlagClosed plus a balanced pay transaction) and dismiss_flag (FlagClosed with no deduction, builder-designed and listed because no document defines it); it consumes K6 (the signatures md-x-int-skel declares, filled here) and produces K1 and K2 answers for these views and commands",
+    "this unit writes ops/vm-test/scenarios/flag-day.json, the K5 scenario of driver writes that makes its flag rule raise one flag, and picks the one flag kind raised end to end, writing it in the file's header as \"flag_kind\" (K7); the VM check V5 reads it from there",
+    "Every Rust unit rule (INTEGRATION-PLAN section 4): kind build, Sonnet, one target folder per unit under C:/my-driver-work/, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock or the workspace Cargo.toml, and no edit of lib.rs, main.rs or tests/it/main.rs of any crate (fixed by md-x-int-skel)",
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+  ],
+  "tests": {
+    "crate": "md-owner",
+    "file": "crates/md-owner/tests/it/int_owner_core.rs",
+    "ids": [
+      "int_owner_core_001",
+      "int_owner_core_002",
+      "int_owner_core_003",
+      "int_owner_core_004",
+      "int_owner_core_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 4 (unit md-x-int-owner-core) and section 5 (V4, V5), P45, 2026-12-08. int_owner_core_001 = records written by md-core driver writers, applied to a Replica, give home and setup JSON in the stand-in shape; int_owner_core_002 = the flag scenario of flag-day.json raises one flag of the kind named in its header and the inbox view lists it as an item; int_owner_core_003 = the flag and evidence views return the flag's evidence in stand-in shape and unknown flag id answers a not-found value; int_owner_core_004 = confirm_deduction writes a FlagClosed record plus a pay transaction whose entries balance to zero (V5); int_owner_core_005 = dismiss_flag writes FlagClosed with no pay transaction and the inbox no longer lists the flag"
+  },
+  "basis": "r57-0173"
+}

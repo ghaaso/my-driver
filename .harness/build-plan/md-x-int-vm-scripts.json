@@ -1,0 +1,28 @@
+{
+  "unit": "md-x-int-vm-scripts",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1.5,
+  "limit_M": 3,
+  "skills": [],
+  "lane": "adapter",
+  "owns": [
+    "ops/vm-test/e2e.sh, ops/vm-test/lib.sh, ops/vm-test/README.md",
+    "RE-SCOPED by INTEGRATION-PLAN section 11 (P45b, 2026-12-08; it wins over older text): checks C1, V1-V4 and the SIM run commands against the mydriver-test ports (PostgreSQL 15432, md-server 18080, md-storage 19000, metrics 19464), each line `<id> PASS|FAIL <evidence>`, exit non-zero on the first FAIL; --print-plan lists them without running; V2-V4 call md-loadsim --check; README says how to reset mydriver-test (terminate, unregister, re-import; never wsl --shutdown); LF line endings",
+    "no Rust; no skill; the coordinator reruns its check on the landed tip"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "ops/vm-test/e2e.sh",
+    "ids": [
+      "int_vm_scripts_001",
+      "int_vm_scripts_002",
+      "int_vm_scripts_003",
+      "int_vm_scripts_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) section 11; check: sh -n on each script and ops/vm-test/e2e.sh --print-plan (lists C1, V1-V4, SIM with their commands and exits 0)"
+  },
+  "basis": "r58-0104"
+}
