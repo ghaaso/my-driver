@@ -1,0 +1,22 @@
+[package]
+name = "md-owner"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-types.workspace = true
+md-records.workspace = true
+md-core.workspace = true
+md-flags.workspace = true
+md-ledger.workspace = true
+md-attendance.workspace = true
+md-workflow.workspace = true
+jiff.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

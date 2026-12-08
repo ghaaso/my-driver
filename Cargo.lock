@@ -1505,6 +1505,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-client"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "hex",
+ "md-core",
+ "md-identity",
+ "md-records",
+ "md-store-sqlite",
+ "md-types",
+ "md-wire",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "md-consent"
 version = "0.0.0"
 dependencies = [
@@ -1678,6 +1695,55 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-owner"
+version = "0.0.0"
+dependencies = [
+ "jiff",
+ "md-attendance",
+ "md-core",
+ "md-flags",
+ "md-ledger",
+ "md-records",
+ "md-types",
+ "md-workflow",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "md-owner-host"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.23.1",
+ "hex",
+ "http-body-util",
+ "jiff",
+ "md-archive",
+ "md-client",
+ "md-core",
+ "md-identity",
+ "md-owner",
+ "md-records",
+ "md-server",
+ "md-store-pg",
+ "md-types",
+ "md-wire",
+ "p256",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-postgres",
+ "tokio-util",
+ "tower",
+]
+
+[[package]]
 name = "md-push"
 version = "0.0.0"
 dependencies = [
@@ -1793,6 +1859,30 @@ dependencies = [
  "tokio",
  "tokio-postgres",
  "tokio-tungstenite 0.30.0",
+ "tokio-util",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "md-storage"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bytes",
+ "futures-util",
+ "hex",
+ "http-body-util",
+ "md-archive",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "tokio",
  "tokio-util",
  "tower",
  "tower-http 0.7.1",
