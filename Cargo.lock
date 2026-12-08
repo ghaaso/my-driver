@@ -1579,14 +1579,18 @@ dependencies = [
 name = "md-ffi"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
+ "md-client",
  "md-core",
  "md-fuel",
  "md-location",
+ "md-owner",
  "md-records",
  "md-sensing",
  "md-types",
  "p256",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "uniffi",
 ]
