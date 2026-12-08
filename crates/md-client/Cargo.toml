@@ -1,0 +1,23 @@
+[package]
+name = "md-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Compiled into the phone library: synchronous, bytes out and bytes back through md-core's ports. No HTTP, TLS or async crate here.
+[dependencies]
+md-types.workspace = true
+md-records.workspace = true
+md-identity.workspace = true
+md-core.workspace = true
+md-wire.workspace = true
+md-store-sqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+base64.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

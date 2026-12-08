@@ -11,14 +11,14 @@ fn manifest_text(crate_name: &str) -> Result<String> {
     Ok(std::fs::read_to_string(workspace::root().join("crates").join(crate_name).join("Cargo.toml"))?)
 }
 
-/// The workspace has 30 crates, the lists in `workspace` cover all of them, and `xtask` is the only tooling crate.
+/// The workspace has 34 crates, the lists in `workspace` cover all of them, and `xtask` is the only tooling crate.
 #[test]
 fn the_layer_lists_cover_every_crate() -> Result<()> {
     let names = workspace::crate_names(&workspace::root())?;
-    ensure!(names.len() == 30, "expected 30 crates, found {}", names.len());
+    ensure!(names.len() == 34, "expected 34 crates, found {}", names.len());
     let unlayered: Vec<_> = names.iter().filter(|n| layer(n).is_none()).collect();
     ensure!(unlayered == ["xtask"], "crates with no layer: {unlayered:?}");
-    ensure!(DOMAIN.len() == 17 && ADAPTERS.len() == 10, "layer lists changed size");
+    ensure!(DOMAIN.len() == 17 && ADAPTERS.len() == 14, "layer lists changed size");
     Ok(())
 }
 
@@ -208,7 +208,13 @@ fn lib_rs_declares_exactly_the_module_files() -> Result<()> {
         }
         let lib = std::fs::read_to_string(root.join("crates").join(&name).join("src/lib.rs"))?;
         let declared = modules::declared_modules(&lib);
-        let on_disk: BTreeSet<String> = files.iter().filter(|f| f.crate_name == name).map(|f| f.name.clone()).collect();
+        // src/bin/*.rs are binary crate roots, not modules of lib.rs
+        let src = root.join("crates").join(&name).join("src");
+        let on_disk: BTreeSet<String> = files
+            .iter()
+            .filter(|f| f.crate_name == name && !f.path.strip_prefix(&src).is_ok_and(|rel| rel.starts_with("bin")))
+            .map(|f| f.name.clone())
+            .collect();
         ensure!(declared == on_disk, "{name}: lib.rs declares {declared:?} but the files are {on_disk:?}");
     }
     Ok(())

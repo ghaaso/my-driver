@@ -40,6 +40,10 @@ md-push = { path = "crates/md-push" }
 md-archive = { path = "crates/md-archive" }
 md-mapbuild = { path = "crates/md-mapbuild" }
 md-face-litert = { path = "crates/md-face-litert" }
+md-client = { path = "crates/md-client" }
+md-owner = { path = "crates/md-owner" }
+md-owner-host = { path = "crates/md-owner-host" }
+md-storage = { path = "crates/md-storage" }
 xtask = { path = "crates/xtask" }
 
 # external crates (one fetch, D1); default-features off, features only where needed to compile
