@@ -558,7 +558,7 @@
         onclick: function () { MD.setState(name); }
       }, S.states[name]));
     });
-    sw.appendChild(g1);
+    if (!(window.MD_FFI && window.MD_FFI.live)) sw.appendChild(g1);   // live bridge: the stand-in states do not exist
     var g2 = h('div', { class: 'md-switcher__group', role: 'group', 'aria-label': MD.t(S.language) }, [h('span', { class: 'md-switcher__label' }, S.language)]);
     [['en', 'English'], ['ur', 'اردو']].forEach(function (l) {
       g2.appendChild(h('button', {
