@@ -503,6 +503,15 @@ async fn server_evidence_inv_002() {
     let mut drv = Phone::driver();
     xr::shift_plan_published(&own.actor(), &own.store, &own.keys, times(1), plan()).expect("plan");
     let at = Timestamp::from_unix_millis(start + 2 * MIN);
+    // The server refuses a driver's duty start without consent, contract and terms before it (md-x-server-access).
+    let (a, now) = (drv.actor(), Timestamp::from_unix_millis(start));
+    for rec in [
+        md_core::x_consent::build_consent(&a, &drv.store, &drv.keys, times(1), md_consent::notices::Purpose::Monitoring, md_consent::log::Decision::Given, now),
+        md_core::x_consent::build_contract(&a, &drv.store, &drv.keys, times(1), now),
+        md_core::x_consent::build_terms(&a, &drv.store, &drv.keys, times(1), now),
+    ] {
+        drv.store.apply(&rec.expect("consent record")).expect("applied");
+    }
     xr::duty_started(&drv.actor(), &drv.store, &drv.keys, times(2), &started_at(at)).expect("duty");
     s.set(due + MIN);
     s.send_ok(&mut drv).await;

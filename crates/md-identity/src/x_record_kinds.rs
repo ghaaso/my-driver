@@ -30,26 +30,33 @@ record_kind!(TermsAccepted, owner: TagOwner::Identity, offset: 0, version: 1, re
     });
 
 /// The owner approved `new_device` in person; `old_device` (when it had one) is revoked by this approval.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// `new_device_key` (the new phone's P-256 public key, SEC1, at most 65 bytes) is builder-designed: DEFINITION.md names no
+/// field for it, and the server needs it to add the device (md-x-server-access).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewDeviceApproval {
     pub new_device: u128,
+    pub new_device_key: Vec<u8>,
     pub old_device: Option<u128>,
     pub at: Timestamp,
 }
 
 record_kind!(NewDeviceApproval, owner: TagOwner::Identity, offset: 1, version: 1, requires_place: false,
     encode: |c: &NewDeviceApproval, w: &mut Writer| {
-        w.array(3)?.u128(c.new_device)?;
+        w.array(4)?.u128(c.new_device)?.bytes(&c.new_device_key)?;
         md_records::x_record_kinds::put_opt(w, c.old_device.as_ref(), |w, d| w.u128(*d).map(drop))?;
         w.i64(c.at.unix_millis())?;
         Ok(())
     },
     decode: |r: &mut Reader<'_>| {
-        r.array(3)?;
+        r.array(4)?;
         let new_device = r.u128()?;
+        let new_device_key = r.bytes()?.to_vec();
+        if new_device_key.is_empty() || new_device_key.len() > 65 {
+            return Err(BAD("a device key is 1 to 65 bytes"));
+        }
         let old_device = md_records::x_record_kinds::get_opt(r, |r| r.u128())?;
         if old_device == Some(new_device) {
             return Err(BAD("a device cannot replace itself"));
         }
-        Ok(NewDeviceApproval { new_device, old_device, at: Timestamp::from_unix_millis(r.i64()?) })
+        Ok(NewDeviceApproval { new_device, new_device_key, old_device, at: Timestamp::from_unix_millis(r.i64()?) })
     });

@@ -194,7 +194,8 @@ fn samples(v: &mut impl Visitor) {
 
     let d = TagOwner::Identity;
     v.visit(TermsAccepted { version: 1, text_hash: hash(9), at: ts(30) }, d);
-    v.visit(NewDeviceApproval { new_device: 0xd9, old_device: Some(0xd1), at: ts(31) }, d);
+    // No replaced phone here: the server accepts an approval of a replacement only with its chain record (md-x-server-access).
+    v.visit(NewDeviceApproval { new_device: 0xd9, new_device_key: dev_key(DeviceId::from_u128(0xd9)).verifying_key().to_sec1_bytes().to_vec(), old_device: None, at: ts(31) }, d);
 }
 
 fn payload<K: RecordKind>(k: &K) -> Vec<u8> {
@@ -292,7 +293,11 @@ fn record_kinds2_inv_003() {
     assert!(decode::<HarshDriving>(&payload(&HarshDriving { trip: eid(1), kind: 3, fix: fix(1, false, 0), peak_milli_g: 1, duration_ms: 1 })).is_err());
     assert!(decode::<WaiverRecord>(&payload(&WaiverRecord { instance: eid(1), step: None, reason: "  ".into(), at: ts(1) })).is_err(), "a waiver needs a reason");
     assert!(decode::<MismatchEvent>(&payload(&MismatchEvent { run: eid(1), signed: Money::from_minor(5), recomputed: Money::from_minor(5), at: ts(1) })).is_err());
-    assert!(decode::<NewDeviceApproval>(&payload(&NewDeviceApproval { new_device: 1, old_device: Some(1), at: ts(1) })).is_err());
+    assert!(decode::<NewDeviceApproval>(&payload(&NewDeviceApproval { new_device: 1, new_device_key: vec![4; 65], old_device: Some(1), at: ts(1) })).is_err());
+    let replacing = NewDeviceApproval { new_device: 0xd9, new_device_key: vec![4; 65], old_device: Some(0xd1), at: ts(31) };
+    assert_eq!(decode::<NewDeviceApproval>(&payload(&replacing)).expect("a replacement round-trips"), replacing);
+    assert!(decode::<NewDeviceApproval>(&payload(&NewDeviceApproval { new_device_key: vec![], ..replacing.clone() })).is_err(), "a key is needed");
+    assert!(decode::<NewDeviceApproval>(&payload(&NewDeviceApproval { new_device_key: vec![4; 66], ..replacing })).is_err(), "a key is at most 65 bytes");
 }
 
 #[derive(Default)]
@@ -424,6 +429,9 @@ impl Directory for MemDir {
     }
     fn device_role(&self, _household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<Role>> {
         Box::pin(async move { (device == OWNER).then_some(Role::Owner) })
+    }
+    fn add_device(&self, _household: HouseholdId, _device: DeviceId, _key: VerifyingKey) -> BoxFuture<'_, bool> {
+        Box::pin(async { true })
     }
 }
 

@@ -60,6 +60,7 @@ fn wire_inv_002() {
         device_public_key: s("k"),
         invite_code: s("123456"),
         attestation: Some(s("a")),
+        date_of_birth: s("1990-01-31"),
     });
     round_trip(SessionTokens {
         access_token: s("a"),

@@ -70,6 +70,8 @@ pub struct EnrolDriverRequest {
     pub device_public_key: String,
     pub invite_code: String,
     pub attestation: Option<String>,
+    /// `YYYY-MM-DD`: the server refuses a driver under 18 on the UTC date (PRV-025).
+    pub date_of_birth: String,
 }
 
 /// Short-lived access token and refresh token.
