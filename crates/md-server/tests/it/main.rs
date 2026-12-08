@@ -8,6 +8,7 @@ mod x_core_location;
 mod x_core_pay;
 mod x_core_workflow;
 mod x_load;
+#[cfg(unix)]
 mod x_ops_scripts;
 mod x_record_kinds_2;
 mod x_server_archive;
@@ -19,6 +20,7 @@ mod x_server_harden;
 mod x_server_idem;
 mod x_server_main;
 mod x_server_media;
+#[cfg(unix)]
 mod x_server_metrics;
 mod x_server_pg;
 mod x_server_relay;

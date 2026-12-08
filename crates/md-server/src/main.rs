@@ -33,12 +33,21 @@ async fn main() -> anyhow::Result<()> {
     });
     let on_signal = stop.clone();
     tokio::spawn(async move {
-        use tokio::signal::unix::{SignalKind, signal};
-        match signal(SignalKind::terminate()) {
-            Ok(mut term) => {
-                tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            match signal(SignalKind::terminate()) {
+                Ok(mut term) => {
+                    tokio::select! { _ = term.recv() => {}, _ = tokio::signal::ctrl_c() => {} }
+                }
+                Err(e) => tracing::error!("cannot listen for SIGTERM: {e}"),
             }
-            Err(e) => tracing::error!("cannot listen for SIGTERM: {e}"),
+        }
+        #[cfg(not(unix))]
+        {
+            if let Err(e) = tokio::signal::ctrl_c().await {
+                tracing::error!("cannot listen for ctrl-c: {e}");
+            }
         }
         on_signal.cancel();
     });
