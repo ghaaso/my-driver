@@ -22,8 +22,15 @@
 </div>
 <noscript>This prototype needs JavaScript.</noscript>
 
-<script src="data/ffi-stub.js"></script>
-<script src="data/stand-in.js"></script>
+<script id="md-bridge-choice">
+/* Live bridge when the phone shell (MDNative) or http(s) serves this page; the stand-in stub when it is opened as a file or with ?standin. */
+(function () {
+  var live = !/(^|[?&])standin([=&]|$)/.test(location.search || '') &&
+    (typeof window.MDNative !== 'undefined' || /^https?:$/.test(location.protocol));
+  document.write('<script src="' + (live ? 'data/ffi-live.js' : 'data/ffi-stub.js') + '"><\/script>');
+  document.write('<script src="data/stand-in.js"><\/script>');
+})();
+</script>
 <script src="js/shell.js"></script>
 <script src="js/components.js"></script>
 <script src="js/pages/home.js"></script>
