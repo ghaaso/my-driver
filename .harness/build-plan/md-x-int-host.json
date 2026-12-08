@@ -6,10 +6,12 @@
   "needs": [
     "md-x-int-skel",
     "md-x-int-client",
-    "md-x-int-owner-core"
+    "md-x-int-owner-core",
+    "md-x-int-ffi-app",
+    "md-x-int-storage-fix"
   ],
-  "expected_M": 9,
-  "limit_M": 14,
+  "expected_M": 10,
+  "limit_M": 15,
   "skills": [
     "M",
     "P",
@@ -20,7 +22,9 @@
     "crates/md-owner-host/src/* (lib modules file_key_store and net_reqwest, src/main.rs, src/bin/md-driver-sim.rs, src/bin/md-loadsim.rs), crates/md-owner-host/tests/it/int_host.rs and int_loadsim.rs, ops/vm-test/scenarios/*.json other than those of client and owner-core",
     "RE-SCOPED by INTEGRATION-PLAN sections 0.0, 10 and 11 (P45b, 2026-12-08; it wins over older text): the TEST VEHICLE, never shipped, no browser UI server: FileKeyStore (P-256 key file) and ReqwestTransport (K8 envelopes over HTTP, a blocking call on its own runtime); md-driver-sim per K4; md-loadsim per section 11 (H households of 1 owner + 2 drivers as threads over the real socket, --server --households --minutes --restart-at --report --check pairing|day|flag, the five properties as PASS/FAIL lines in a JSON report, exit non-zero on any FAIL; the restart command is `wsl -d mydriver-test -- systemctl restart md-server`); src/main.rs prints usage and exits 2",
     "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, edits and builds in its copy under C:/my-driver-work/units/ on Windows, its own target folder C:/my-driver-work/target-<unit>, cargo through kit-queue, --offline --locked, clippy -D warnings; no edit of Cargo.lock, any Cargo.toml outside its own crate, or any tests/it/main.rs (skel wrote them)",
-    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only"
+    "Dependency rule (INTEGRATION-PLAN section 3): only dependencies and features already in [workspace.dependencies] and enabled by an existing crate; no new external crate, no new feature; workspace crates as path dependencies only",
+    "INTEGRATION-PLAN section 16 (Amendments after wave B, P45b 2026-12-09; it wins over older text) items 2, 4: crates/md-owner-host/Cargo.toml dev-dependencies md-server and md-storage as workspace path dependencies and Cargo.lock: this unit may change it only through its own Cargo.toml edit (cargo resolves --offline; no download unless section 12 lists one); before landing it merges the current build into its copy and lets cargo regenerate the lock, because units that edit Cargo.lock land one at a time; the tests/it/main.rs of md-owner-host already holds int_host and int_loadsim (skel), so it is not edited",
+    "md-loadsim's owner uses md_owner::cycle (written by md-x-int-ffi-app) so pending raises become FlagRaised records and command writes are uploaded; its flag check posts wages before confirm_deduction and enters the deduction amount; Replica values use ..Default::default(); home views answer None until Replica::built is true (wait for it); a flag is soft unless the attested level is Hardware (FileKeyStore is software: expect soft flags); views-day has no errand list (errands by id), views-money gives null method/ref/receipt: the checks assert only what exists"
   ],
   "tests": {
     "crate": "md-owner-host",
@@ -29,9 +33,11 @@
       "int_host_001",
       "int_host_002",
       "int_host_003",
-      "int_host_004"
+      "int_host_004",
+      "int_host_005",
+      "int_host_006"
     ],
-    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) sections 10 and 11. 001 = FileKeyStore signs and the signature verifies with its public key; 002 = ReqwestTransport sends a K8 envelope to a local axum echo and decodes the answer; 003 = md-loadsim against build_server on 127.0.0.1:0 with 2 households for a few seconds writes a report with all five property lines and PASS for isolation and money; 004 = a planted cross-household read makes the isolation line FAIL and the exit non-zero (the check is shown failing once)"
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md (P45b, 2026-12-08) sections 10 and 11. 001 = FileKeyStore signs and the signature verifies with its public key; 002 = ReqwestTransport sends a K8 envelope to a local axum echo and decodes the answer; 003 = md-loadsim against build_server on 127.0.0.1:0 with 2 households for a few seconds writes a report with all five property lines and PASS for isolation and money; 004 = a planted cross-household read makes the isolation line FAIL and the exit non-zero (the check is shown failing once) Added by INTEGRATION-PLAN section 16 (Amendments after wave B, P45b 2026-12-09; it wins over older text): 005 = the real-server version of int_client_005: md-client Device with ReqwestTransport and FileKeyStore against md-server build_server on 127.0.0.1:0 (in-memory state, pattern x_server_relay.rs:112-155): begin_owner_enrolment, enrol_owner, invite, enrol_driver, driver upload, owner pull; 006 = md-server configured with MD_ARCHIVE_URL of a running md-storage on 127.0.0.1:0 accepts a media upload and returns the same bytes on GET (no 503)."
   },
   "basis": "r57-0173"
 }

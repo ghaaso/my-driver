@@ -18,4 +18,27 @@ Skel deviations (all landed, listed so the plan owner can amend): it edited `cra
 
 Not done: nothing in wave 1. Not started (no message for it): later waves. The main checkout is on `work`, not following `build`; the orchestrator fast-forwards `work`.
 
-DONE 2026-12-09 03:46
+
+## Wave B (orchestrator message 2026-12-09 03:47; copies cut from build 64b22e9)
+
+Meter before the starts: 5-hour 25 %, weekly all models 86 %, weekly Fable 20 %. Cap in the state file 73 M (15 + 6 + 52). All seven landed through `kit-unit land`, each landing check exit 0, in this order:
+
+| Unit | Agent id | Limit | Tokens at end | Check | Landing merge (tip) |
+|---|---|---|---|---|---|
+| md-x-int-vm-scripts | a007c58bc79df5049 | 3 M | 51 K | sh -n, --print-plan 0 (rerun in _landing 0) | 4521b65 (a400197) |
+| md-x-int-storage | ad4d2ae9331ef08bf | 7 M | 141 K | clippy 0, test 0 (int_storage 001-004) | b66fbb3 (f95c5a6) |
+| md-x-int-public | a110144163494375b | 4 M | 154 K | clippy 0, test 0 (001 ran; 002, 003 #[ignore] MD_PG_URL) | bd66de6 (e424934) |
+| md-x-int-views-day | ab3f8acbcbfd2a621 | 8 M | 201 K | clippy 0, test 0 | 823b8b4 (0602bcb) |
+| md-x-int-views-money | af8779f6841b71e3e | 8 M | 195 K | clippy 0, test 0 | 84ee208 (e542b6c) |
+| md-x-int-owner-core | afa9ccbf5e5d4ed6e | 11 M | 280 K | clippy 0, test 0 (int_owner_core 001-005) | 7cc7b93 (8ad53e1) |
+| md-x-int-client | a8d734809500ec79e | 11 M | 273 K | clippy 0, test 0, no reqwest/hyper/tokio/rustls | d4028f9 (9c26e39) |
+
+Total of the seven helpers about 1.3 M tokens against 52 M of limits. Target folders deleted for all wave-B units.
+
+Rulings applied (orchestrator): (1) `crates\md-server\tests\it\main.rs` is a shared file of md-x-int-public: append exactly `mod int_public;`; the public helper's first two Edits of it were refused by the permission classifier, the third (after the ruling was quoted to it) succeeded. The same rule holds for any unit whose one check is a new test file under an existing harness. (2) `crates\md-owner\tests\it\int_skel.rs` became a shared file of md-x-int-views-day: only int_skel_001 and 003 changed (001: no longer asserts every view answers notBuilt, now asserts VIEW_IDS equals the 34 ids and query returns an object each; 003: same for the 29 commands, and no longer asserts ctx.writes empty). views-day landed first; views-money, owner-core landed on the merged result without touching it.
+
+Row gaps for the plan owner: skeleton stub assertions needed an owner in wave B; the rows of tests-only units need their `mod <name>;` line named in the row; md-storage test 004 cannot use md-archive's real HttpBackend without md-types as a dev-dependency (Cargo.lock edit; the real-backend version is under `#[cfg(any())]` in int_storage.rs, steps in its HANDBACK); the row's rule "PUT must hash to the id" breaks the real upload path (Archive::put hashes the plaintext, sends sealed bytes under that id), so md-server pointed at md-storage cannot store objects until the hash check is dropped or changed; md-client int_client_005 runs against an in-test fake server, not build_server (md-client has no dev-dependencies for it; the real-server version belongs in md-x-int-host), int_client_001 does not test FileKeyStore (it is in md-owner-host); md-server enrolment checked no origin (public added PasskeyPolicy, optional WebAuthn fields, MD_PASSKEY_RP_ID default mydriver.cc, MD_ANDROID_APK_HASHES; signature must be raw 64-byte r||s); owner-core: V5/V4 needs wages posted before confirm_deduction (insufficient_wages), new Replica fields (a struct literal without ..Default::default() will not compile), the host must write Replica::pending_raises as FlagRaised records, home views answer None while Replica::built is false, flag is soft unless the attested level is Hardware, no proposed-deduction amount rule exists (the user's decision); views-day: no errand list or template in WorkflowBook (errand read by id only, labels "Step N"); views-money: payment method, ref and receipt are null (pay book keeps only id, date, entries), commands push pay_transaction writes the host must apply; client: enrol_owner takes begin_owner_enrolment() nonce first, tree heads and pulled-record device signatures are not verified, no mutation check ran (the classifier refused a temporary edit to break a check). Unused-dependency manifest warnings (serde in md-owner, tower-http in md-storage) are not errors.
+
+Not done: nothing of wave B's seven. Not started: later waves (C: md-x-int-host, md-x-int-ffi-app, md-x-android-lib; D, E) , which need the orchestrator's message. The main checkout (`work`) does not follow `build`; the orchestrator fast-forwards it.
+
+DONE 2026-12-09 04:05

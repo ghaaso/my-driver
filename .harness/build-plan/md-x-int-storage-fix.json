@@ -1,0 +1,30 @@
+{
+  "unit": "md-x-int-storage-fix",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1.5,
+  "limit_M": 3,
+  "skills": [
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-storage/src/* (the PUT handler only), crates/md-storage/Cargo.toml (dev-dependencies md-archive and md-types as workspace path dependencies), crates/md-storage/tests/it/int_storage.rs (tests 002 and 004 of md-x-int-storage change here, this unit owns them now), Cargo.lock (Cargo.lock: this unit may change it only through its own Cargo.toml edit (cargo resolves --offline; no download unless section 12 lists one); before landing it merges the current build into its copy and lets cargo regenerate the lock, because units that edit Cargo.lock land one at a time)",
+    "INTEGRATION-PLAN section 16 (Amendments after wave B, P45b 2026-12-09; it wins over older text) item 1: md-storage treats the object id as an opaque key: it drops the check that sha256(body) equals the id, because md-archive Archive::put names the object by the hash of the PLAINTEXT and sends the SEALED bytes (crates/md-archive/src/objects.rs:2, :24, :166-187, :289-298); integrity is the reader's: Archive::get opens the AEAD with the household key and the id in its associated data (objects.rs:147), so a changed body fails there; the id and household stay hex-checked (no path escape)",
+    "the real-backend test 004 replaces the #[cfg(any())] version (steps in md-x-int-storage HANDBACK): md-archive HttpBackend + Archive put/get/delete through a running md-storage on 127.0.0.1:0",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10); no new external crate"
+  ],
+  "tests": {
+    "crate": "md-storage",
+    "file": "crates/md-storage/tests/it/int_storage.rs",
+    "ids": [
+      "int_storage_002",
+      "int_storage_004"
+    ],
+    "ids_source": "INTEGRATION-PLAN section 16 (Amendments after wave B, P45b 2026-12-09; it wins over older text). 002 (changed) = a PUT whose body does not hash to the id is stored (opaque key) and a non-hex household or id is 400 or 404 with nothing written outside --dir; 004 (now real) = md-archive Archive with HttpBackend against a running md-storage stores, reads back (unsealed bytes equal) and deletes an object, and a body changed on disk makes Archive::get fail"
+  },
+  "basis": "r58-0104"
+}

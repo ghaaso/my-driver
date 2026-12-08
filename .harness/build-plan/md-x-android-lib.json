@@ -6,7 +6,7 @@
   "needs": [
     "md-x-int-ffi-app"
   ],
-  "expected_M": 3,
+  "expected_M": 3.5,
   "limit_M": 6,
   "skills": [
     "W",
@@ -15,7 +15,8 @@
   "lane": "android",
   "owns": [
     "cargo-ndk build of md-ffi for arm64-v8a, armeabi-v7a, x86_64",
-    "RE-SCOPED by INTEGRATION-PLAN sections 8 item 6 and 10 (P45b, 2026-12-08; it wins over older text): also ops/android/build-lib.ps1 (cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 build of md-ffi with its phone feature, release profile, into android/app/src/main/jniLibs) and the Kotlin bindings step (uniffi 0.33 bindgen through its cli feature in a tooling binary or crate this unit adds, generated into android/app/src/main/java), plus the `phone` feature of md-ffi its test ndk_inv_004 expects (AN section 2); this unit may edit Cargo.lock for the bindgen feature after the one cargo fetch of section 12 wave C; it starts only after run I2 is recorded in docs/ops/ANDROID-ENV-RECORD.md"
+    "RE-SCOPED by INTEGRATION-PLAN sections 8 item 6 and 10 (P45b, 2026-12-08; it wins over older text): also ops/android/build-lib.ps1 (cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 build of md-ffi with its phone feature, release profile, into android/app/src/main/jniLibs) and the Kotlin bindings step (uniffi 0.33 bindgen through its cli feature in a tooling binary or crate this unit adds, generated into android/app/src/main/java), plus the `phone` feature of md-ffi its test ndk_inv_004 expects (AN section 2); this unit may edit Cargo.lock for the bindgen feature after the one cargo fetch of section 12 wave C; it starts only after run I2 is recorded in docs/ops/ANDROID-ENV-RECORD.md",
+    "INTEGRATION-PLAN section 16 (Amendments after wave B, P45b 2026-12-09; it wins over older text) items 3, 6: no new crate (xtask invariants count 34 crates and would fail): the bindgen is a binary crates/md-ffi/src/bin/uniffi-bindgen.rs behind md-ffi feature `bindgen` (xtask skips src/bin/*.rs since skel); crates/md-ffi/Cargo.toml is shared with md-x-int-ffi-app, which lands first; shared file crates/md-ffi/tests/it/main.rs: append the one line `mod x_android_lib;` only, nothing else; Cargo.lock: this unit may change it only through its own Cargo.toml edit (cargo resolves --offline; no download unless section 12 lists one); before landing it merges the current build into its copy and lets cargo regenerate the lock, because units that edit Cargo.lock land one at a time (the uniffi cli feature needs the one cargo fetch of section 12 wave C)"
   ],
   "tests": {
     "crate": "md-ffi",

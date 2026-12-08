@@ -37,3 +37,6 @@ User 23:10 words quoted in plan §0.0. Cap raised to 150 M (counted 18.6 + 10.1 
 
 ## Next step
 None. Plan DONE 23:01 (sections 8-15 written; 6 new rows, 6 re-scoped; kit-unit scratch start 15/15 ok; row reader 91 rows 0 bad; briefs P45b-coordinator, P45b-android-env, P45b-driver-ui-lead). DEMO-VIDEO-FLOW.md absent at 23:01 -> FLOW-P48 placeholder. Closing message to the orchestrator.
+
+## Amendment task 2026-12-09 (orchestrator message after wave B)
+Done 04:07: plan section 16; rows storage-fix (new), ffi-app (limit kept 8 M), host (15 M, needs ffi-app + storage-fix), android-lib, android-shell; kit-unit scratch start 5/5; row reader 92 rows 0 bad. U-1 deduction-amount question for the user.
