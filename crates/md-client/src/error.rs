@@ -5,7 +5,7 @@ use md_core::ports::{NetTransportError, SecureKeyStoreError};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ClientError {
-    /// The operation is a skeleton stub and is not built yet.
+    /// Kept for callers of the skeleton; no operation answers it any more.
     #[error("not built")]
     NotBuilt,
     #[error("the transport failed: {0}")]

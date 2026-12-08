@@ -5,7 +5,11 @@
 pub mod device;
 pub mod envelope;
 pub mod error;
+pub mod folder;
+pub mod scenario;
 
 pub use device::{Device, Notice};
 pub use envelope::{Method, NetRequest, NetResponse};
 pub use error::ClientError;
+pub use folder::Role;
+pub use scenario::Scenario;

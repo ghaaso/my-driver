@@ -1,0 +1,22 @@
+{
+  "name": "ordinary-day",
+  "note": "K5 scenario: one ordinary working day of a driver. Writers are the driver writers of md-core, named as in md-ffi; args use the md-ffi parameter names (times in unix ms are filled in by the player from the step's \"at\", relative to the start of the run; ids named here, like \"checklist\" and \"trip-1\", are made by the player and reused by later steps that name them). Read by md-driver-sim and md-loadsim (md-owner-host), checked by md_client::Scenario::parse.",
+  "steps": [
+    { "write": "terms_accept", "at": "+0s" },
+    { "write": "contract_sign", "at": "+1s" },
+    { "write": "consent_decide", "args": { "purpose": 0, "given": true }, "at": "+2s" },
+    { "write": "consent_decide", "args": { "purpose": 6, "given": true }, "at": "+3s" },
+    { "write": "duty_start_check", "at": "+4s" },
+    { "write": "write_duty_started", "args": { "position": { "lat_e7": 247000000, "lon_e7": 673000000 }, "accuracy_m": 8, "is_mock": false }, "at": "+5s" },
+    { "write": "write_duty_event", "args": { "fix": { "position": { "lat_e7": 247000000, "lon_e7": 673000000 }, "accuracy_m": 8, "is_mock": false, "provider": 1 } }, "at": "+6s" },
+    { "write": "write_instance_answer", "args": { "instance": "checklist", "step": 0, "kind": 1, "value": 1 }, "at": "+1m" },
+    { "write": "write_instance_answer", "args": { "instance": "checklist", "step": 1, "kind": 1, "value": 1 }, "at": "+2m" },
+    { "write": "write_instance_finished", "args": { "instance": "checklist" }, "at": "+3m" },
+    { "upload": true },
+    { "wait_ms": 200 },
+    { "write": "write_duty_event", "args": { "fix": { "position": { "lat_e7": 247500000, "lon_e7": 673500000 }, "accuracy_m": 10, "is_mock": false, "provider": 1 } }, "at": "+20m" },
+    { "write": "write_parked_fix", "args": { "trip": "trip-1", "trail": [ { "position": { "lat_e7": 247250000, "lon_e7": 673250000 }, "accuracy_m": 9, "is_mock": false, "provider": 1 }, { "position": { "lat_e7": 247500000, "lon_e7": 673500000 }, "accuracy_m": 10, "is_mock": false, "provider": 1 } ], "stop_start_elapsed_ms": 1200000 }, "at": "+21m" },
+    { "write": "write_duty_event", "args": { "fix": { "position": { "lat_e7": 247000000, "lon_e7": 673000000 }, "accuracy_m": 8, "is_mock": false, "provider": 1 } }, "at": "+8h" },
+    { "upload": true }
+  ]
+}
