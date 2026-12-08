@@ -57,6 +57,7 @@ md-location.workspace = true
 md-sensing.workspace = true
 md-consent.workspace = true
 md-rewards.workspace = true
+md-ffi.workspace = true
 
 [lints]
 workspace = true

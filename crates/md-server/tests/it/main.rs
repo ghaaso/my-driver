@@ -7,6 +7,7 @@ mod x_core_fuel;
 mod x_core_location;
 mod x_core_pay;
 mod x_core_workflow;
+mod x_ffi_session;
 mod x_load;
 mod x_ops_scripts;
 mod x_record_kinds_2;

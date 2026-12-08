@@ -442,9 +442,15 @@ pub fn post_release<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdSto
 /// Driver: recomputes a posted run with the one pay function; a differing figure is written as a signed mismatch event (PAY-038)
 /// and returned. The same figures give `None` and write nothing.
 pub fn check_pay_run<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdStore<S>, keys: &K, times: TimeFields, run: EventId, posted_due: Money, input: &PayInput) -> Result<Option<Committed>, PayWriteError> {
+    let Some(bytes) = build_check_pay_run(a, store, keys, times, run, posted_due, input)? else { return Ok(None) };
+    store.apply(&bytes).map(Some).map_err(|e| PayWriteError::Write(crate::x_records::log(e)))
+}
+
+/// `check_pay_run` without applying: the signed mismatch record's bytes (the phone applies them through its session, so an upload is queued).
+pub fn build_check_pay_run<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdStore<S>, keys: &K, times: TimeFields, run: EventId, posted_due: Money, input: &PayInput) -> Result<Option<Vec<u8>>, PayWriteError> {
     refuse_owner(a, "a pay mismatch")?;
     let Some(m) = check_posted(posted_due, input)? else { return Ok(None) };
-    Ok(Some(write(a, store, keys, times, None, &MismatchEvent { run, signed: m.posted, recomputed: m.recomputed, at: times.wall }, false)?))
+    Ok(Some(build(a, store, keys, times, None, &MismatchEvent { run, signed: m.posted, recomputed: m.recomputed, at: times.wall }, false)?))
 }
 
 /// What the answer is about: SHA-256 over the statement's lines, payments and balances.
@@ -460,9 +466,15 @@ pub fn statement_digest(s: &Statement) -> Result<Hash, CborError> {
 /// Driver: the answer to a period statement as a signed record (PAY-044). The employer's daily digest gets one item for
 /// "Not confirmed" (`DigestItem`), none for "Confirmed"; the server raises it from the record.
 pub fn answer_statement<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdStore<S>, keys: &K, times: TimeFields, statement: &Statement, answer: Answer) -> Result<(Committed, Option<DigestItem>), PayWriteError> {
+    let (bytes, item) = build_answer_statement(a, store, keys, times, statement, answer)?;
+    Ok((store.apply(&bytes).map_err(|e| PayWriteError::Write(crate::x_records::log(e)))?, item))
+}
+
+/// `answer_statement` without applying: the signed answer's bytes and the digest item.
+pub fn build_answer_statement<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdStore<S>, keys: &K, times: TimeFields, statement: &Statement, answer: Answer) -> Result<(Vec<u8>, Option<DigestItem>), PayWriteError> {
     refuse_owner(a, "a statement answer")?;
     let rec = StatementAnswerRecord { period_start: statement.period.from(), period_end: statement.period.cut(), statement: statement_digest(statement).map_err(cbor)?, confirmed: answer == Answer::Confirmed, at: times.wall };
-    Ok((write(a, store, keys, times, None, &rec, false)?, statement.answer(answer).digest_item()))
+    Ok((build(a, store, keys, times, None, &rec, false)?, statement.answer(answer).digest_item()))
 }
 
 // ---- closed periods (PAY-021, PAY-025) ------------------------------------------------------------------------------
@@ -627,6 +639,12 @@ pub fn restore_archived(runs: &mut PayRuns, id: &Hash, bytes: &[u8]) -> Result<A
 /// (RWD-07): the time on the record is the device's, and one at or after `period_start` is refused before anything is signed.
 #[allow(clippy::too_many_arguments)]
 pub fn publish_budget<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdStore<S>, keys: &K, times: TimeFields, id: EventId, period_start: Timestamp, period_end: Timestamp, budget: Money, cap: Money, rules: Vec<(u64, u8, u32, Money)>) -> Result<Committed, PayWriteError> {
+    let bytes = build_publish_budget(a, store, keys, times, id, period_start, period_end, budget, cap, rules)?;
+    store.apply(&bytes).map_err(|e| PayWriteError::Write(crate::x_records::log(e)))
+}
+
+/// `publish_budget` without applying: the signed record's bytes.
+pub fn build_publish_budget<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdStore<S>, keys: &K, times: TimeFields, id: EventId, period_start: Timestamp, period_end: Timestamp, budget: Money, cap: Money, rules: Vec<(u64, u8, u32, Money)>) -> Result<Vec<u8>, PayWriteError> {
     is_owner_write(a, "a reward budget")?;
     let period = RewardPeriod::new(period_start, period_end)?;
     RewardBudget::new(period, budget, cap)?;
@@ -639,7 +657,7 @@ pub fn publish_budget<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdS
     if rules.iter().any(|(_, _, _, reward)| *reward > cap) {
         return Err(RewardError::OverCap.into());
     }
-    Ok(write(a, store, keys, times, None, &BudgetPublished { id, period_start, period_end, budget, cap, rules, published_at: times.wall }, false)?)
+    Ok(build(a, store, keys, times, None, &BudgetPublished { id, period_start, period_end, budget, cap, rules, published_at: times.wall }, false)?)
 }
 
 /// What the employer approves: one earned reward.

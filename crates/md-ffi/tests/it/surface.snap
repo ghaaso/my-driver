@@ -80,4 +80,28 @@ x_location.rs:   pub fn write_duty_event
 x_location.rs:   pub fn write_parked_fix
 x_location.rs:   pub fn write_find_record
 x_location.rs:   pub fn write_harsh_driving
-x_location.rs:   pub fn write_emergency
+x_session.rs: pub struct FfiTick
+x_session.rs: pub struct DriverDuty
+x_session.rs: impl DriverDuty
+x_session.rs:   pub fn new
+x_session.rs:   pub fn on_duty
+x_session.rs:   pub fn start
+x_session.rs:   pub fn tick
+x_session.rs:   pub fn take_chunks
+x_session.rs:   pub fn emergency
+x_session.rs:   pub fn end
+x_session_pay.rs: pub struct FfiPaySource
+x_session_pay.rs: pub struct FfiLegalBasis
+x_session_pay.rs: pub struct FfiPayTerm
+x_session_pay.rs: pub struct FfiPayDeduction
+x_session_pay.rs: pub struct FfiPayPayment
+x_session_pay.rs: pub struct FfiPayInput
+x_session_pay.rs: pub struct FfiPayLine
+x_session_pay.rs: pub struct FfiStatement
+x_session_pay.rs: pub struct FfiBudgetRule
+x_session_pay.rs: pub struct FfiRewardInput
+x_session_pay.rs: impl Session
+x_session_pay.rs:   pub fn write_pay_check
+x_session_pay.rs:   pub fn write_statement_answer
+x_session_pay.rs:   pub fn write_reward_budget
+x_session_pay.rs:   pub fn write_reward

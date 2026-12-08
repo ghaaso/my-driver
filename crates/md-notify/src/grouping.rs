@@ -36,7 +36,8 @@ impl Grouper {
     /// Items are offered in time order. Nothing is dropped: every item is counted by a push.
     pub fn offer(&mut self, kind: Kind, driver: DeviceId, at: Timestamp) -> Offered {
         let open = self.0.iter().rposition(|p| {
-            p.kind == kind
+            kind != Kind::DriverEmergency // every emergency pushes (WATCH-009); routine alerts stay grouped
+                && p.kind == kind
                 && p.driver == driver
                 && at.unix_millis().checked_sub(p.first_at.unix_millis()).is_some_and(|d| (0..=GROUP_WINDOW_MILLIS).contains(&d))
         });
