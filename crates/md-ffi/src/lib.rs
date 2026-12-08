@@ -15,3 +15,4 @@ pub mod x_pay;
 pub mod x_workflow;
 
 uniffi::setup_scaffolding!();
+pub mod x_app;

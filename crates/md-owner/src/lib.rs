@@ -161,3 +161,4 @@ pub fn handle(cmd: &str, args: &Value, replica: &Replica, ctx: &mut CommandCtx) 
 pub fn command_name(command: &Value) -> Option<&str> {
     ["cmd", "type", "name", "command"].iter().find_map(|key| command.get(*key).and_then(Value::as_str))
 }
+pub mod cycle;
