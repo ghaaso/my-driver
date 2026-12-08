@@ -28,13 +28,15 @@ fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// int_skel_001: `query` answers the notBuilt object for each of the 34 view ids.
+/// int_skel_001: each of the 34 view ids is declared by `md_owner::VIEW_IDS` and `query` reaches it by name (an object, never `None`).
 #[test]
 fn int_skel_001_query_answers_not_built_for_every_view() {
     assert_eq!(VIEWS.len(), 34);
+    assert_eq!(md_owner::VIEW_IDS, VIEWS);
     let replica = Replica::default();
     for view in VIEWS {
-        assert_eq!(query(view, &json!({}), &replica), Some(json!({ "notBuilt": true })), "view {view}");
+        let answer = query(view, &json!({}), &replica);
+        assert!(answer.as_ref().is_some_and(Value::is_object), "view {view} must be reachable by its name, got {answer:?}");
     }
 }
 
@@ -47,24 +49,22 @@ fn int_skel_002_query_answers_none_for_an_unknown_view() {
     }
 }
 
-/// int_skel_003: `handle` answers `not_built` for each of the 29 command names and `None` for an unknown name.
+/// int_skel_003: each of the 29 command names is declared by `md_owner::COMMAND_NAMES` and `handle` reaches it by name (a K2 answer
+/// with a boolean `ok` and an `effects` array, never `None`); an unknown name answers `None`.
 #[test]
 fn int_skel_003_handle_answers_not_built_for_every_command() {
     assert_eq!(COMMANDS.len(), 29);
+    assert_eq!(md_owner::COMMAND_NAMES, COMMANDS);
     let replica = Replica::default();
     let mut ctx = CommandCtx::default();
     for cmd in COMMANDS {
-        let answer = handle(cmd, &json!({ "cmd": cmd }), &replica, &mut ctx);
-        assert_eq!(answer, Some(CmdResult::not_built()), "command {cmd}");
-        assert_eq!(
-            answer.map(|a| a.to_json()),
-            Some(json!({ "ok": false, "error": "not_built", "effects": [] })),
-            "command {cmd}"
-        );
+        let answer: Option<CmdResult> = handle(cmd, &json!({ "cmd": cmd }), &replica, &mut ctx);
+        let json = answer.map(|a| a.to_json());
+        let reached = json.as_ref().is_some_and(|j| j["ok"].is_boolean() && j["effects"].is_array());
+        assert!(reached, "command {cmd} must be reachable by its name, got {json:?}");
     }
     assert_eq!(handle("nope", &json!({}), &replica, &mut ctx), None);
     assert_eq!(handle("", &json!({}), &replica, &mut ctx), None);
-    assert!(ctx.writes.is_empty(), "a stub command must write nothing");
     // The pages name the command under one of four keys.
     for key in ["cmd", "type", "name", "command"] {
         assert_eq!(command_name(&json!({ key: "sign_up" })), Some("sign_up"), "key {key}");
