@@ -1446,6 +1446,7 @@ pub mod signin {
     const MAX_NONCES: usize = 10_000;
     const MAX_CREDENTIAL_BYTES: usize = 1024;
     const MAX_KEY_BYTES: usize = 128;
+    const MAX_CLIENT_DATA_BYTES: usize = 1024;
     const MAX_CERT_BYTES: usize = 16 * 1024;
     const MAX_CHAIN: usize = 8;
     const INVITE_TTL_S: u32 = 600;
@@ -1486,11 +1487,26 @@ pub mod signin {
         /// The revocation list in force; starts as the policy's and is replaced by the daily fetch.
         revocation: RwLock<Option<RevocationCache>>,
         nonces: Mutex<HashMap<[u8; 32], i64>>,
+        /// The relying party id and origins a WebAuthn owner assertion may carry (md-x-int-public).
+        passkey: crate::public::PasskeyPolicy,
     }
 
     impl SignIn {
         pub fn new(store: PgStore, clock: Arc<dyn Fn() -> Timestamp + Send + Sync>) -> Self {
-            Self { store, clock, attestation: None, revocation: RwLock::new(None), nonces: Mutex::default() }
+            Self {
+                store,
+                clock,
+                attestation: None,
+                revocation: RwLock::new(None),
+                nonces: Mutex::default(),
+                passkey: crate::public::PasskeyPolicy::default(),
+            }
+        }
+
+        #[must_use]
+        pub fn with_passkey_policy(mut self, policy: crate::public::PasskeyPolicy) -> Self {
+            self.passkey = policy;
+            self
         }
 
         #[must_use]
@@ -1586,6 +1602,14 @@ pub mod signin {
         recovery_codes: Vec<String>,
         nonce: String,
         assertion: String,
+        /// A WebAuthn assertion (Credential Manager on Android) carries both: the client data JSON and the authenticator
+        /// data, as standard base64. Then `assertion` is the raw (r, s) signature over `authenticator_data ||
+        /// SHA-256(client_data_json)` and `public::PasskeyPolicy` checks origin, relying party and challenge. Absent, the
+        /// assertion is the signature over the nonce itself (the software passkey).
+        #[serde(default)]
+        client_data_json: Option<String>,
+        #[serde(default)]
+        authenticator_data: Option<String>,
     }
 
     fn random32() -> ApiResult<[u8; 32]> {
@@ -1670,7 +1694,28 @@ pub mod signin {
         let nonce = codec::b64_decode(&cred.nonce, "nonce", 32).map_err(|_| CREDENTIAL_REFUSED)?;
         let assertion = codec::b64_decode(&cred.assertion, "assertion", MAX_KEY_BYTES).map_err(|_| CREDENTIAL_REFUSED)?;
         let account = OwnerAccount::sign_up(&credential_id, &passkey_key, &cred.recovery_codes).map_err(|_| CREDENTIAL_REFUSED)?;
-        if !si.take_nonce(&nonce) || account.verify_assertion(&nonce, &assertion).is_err() {
+        let web_authn = match (&cred.client_data_json, &cred.authenticator_data) {
+            (None, None) => None,
+            (Some(client), Some(auth)) => Some((
+                codec::b64_decode(client, "client_data_json", MAX_CLIENT_DATA_BYTES).map_err(|_| CREDENTIAL_REFUSED)?,
+                codec::b64_decode(auth, "authenticator_data", MAX_KEY_BYTES).map_err(|_| CREDENTIAL_REFUSED)?,
+            )),
+            _ => return Err(CREDENTIAL_REFUSED),
+        };
+        if !si.take_nonce(&nonce) {
+            return Err(CREDENTIAL_REFUSED);
+        }
+        let asserted = match &web_authn {
+            None => account.verify_assertion(&nonce, &assertion).is_ok(),
+            Some((client, auth)) => match si.passkey.verify(&account, &nonce, client, auth, &assertion) {
+                Ok(()) => true,
+                Err(why) => {
+                    tracing::debug!("owner passkey assertion refused: {why}");
+                    false
+                }
+            },
+        };
+        if !asserted {
             return Err(CREDENTIAL_REFUSED);
         }
         let evidence = run_attestation(&si, req.attestation).await?;
@@ -3721,6 +3766,8 @@ pub mod app {
         fcm: Option<(String, EndpointConfig)>,
         apns: Option<(String, EndpointConfig)>,
         pub edge: EdgeConfig,
+        /// `MD_PUBLIC_DIR`, `MD_PASSKEY_RP_ID`, `MD_ANDROID_APK_HASHES` (md-x-int-public).
+        public: crate::public::PublicConfig,
     }
 
     impl std::fmt::Debug for ServerConfig {
@@ -3912,6 +3959,7 @@ pub mod app {
                 fcm: channel("MD_FCM_URL", "MD_FCM_PROJECT", "MD_FCM_BEARER_FILE")?,
                 apns: channel("MD_APNS_URL", "MD_APNS_TOPIC", "MD_APNS_BEARER_FILE")?,
                 edge: EdgeConfig::default(),
+                public: crate::public::PublicConfig::from_lookup(get).map_err(|e| ConfigError::Invalid(e.name, e.why))?,
             })
         }
     }
@@ -4019,6 +4067,7 @@ pub mod app {
             fcm,
             apns,
             edge,
+            public,
             ..
         } = cfg;
         let pool = connect(&database_url, pool_size).map_err(db)?;
@@ -4067,7 +4116,7 @@ pub mod app {
                 .map_err(|_| StartError::Build("push client".to_owned()))?;
         }
 
-        let mut sign_in = SignIn::new(store.clone(), clock.clone());
+        let mut sign_in = SignIn::new(store.clone(), clock.clone()).with_passkey_policy(public.passkey.clone());
         if let Some(a) = attest {
             // The pinned list starts empty and as old as can be; the daily refresh replaces it.
             let pinned = RevocationList::new(
@@ -4124,7 +4173,7 @@ pub mod app {
         }
         let metrics = Arc::new(Metrics::new().with_pool(pool.clone()));
         Ok(Server {
-            app: edge_stack_with(router(api, sessions), &edge, &metrics),
+            app: edge_stack_with(router(api, sessions).merge(public.routes()), &edge, &metrics),
             jobs: handles,
             pool,
             metrics,

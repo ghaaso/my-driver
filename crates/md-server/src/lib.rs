@@ -5,6 +5,7 @@ pub mod edge;
 pub mod feeds;
 pub mod jobs;
 pub mod metrics;
+pub mod public;
 pub mod routes;
 pub mod signing;
 pub mod tenant;
