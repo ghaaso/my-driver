@@ -1,0 +1,27 @@
+{
+  "unit": "md-x-dui-shell",
+  "phase": "driver-ui",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1,
+  "limit_M": 2,
+  "skills": ["ux-designer (look-up only)", "web-design-guidelines"],
+  "lane": "driver-ui",
+  "owns": [
+    "prototype/driver-ui/index.html, prototype/driver-ui/js/shell.js, prototype/driver-ui/css/driver.css, prototype/driver-ui/data/ffi-stub.js, prototype/driver-ui/data/stand-in.js, prototype/driver-ui/test/shell.test.mjs (all new)",
+    "design: docs/design/DRIVER-UI.md sections 2, 3, 5 and 8; texts from docs/design/DEMO-VIDEO-FLOW.md; same technique as prototype/owner-ui (classic scripts, no modules, no npm, no network, no web fonts; 360x780 frame, full width at 420 px or less)",
+    "shell.js exposes the same MD API as prototype/owner-ui/js/shell.js (registerPage, go, back, tab, t, h, icon, confirm, notice, toast, push, setLang, start) with tabs duty, pay, me (setup pages tab null hide the tab bar), the back tree of DRIVER-UI section 3, a neutral 'Saved · sends when online' line, Urdu right-to-left; language follows the phone first",
+    "index.html loads ../owner-ui/css/tokens.css, ../owner-ui/css/base.css, ../owner-ui/js/components.js and, for the live bridge, ../owner-ui/data/ffi-live.js, all unchanged (the same choice script as owner index.html), then data/ffi-stub.js, data/stand-in.js, data/stand-in-join.js, -duty.js, -pay.js, -me.js and js/pages/join.js, duty.js, pay.js, me.js in that order, so no other row edits it; a missing page or piece file must not stop the others loading",
+    "ffi-stub.js defines window.MD_FFI over registries MD_STUB_VIEWS[id] = fn(W) and MD_STUB_CMDS[name] = fn(command, W) filled by the stand-in pieces, returns the K2 envelope {ok, error?, effects, queued?}, and simulates contract K-D3: MDNative.act(actJson) -> id answered by window.MD_actDone(id, resultJson) after 300 ms with a sample for scan_qr, photo, face_frames, ask_permission, open_maps, call_owner, whatsapp_owner, share_file, open_vendor_battery",
+    "stand-in.js holds the world W and the snapshots fresh, joining, waiting, ordinaryDay, payday, with the stand-in names of the video (driver Imran, Rs 55,000 base); CODE_LEN is one named value (DRIVER-UI section 7, Q1) and this row does not land until it is set",
+    "touches nothing outside prototype/driver-ui/; no Rust"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "prototype/driver-ui/test/shell.test.mjs",
+    "ids": ["dui_shell_001", "dui_shell_002", "dui_shell_003", "dui_shell_004"],
+    "ids_source": "docs/design/DRIVER-UI.md section 8, P51 2026-12-09; run as `node prototype/driver-ui/test/shell.test.mjs` (vm context with a fake window and DOM, as prototype/owner-ui/test/bridge.test.mjs). dui_shell_001 = index.html loads the owner tokens, base, components and the stub on file or ?standin and ffi-live.js over http or with a fake MDNative; dui_shell_002 = a page registered with tab null hides the tab bar and the three tabs duty, pay, me route to their roots; back returns to the parent of the tree; dui_shell_003 = a registered stub view and command answer through MD_FFI.query and MD_FFI.handle with the K2 envelope, and an unknown view gives null; dui_shell_004 = MDNative.act from the stub calls window.MD_actDone with the same id and a sample result"
+  },
+  "basis": "r58-0104"
+}

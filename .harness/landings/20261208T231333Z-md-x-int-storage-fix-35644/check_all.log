@@ -1,0 +1,4 @@
+# landing check: Cargo.lock is a workspace-level file (whole workspace)
+# clippy: cargo clippy --workspace --all-targets --offline --locked -- -D warnings -> 0
+# test: cargo test --workspace --offline --locked -> 0
+# landing check: pass

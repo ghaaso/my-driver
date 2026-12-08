@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-dui-join",
+  "phase": "driver-ui",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": ["md-x-dui-shell (code: lands after it; builds now against the fixed MD API and stub registries of DRIVER-UI section 8)"],
+  "expected_M": 2,
+  "limit_M": 4,
+  "skills": ["ux-designer (look-up only)", "web-design-guidelines"],
+  "lane": "driver-ui",
+  "owns": [
+    "prototype/driver-ui/js/pages/join.js, prototype/driver-ui/data/stand-in-join.js, prototype/driver-ui/test/join.test.mjs (all new)",
+    "pages join, profile, status, allow (which = notifications, location, battery), consent, contract, face-enrol exactly as docs/design/DRIVER-UI.md section 3 A and section 4 rows 1-6, with the video's texts (docs/design/DEMO-VIDEO-FLOW.md steps 1-9) and the states the video does not show: wrong code with tries left, 'This code no longer works. Ask your owner for a new one.' for expired, used, replaced or locked, no network (digits kept, joins when online), declined profile, new phone waiting, Not now on each permission (never blocks)",
+    "code boxes count = CODE_LEN from stand-in.js; numeric keypad, auto-advance, paste fills; Scan QR calls the K-D3 act scan_qr; an invite link code fills the boxes; English and Urdu (draft) strings as {en, ur}",
+    "stand-in-join.js registers the views and commands it uses (join, send_profile, permission_answer, consent_decide, contract_sign, face_enrol) in MD_STUB_VIEWS and MD_STUB_CMDS and documents their shapes in a header (contract K-D1/K-D2)",
+    "touches nothing outside its three files; no Rust"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "prototype/driver-ui/test/join.test.mjs",
+    "ids": ["dui_join_001", "dui_join_002", "dui_join_003", "dui_join_004", "dui_join_005"],
+    "ids_source": "docs/design/DRIVER-UI.md sections 4 and 8, P51 2026-12-09; run as `node prototype/driver-ui/test/join.test.mjs`. dui_join_001 = join with the right code sends join {code} and goes to profile; dui_join_002 = a wrong code shows the tries left and keeps the digits, and an expired, used and locked code each show the one 'no longer works' message; dui_join_003 = profile Send names the missing items until all five photos are taken, then sends send_profile and shows status waiting; dui_join_004 = status shows accepted then goes to allow notifications, and declined returns to profile with the tiles kept; dui_join_005 = Not now on location still reaches consent, consent switches start off, and Accept sends consent_decide with only the switched-on purposes and then opens duty"
+  },
+  "basis": "r57-0173"
+}

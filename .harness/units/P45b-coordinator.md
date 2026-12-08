@@ -41,4 +41,20 @@ Row gaps for the plan owner: skeleton stub assertions needed an owner in wave B;
 
 Not done: nothing of wave B's seven. Not started: later waves (C: md-x-int-host, md-x-int-ffi-app, md-x-android-lib; D, E) , which need the orchestrator's message. The main checkout (`work`) does not follow `build`; the orchestrator fast-forwards it.
 
-DONE 2026-12-09 04:05
+
+## Wave C so far (orchestrator messages 04:05 and after the section 16 amendments; build = 2b4824b at the start)
+
+Meter before the ffi-app start: 5-hour 44 %, weekly 88 %; before the storage-fix start: 5-hour 47 %, weekly 88 %; after both landed (04:25): 5-hour 92 %, weekly 93 %.
+
+| Unit | Agent id | Limit | Tokens at end | Check | Landing merge (tip) |
+|---|---|---|---|---|---|
+| md-x-int-storage-fix | a5ebce9873ec3e1dc | 3 M | 110 K | clippy 0, test 0 (int_storage 001-004; 004 now real over md-archive HttpBackend) | 56a8f64 (8969b5c), landing check 78.2 s exit 0 |
+| md-x-int-ffi-app | a50eb469e37cff150 | 8 M | 299 K | clippy 0, test 0 (md-ffi 13 passed incl. int_ffi_app 001-004; md-owner, md-client pass) | d695c56 (96ff450), landing check 77 s exit 0 |
+
+Both target folders deleted. Rulings applied: the standing mod-line rule quoted in both briefs; ffi-app told of its amended row (cycle.rs, nonce first, raw 64-byte r||s passkey; shared lines `mod int_ffi_app;`, `pub mod cycle;`). Deviations: storage-fix added md-core as a dev-dependency (workspace path, no download; Archive::new needs md_core::ports::Clock) and leaves unused-dependency manifest warnings for hex and tower-http. ffi-app: md-ffi/Cargo.toml also adds serde_json and base64 (workspace dependencies); its tests use an in-process stand-in server, real-router coverage is int_host_005; `sync` returns notices 0 and does not drain the outbox; DriverApp answers notBuilt/not_built; confirm_deduction with posted wages was not exercised end to end (no pay run exists); the cycle ignores capH and split on save_shift and refuses a text step on save_checklist. The `kit-unit` process the orchestrator saw at 04:08 was not a landing of mine (I had none running then; the landing copy was clean and build stayed 2b4824b until my storage-fix landing).
+
+NOT STARTED: md-x-int-host (row re-read from disk at 04:25: limit 15 M, expected 10 M, skills M, P, S, needs all five landed: they are; owns md-owner-host src and tests int_host/int_loadsim, dev-dependencies md-server and md-storage and the Cargo.lock edit it needs). Reason: the 5-hour meter reads 92 % (weekly 93 %), so a 10-15 M unit would very likely be cut off, and my own context is at 254 K, at my hand-over line. md-x-android-lib stays unstarted (Android tools not installed).
+
+Successor brief (state file .harness\P49-STATE.md has the table): a fresh coordinator (Sonnet, high, brief from the orchestrator) reads ORCHESTRATION in full, this file, and `docs\plan\INTEGRATION-PLAN.md` section 16; reads the usage meter in a message of its own; runs `.harness\bin\kit-unit.exe start md-x-int-host` (build tip d695c56, LF copies); starts one lean-build helper `build: md-x-int-host` (Sonnet, high, 15 M, basis r57-0173, skills by SKILL.md path: rust-error-handling whole, rust-async-concurrency whole, rust-security-audit sections 3, 4, 6), with the row path, section 11 and 16, the Cargo.lock rule (first cargo command --offline without --locked, then --locked; only md-owner-host's entry changes; merge build before landing), kit-queue with CARGO_TARGET_DIR=C:/my-driver-work/target-md-x-int-host, three failing tries then stop; lands it with `kit-unit land`; sets the state-file Cap high enough (the gate counts the session's tokens spent plus limits; it read 66 M at 04:14).
+
+DONE 2026-12-09 04:27

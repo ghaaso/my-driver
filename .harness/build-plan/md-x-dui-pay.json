@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-dui-pay",
+  "phase": "driver-ui",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": ["md-x-dui-shell (code: lands after it; builds now against the fixed MD API and stub registries of DRIVER-UI section 8)"],
+  "expected_M": 2,
+  "limit_M": 4,
+  "skills": ["ux-designer (look-up only)", "web-design-guidelines"],
+  "lane": "driver-ui",
+  "owns": [
+    "prototype/driver-ui/js/pages/pay.js, prototype/driver-ui/data/stand-in-pay.js, prototype/driver-ui/test/pay.test.mjs (all new)",
+    "pages pay, pay-notice, payment, statement, advance, expense, pay-book exactly as docs/design/DRIVER-UI.md section 3 B item 17 and section 4 rows 17-23: the one answer due on top, earned and owed shown apart, Ask advance and Add expense, the book by date with voided rows struck and their reason; pay-notice has no reply field and an English | اردو switch; money as integer PKR with 3-digit grouping; null renders neutral, never 0",
+    "texts from docs/design/DEMO-VIDEO-FLOW.md (driver screens 17-19 and 22)",
+    "stand-in-pay.js registers its views and commands (notice_seen, payment_answer, statement_answer, advance_request, expense_record) in MD_STUB_VIEWS and MD_STUB_CMDS with a shape header (K-D1/K-D2)",
+    "touches nothing outside its three files; no Rust"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "prototype/driver-ui/test/pay.test.mjs",
+    "ids": ["dui_pay_001", "dui_pay_002", "dui_pay_003", "dui_pay_004"],
+    "ids_source": "docs/design/DRIVER-UI.md sections 4 and 8, P51 2026-12-09; run as `node prototype/driver-ui/test/pay.test.mjs`. dui_pay_001 = on the payday snapshot the answer card shows the payment with Received and Not received, and Received sends payment_answer; dui_pay_002 = opening pay-notice sends notice_seen and the page has no text input; dui_pay_003 = advance offers only amounts within what is available, and with one open request shows it instead of asking; dui_pay_004 = a null pay figure renders neutral, not Rs 0"
+  },
+  "basis": "r57-0173"
+}

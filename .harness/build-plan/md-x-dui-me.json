@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-dui-me",
+  "phase": "driver-ui",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": ["md-x-dui-shell (code: lands after it; builds now against the fixed MD API and stub registries of DRIVER-UI section 8)"],
+  "expected_M": 2,
+  "limit_M": 4,
+  "skills": ["ux-designer (look-up only)", "web-design-guidelines"],
+  "lane": "driver-ui",
+  "owns": [
+    "prototype/driver-ui/js/pages/me.js, prototype/driver-ui/data/stand-in-me.js, prototype/driver-ui/test/me.test.mjs (all new)",
+    "pages me, goal, progress, rewards, leave, driving, records, details exactly as docs/design/DRIVER-UI.md section 3 B item 18 and section 4 rows 24-29: four grouped entries on me (goal offered or progress, rewards, leave, my driving · my records · my details), driving figures each beside the driver's own 4-week average and no score, records as the day's sequence with Export (JSON, CSV, summary through the K-D3 act share_file), details with profile resubmit, payout details, language, consent withdrawal (effective at the next duty end), new phone and call or WhatsApp the owner; no league",
+    "texts from docs/design/DEMO-VIDEO-FLOW.md (driver screens 11, 20-24)",
+    "stand-in-me.js registers its views and commands (goal_answer, leave_request, payout_set, consent_withdraw, export) in MD_STUB_VIEWS and MD_STUB_CMDS with a shape header (K-D1/K-D2)",
+    "touches nothing outside its three files; no Rust"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "prototype/driver-ui/test/me.test.mjs",
+    "ids": ["dui_me_001", "dui_me_002", "dui_me_003", "dui_me_004"],
+    "ids_source": "docs/design/DRIVER-UI.md sections 4 and 8, P51 2026-12-09; run as `node prototype/driver-ui/test/me.test.mjs`. dui_me_001 = me holds at most four entries and shows the goal offer with Accept and Not now when a goal is offered, and Accept sends goal_answer; dui_me_002 = leave Send sends leave_request with days and kind and shows waiting; dui_me_003 = driving shows each figure beside its own average and no score; dui_me_004 = consent withdrawal sends consent_withdraw and states it takes effect at the next duty end"
+  },
+  "basis": "r57-0173"
+}

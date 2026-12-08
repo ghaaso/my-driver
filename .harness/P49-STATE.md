@@ -33,3 +33,18 @@ Wait for notifications (no polling). Land in finishing order via kit-unit land (
 ## Wave C, one unit (orchestrator 04:05)
 | md-x-int-ffi-app | a50eb469e37cff150 | 8 M | high | M, P, W | running (started 2026-12-09; meter before: 5-hour 44 %, weekly 88 %) |
 Do NOT start md-x-int-host or md-x-android-lib until the orchestrator messages (rows being amended; re-read a row from disk before starting). Standing rule: a unit whose check is a new test file under an existing tests/it/ harness may append its single `mod <name>;` line to that main.rs, nothing else; quote it in the brief.
+
+## Update 04:15 (orchestrator message after section 16 amendments; build = work = 2b4824b)
+| md-x-int-ffi-app | a50eb469e37cff150 | 8 M | high | M, P, W | running; row amended (cycle.rs, nonce, raw r||s passkey, shared lines `mod int_ffi_app;` and `pub mod cycle;` in md-owner lib.rs); helper told, merges build |
+| md-x-int-storage-fix | a5ebce9873ec3e1dc | 3 M | high | M, S | running (started after meter 5-hour 47 %, weekly 88 %) |
+Order: land ffi-app and storage-fix (one at a time; each merges the current build; both edit Cargo.lock), THEN start md-x-int-host (amended row, 15 M, real-server tests int_host_005/006, Cargo.lock dev-dependencies in scope, no download; re-read the row from disk; read meter in an own message first) and land it when green. md-x-android-lib stays unstarted (Android tools not installed). Quote the standing mod-line rule in each brief. If my context passes ~270 K: write a successor brief and end with BLOCKED: only when no helper runs.
+Context at 04:14: 244 K.
+
+## Update 04:18
+md-x-int-storage-fix LANDED 56a8f64 (tip 8969b5c; ~110 K tokens; landing check 78.2 s exit 0; extra dev-dependency md-core, workspace path, no download). Build now 56a8f64. ffi-app still running; it must merge build (Cargo.lock changed) before landing. Then start md-x-int-host.
+
+## Update 04:25
+md-x-int-ffi-app LANDED d695c56 (tip 96ff450; ~299 K tokens; landing check 77 s exit 0). Next: start md-x-int-host (row from disk, 15 M).
+
+## Update 04:27, hand-over
+No helper running. build = d695c56. Landed this session: wave 1 (3), wave B (7), storage-fix, ffi-app. Not started: md-x-int-host (meter 5-hour 92 %, weekly 93 %; my context 254 K), md-x-android-lib. Successor brief is in .harness\units\P45b-coordinator.md (end). Output has DONE.
