@@ -24,6 +24,8 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 md-archive.workspace = true
+md-core.workspace = true
+md-types.workspace = true
 reqwest.workspace = true
 http-body-util.workspace = true
 
