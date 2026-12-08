@@ -1,6 +1,6 @@
 # ADR-009: Module structure
 
-Deliverable of the build helper `build: write ADR-009 (module structure)`. Decisions AD-1 to AD-12 are P36's, fixed in `.harness\P36-STATE.md` (cited `P36:Lnn`); this file changes none. Learning-record numbers (`L#n`, `R#n`) are P36's own (`docs\learning\P36-learning-record.md`) and were **not re-read**; they are cited as P36 gave them. `SL:n` is a line of `docs\architecture\work\P36\source-lines.md`. `A1` to `A7` are ADR-001 to ADR-007. UR numbers follow `docs\product\DEFINITION.md` section 1.2 (canonical; see section 11, conflict 1). Marks: **state** = taken from the decision record as written; **verified** = the cited line was read for this file; **inferred** = reasoned here and labelled.
+Deliverable of the build helper `build: write ADR-009 (module structure)`. Decisions AD-1 to AD-12 are P36's, fixed in `archive\.harness\P36-STATE.md` (cited `P36:Lnn`); this file changes none. Learning-record numbers (`L#n`, `R#n`) are P36's own (`docs\learning\P36-learning-record.md`) and were **not re-read**; they are cited as P36 gave them. `SL:n` is a line of `docs\architecture\work\P36\source-lines.md`. `A1` to `A7` are ADR-001 to ADR-007. UR numbers follow `docs\product\DEFINITION.md` section 1.2 (canonical; see section 11, conflict 1). Marks: **state** = taken from the decision record as written; **verified** = the cited line was read for this file; **inferred** = reasoned here and labelled.
 
 ## 1. Status
 
@@ -251,7 +251,7 @@ Listed, not ruled on. Quotes are exact where marked.
 
 ## 12. Journal (decisions / ruled out / corrections)
 
-- 20:28 (clock): read ORCHESTRATION.md in full, `.harness\P36-STATE.md`, ADR-007 (for form and the final-pay line), `source-lines.md` and the DEFINITION lines 61-90, 122. No decision was added, changed or dropped.
+- 20:28 (clock): read ORCHESTRATION.md in full, `archive\.harness\P36-STATE.md`, ADR-007 (for form and the final-pay line), `source-lines.md` and the DEFINITION lines 61-90, 122. No decision was added, changed or dropped.
 - Ruled out: re-reading ADR-001 to ADR-006 and the learning record; their content is cited through P36 and SL as given.
 - ADR-008 file checked at 20:28: not present, so `md-sensing` is cited as reserved.
 - The orchestrator's five settled items were recorded in section 2 and applied in AD-3 and AD-8 and section 10 as annotations; AD-1 to AD-12 text is otherwise P36's.

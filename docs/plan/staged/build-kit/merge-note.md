@@ -1,6 +1,6 @@
 # Merge note: batch B, the parallel build kit (staged, not placed)
 
-Written 2026-12-05 by the `build-kit-port` session (kind build-invariant, Sonnet, high), on the user's "Yes, all three" of the same day. Deliverable: this file. Nothing was written under `.claude\`, nothing committed (C2), nothing in harness-engineering changed, `kit-unit` and `kit-queue` were run only with no arguments or `--help`/`--version` (neither accepts those: `kit-queue` prints its usage, `kit-unit` says "unknown option"). Basis: `docs\harness\PARALLEL-AUDIT.md` §5 batch B. Not built, not run live: everything below is checked by tests in a scratch mirror of the project's `.claude\hooks\` (the project's own hooks plus these files); the live checks (§9) are for a fresh session after placement.
+Written 2026-12-05 by the `build-kit-port` session (kind build-invariant, Sonnet, high), on the user's "Yes, all three" of the same day. Deliverable: this file. Nothing was written under `.claude\`, nothing committed (C2), nothing in harness-engineering changed, `kit-unit` and `kit-queue` were run only with no arguments or `--help`/`--version` (neither accepts those: `kit-queue` prints its usage, `kit-unit` says "unknown option"). Basis: `archive\docs\harness\PARALLEL-AUDIT.md` §5 batch B. Not built, not run live: everything below is checked by tests in a scratch mirror of the project's `.claude\hooks\` (the project's own hooks plus these files); the live checks (§9) are for a fresh session after placement.
 
 ## 1. Port or new code
 
@@ -11,7 +11,7 @@ Written 2026-12-05 by the `build-kit-port` session (kind build-invariant, Sonnet
 | `floor-gate.mjs` + test | **PORT**, `floor-gate.mjs` byte-identical | HE working copy, also untracked in HE |
 | `hook-under-test.mjs` | **PORT**, byte-identical (HE tracked) | needed by every test file here, and by the five already-installed tests (`count-gate`, `creep-gate`, `tier-hook`, `window-ceiling` tests import it; audit finding N1: they cannot run without it). Inert unless `KIT_HOOK_BIN_DIR` is set. |
 | `lean-build.md`, `lean-run.md` | **PORT**, byte-identical (HE tracked, commit `51bacdfe`) | |
-| `kit-unit.exe`, `kit-queue.exe` | **COPY** of HE's already-built programs, not built | `C:\Users\User\Documents\projects\harness-engineering\harness-kit\rust\target\release\` (built 2026-11-30 19:15; `kit-unit` = `kit-unit 2,162,176 B`, `kit-queue` 408,064 B) |
+| `kit-unit.exe`, `kit-queue.exe` | **COPY** of HE's already-built programs, not built | the HE repository, `harness-kit\rust\target\release\` (the HE repository is not in this repo; built 2026-11-30 19:15; `kit-unit` = `kit-unit 2,162,176 B`, `kit-queue` 408,064 B) |
 | `.claude\hooks\builds.json`, `.harness\kit.json`, `.harness\journal\basis.jsonl` | **NEW data** for this project (C5 allows data files) | formats from HE's `builds.json`, `kit.example.json`, BJ |
 | `tools\landing-check.mjs` + test | **NEW CODE, not a port.** It is written for this project; HE's `lander.mjs` was read as a model only. New code under C12 on the user's "Yes, all three" (the brief's item 3). | |
 | `build-kit.test.mjs` | **NEW code** (test of the data files with the real gates) | |
@@ -19,7 +19,7 @@ Written 2026-12-05 by the `build-kit-port` session (kind build-invariant, Sonnet
 
 ## 2. Staged files, placement and SHA-256
 
-Root `C:\Users\User\OneDrive\Documents\My Driver\docs\plan\staged\build-kit\`; placed at the same path under `C:\Users\User\OneDrive\Documents\My Driver\`.
+Root `docs\plan\staged\build-kit\` (relative to the project root); placed at the same relative path under the project root.
 
 | # | Staged file | Placed at | Bytes | SHA-256 |
 |---|---|---|---|---|
@@ -57,18 +57,20 @@ Source hashes (for the install record), SHA-256 lower case: HE `kit-unit.exe` `0
 
 ## 4. The exact settings lines added (nothing removed or changed)
 
+(Hand-off note, P40: the commands below were staged with the planning PC's absolute path; the live settings and `docs\plan\staged\handoff\settings.proposed.json` now use `$CLAUDE_PROJECT_DIR`, shown here in that form.)
+
 `hooks.PreToolUse`, appended after the existing five entries (the existing `read-gate` first entry is untouched):
 ```json
       {
         "matcher": "Agent|Task",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/fanout-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/fanout-gate.mjs\"" }
         ]
       },
       {
         "matcher": "Agent|Task|SendMessage|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/unit-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/unit-gate.mjs\"" }
         ]
       }
 ```
@@ -77,7 +79,7 @@ Source hashes (for the install record), SHA-256 lower case: HE `kit-unit.exe` `0
       {
         "matcher": "Agent|Task",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/unit-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/unit-gate.mjs\"" }
         ]
       }
 ```
@@ -86,7 +88,7 @@ New key `hooks.Stop`:
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/floor-gate.mjs\"", "timeout": 30 }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/floor-gate.mjs\"", "timeout": 30 }
         ]
       }
     ]
@@ -121,7 +123,7 @@ Line numbers are those of the staged file. Each ported hook also has the added c
 
 **fan-out gate (every `Agent`/`Task` start, in every session and helper, from the message after placement).** Refuses a start when any of these holds:
 1. Its caller's own transcript has no `get_usage` result (`mcp__ccd_session_mgmt__get_usage`) read in an **earlier** message (one request must have gone out since), or the reading is older than 26.25 min, or an earlier wave of starts came after the last reading (a second wave needs a fresh reading). This applies even when the start states no limit.
-2. The prompt (or the first `briefs\` file it names) has a line with "limit N M": it must also give "expected E M" with N above E, and cite at least one **record id** (`[a-z][a-z0-9]*-NNNN`, e.g. `r57-0173`) that is in `.harness\journal\*.jsonl` with status measured or observed. A document path as basis (`docs\harness\PARALLEL-AUDIT.md`) cites no record and is **refused**. The 18 records of BJ are in `basis.jsonl`; the form is the template's `token limit <N> M (expected about <E> M, basis <record id>)`. A start with no limit line passes this rule.
+2. The prompt (or the first `briefs\` file it names) has a line with "limit N M": it must also give "expected E M" with N above E, and cite at least one **record id** (`[a-z][a-z0-9]*-NNNN`, e.g. `r57-0173`) that is in `.harness\journal\*.jsonl` with status measured or observed. A document path as basis (`archive\docs\harness\PARALLEL-AUDIT.md`) cites no record and is **refused**. The 18 records of BJ are in `basis.jsonl`; the form is the template's `token limit <N> M (expected about <E> M, basis <record id>)`. A start with no limit line passes this rule.
 3. The caller's state file (a top-level `.harness\*.md` naming `Session <its 8 characters>`; if several, the newest) has a `Cap` line and the sum "spent by every session that file names + the unused rest of running helpers' limits + this limit" passes it; under a cap a start with no limit line is refused.
 - **State-file form the gate expects**: a line beginning `Cap` (leading spaces, `>`, `*`, `-` allowed) holding `<n> M tokens`; the **last** such line wins and the **first** `N M tokens` on it. Spent tokens are counted over every `Session <8 hex>` named anywhere in the file, those sessions' own transcripts and helpers (not child sessions started with `start_session`). Optional lines `Meter line <n> %` and `Fable meter line <n> %` refuse every start once the reading reaches them.
 - The orchestrator's current `.harness\ORCHESTRATOR-STATE.md` reads as cap **150 M** (its `Cap:` line starts with "setup job 150 M tokens; product phase 120 M"), counting only the orchestrator's own transcripts and helpers. The job cap in practice stays with the S1 counter (C20). Edit the line only if the user wants the gate to carry a different number.
@@ -170,13 +172,13 @@ node --test tools\landing-check.test.mjs
 
 `tools\landing-check.mjs` is **new code written for this project**. It is `check_all` of `.harness\kit.json`, which `kit-unit land` runs in the landing copy (`C:/my-driver-work/units/_landing`) after `git merge --no-ff`, through its queue (4 slots). It runs, for the crates the merge touched (`git diff --name-only HEAD^1 HEAD`; a changed root `Cargo.toml`/`Cargo.lock`/`rust-toolchain`/`.cargo`/clippy config, or an unreadable diff, means the whole workspace; `--all` forces it): `cargo clippy ... --all-targets --offline --locked -- -D warnings`, then `cargo test ... --offline --locked`; `CARGO_TARGET_DIR` = `LANDING_TARGET` (default `C:/my-driver-work/target-landing`, refused if inside OneDrive or the copy), `CARGO_NET_OFFLINE=true`, 4 jobs. A failing step fails the check (kit-unit then undoes the merge) and stops the next. No `Cargo.toml` in the workspace folder fails the check. A merge touching no crate passes with "nothing to check". This project has no Rust code, so it **never ran against cargo**; the tests use a fake `cargo` and show it failing on a failing command and passing on a passing one. Open: `--workspace` defaults to the copy's top; if ARCHITECTURE.md puts the workspace in a subfolder, add `"--workspace", "<folder>"` to `check_all` and `check_one` in `.harness\kit.json` (data edit). Clippy and test run on the touched crates only (§8: no full suite at every landing); the full suite runs through `--all` before work starts on a landed dependency and at the end. A builder's own heavy commands go through `kit-queue` (`.harness\bin\kit-queue.exe --dir .harness\lane-cargo --timeout-s 900 -- cargo ...`, at most 4 slots, ORCHESTRATION §4); that is a written rule, nothing wires it.
 
-`.harness\kit.json`: `copies_dir` `C:/my-driver-work/units` (outside OneDrive; `target-<unit>` folders go beside it in `C:/my-driver-work\`); `landing_branch` `build`; `unit_prefix` `u/`; `queue_slots` 4 (this PC has 24 processors; §4 caps at 4); `check_*_timeout_s` 1800; `test_files` `**/tests/*.rs` and `check_one` run the same check (Rust has no per-file run). Absolute path of `tools\landing-check.mjs` inside the project (the OneDrive path with spaces is one word of a list; no shell). Known costs from HE's Rust move: one target folder reached 16 GB; no `kit-unit` verb removes landed copies (lc1-0501); at most 2 gated cargo builders ran at once against 7 planned; coordination cost about as much as the building.
+`.harness\kit.json`: `copies_dir` `C:/my-driver-work/units` (outside OneDrive; `target-<unit>` folders go beside it in `C:/my-driver-work\`); `landing_branch` `build`; `unit_prefix` `u/`; `queue_slots` 4 (this PC has 24 processors; §4 caps at 4); `check_*_timeout_s` 1800; `test_files` `**/tests/*.rs` and `check_one` run the same check (Rust has no per-file run). Path of `tools\landing-check.mjs` (staged as an absolute path of the planning PC; since the hand-off preparation (P40) it is `tools/landing-check.mjs`, relative to the project root, in `check_one` and `check_all`). Known costs from HE's Rust move: one target folder reached 16 GB; no `kit-unit` verb removes landed copies (lc1-0501); at most 2 gated cargo builders ran at once against 7 planned; coordination cost about as much as the building.
 
 ## 9. Live checks a fresh session runs after placement (kind run (judged), Sonnet)
 
 New session, started after #19 is placed. Each hook-binding check shows a refusal live first.
 1. **fanout-gate, no meter**: start any helper (`read: x`, `lean-read`, explicit model) with no earlier `get_usage`: refused "read the meter". Read the meter in one message, start in the next: passes.
-2. **fanout-gate, basis**: a start with `token limit 3 M (expected about 1 M, basis docs\harness\PARALLEL-AUDIT.md)`: refused "cites no record"; with `basis r58-0104`: passes; with `basis r57-9999`: refused "not in .harness/journal". In the same message as the reading: refused.
+2. **fanout-gate, basis**: a start with `token limit 3 M (expected about 1 M, basis archive\docs\harness\PARALLEL-AUDIT.md)`: refused "cites no record"; with `basis r58-0104`: passes; with `basis r57-9999`: refused "not in .harness/journal". In the same message as the reading: refused.
 3. **unit-gate, dormant**: with no `BUILD-STATE.md`, an unrelated helper start and a Write pass (the gate must refuse nothing from this session).
 4. **Throwaway build** (the audit's live check; needs the Rust workspace or a scratch repo, so it is for the first Rust build wave, not now): make `.harness\build-plan\md-t1.json`, `md-t2.json`, `BUILD-STATE.md` naming the checking session; `kit-unit start md-t1` and `md-t2` on different files; both land in order with `kit-unit land`; a unit whose landing check fails is undone and the `build` tip is unchanged (exit 1); two units on the same lines: the second exits 2; a second `land` while one runs is refused (64). A builder's write outside its copy is refused (U3); a `git commit` on `build` is refused (U4); a stop with a ready unit and a free slot is blocked once (floor-gate).
 5. **landing-check on real cargo**: first Rust units only. Plant a clippy lint and show the check failing on it before trusting it (§8).

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Driver: owner app prototype</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+</head>
+<body>
+<div class="md-switcher" id="md-switcher" role="toolbar" aria-label="Prototype controls"></div>
+<div class="md-stage">
+  <div class="md-frame" id="md-frame">
+    <div class="md-push-layer" id="md-push" aria-live="assertive"></div>
+    <header class="md-topbar" id="md-topbar"></header>
+    <div class="md-status" id="md-status" aria-live="polite" hidden></div>
+    <div class="md-draft" id="md-draft" hidden></div>
+    <main class="md-main" id="md-main" tabindex="-1"></main>
+    <nav class="md-tabbar" id="md-tabbar" aria-label="Main"></nav>
+    <div class="md-overlay" id="md-overlay"></div>
+  </div>
+</div>
+<noscript>This prototype needs JavaScript.</noscript>
+
+<script src="data/ffi-stub.js"></script>
+<script src="data/stand-in.js"></script>
+<script src="js/shell.js"></script>
+<script src="js/components.js"></script>
+<script src="js/pages/home.js"></script>
+<script src="js/pages/setup.js"></script>
+<script src="js/pages/day.js"></script>
+<script src="js/pages/money.js"></script>
+<script src="js/pages/household.js"></script>
+<script>MD.start();</script>
+</body>
+</html>

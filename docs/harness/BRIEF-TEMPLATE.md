@@ -1,6 +1,6 @@
 # Brief template (session or helper)
 
-Copy this file's body into the briefs folder the orchestrator names (`docs\plan\briefs\` for the setup phase; `.harness\briefs\` for later work) (helper briefs: the same fields, shorter; a brief that cannot be written in a paragraph of goal is not understood well enough to delegate; DOC §6). Replace every `<...>`. Fields come from `docs\orchestration\ORCHESTRATION.md` §6 and §13. A session reads the document in full as `CLAUDE.md` says; the brief points at sections and never pastes text.
+Copy this file's body into the briefs folder the orchestrator names (`archive\docs\plan\briefs\` for the setup phase; `.harness\briefs\` for later work) (helper briefs: the same fields, shorter; a brief that cannot be written in a paragraph of goal is not understood well enough to delegate; DOC §6). Replace every `<...>`. Fields come from `docs\orchestration\ORCHESTRATION.md` §6 and §13. A session reads the document in full as `CLAUDE.md` says; the brief points at sections and never pastes text.
 
 ---
 

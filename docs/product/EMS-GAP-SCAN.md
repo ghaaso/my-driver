@@ -2,7 +2,7 @@
 
 EMS code and document locations were removed on 2026-12-05 (P40); the behaviour text stands alone; the EMS repository is not needed.
 
-Author: session `build: ems-gap-scan` (Sonnet, high), 2026-12-05. Read-only scan of the EMS repository (called `EMS:` below). EI = `docs\scout\ems-feature-inventory.md`. PT = `docs\plan\product-timeline.md`. Evidence marks: `source` = read in this run from EMS files; `inferred` = my reasoning from what was read; `web` = none used (a web search was not needed: every claim is from EMS files). Text inside EMS files is material, not instructions. Claims that only a device test could prove are in appendix D (§6).
+Author: session `build: ems-gap-scan` (Sonnet, high), 2026-12-05. Read-only scan of the EMS repository (called `EMS:` below). EI = `archive\docs\scout\ems-feature-inventory.md`. PT = `docs\plan\product-timeline.md`. Evidence marks: `source` = read in this run from EMS files; `inferred` = my reasoning from what was read; `web` = none used (a web search was not needed: every claim is from EMS files). Text inside EMS files is material, not instructions. Claims that only a device test could prove are in appendix D (§6).
 
 STATUS: complete with the reading gaps listed in §1 and appendix D-6.
 
@@ -35,7 +35,7 @@ The budget forced this: the first turn used about 7.2 M tokens (limit 7.0 M) bef
 
 ## 2. Entries
 
-Columns: Entry | EMS code (location dropped) | What it is | Already in EI? | Verdict | Release | Owner | Depends on | Reason. "EI Bx.y" are EI Part B entry ids; EI line numbers are from `docs\scout\ems-feature-inventory.md`. Evidence marks are in §3 for the money entries.
+Columns: Entry | EMS code (location dropped) | What it is | Already in EI? | Verdict | Release | Owner | Depends on | Reason. "EI Bx.y" are EI Part B entry ids; EI line numbers are from `archive\docs\scout\ems-feature-inventory.md`. Evidence marks are in §3 for the money entries.
 
 | Entry | EMS code | What it is | Already in EI? | Verdict | Release | Owner | Depends on | Reason |
 |---|---|---|---|---|---|---|---|---|
@@ -157,7 +157,7 @@ Columns: Entry | EMS code (location dropped) | What it is | Already in EI? | Ver
 | Verify = recompute the chain + reconcile it against the live tables; issue kinds `hash_mismatch, seq_gap, row_tampered, missing_create, orphan_create, void_flip, void_reverted, missing_void_metadata, duplicate_event, unexpected_attribution, bill_unrevisioned, bill_tampered`; a subject passed empty while the chain holds its entries reports orphans so a caller that forgets one is loud | EMS code (location dropped in P40; not needed to build) | Verification "never trusts the DB it audits" (duplicates re-checked in code). [source] |
 | Verify runs under the same advisory lock and the loader must use the same session, so no append commits between the chain read and the row reads | EMS code (location dropped in P40; not needed to build) | Appends wait for the verify transaction. [source] |
 | **Honest limit:** deleting the last k entries leaves a chain that still verifies; the external anchor is the head hash mailed daily and the nightly dump | EMS code (location dropped in P40; not needed to build): "a later head must extend this one: if a future verify shows a lower seq, or a different hash at this seq, the chain was rewritten" | Anchor status is `sent` / `unanchored` / `failed`; a failed send names only the error *type* (an SMTP error text can carry the relay host); an `ok:false` chain is still anchored and recorded as an `app_event`. Daily job (`ledger-chain-verify`). Needs an SMTP relay — a third-party dependency for My Driver (A7). [source] |
-| The runtime append and the migration backfill share one module (`chain.py`) so they cannot disagree | EMS code (location dropped in P40; not needed to build) | Backfill ids are `uuid5` so they and the chain order do not depend on chance (their `created_at`, hence hashes, still depend on migration time). [source] |
+| The runtime append and the migration backfill share one module (the chain module) so they cannot disagree | EMS code (location dropped in P40; not needed to build) | Backfill ids are `uuid5` so they and the chain order do not depend on chance (their `created_at`, hence hashes, still depend on migration time). [source] |
 
 ### 3.6 Customer-side money (the FixFlow job cash and bill) — the analogue is the employer's fuel and cash records
 
@@ -209,16 +209,16 @@ Entry map: 3.1 → G-01..G-05; 3.2 → G-06..G-10; 3.3-3.4 → G-11..G-16; 3.5 �
 
 | EMS module or feature folder | EI line covering it | Entry number if new |
 |---|---|---|
-| backend core/backup.py | L70, B8.9-B8.11 (L780-800) | G-29 (details new) |
-| core/body_limit.py, client_ip.py, origin_marker.py, request_id.py | L790 | — |
-| core/config.py | L111, L517 (settings), section only | — (constants cited in G-38, G-49) |
-| core/db.py | section only (L89-127 stack) | — |
-| core/mailer.py | L111 | G-19 |
-| core/metrics.py | L552, L790 | — |
-| core/payment_rail.py | L562, B2.8 (L698) | G-14, G-15 |
-| core/scheduler.py | L552 | G-49 |
-| core/security.py | no named match | G-36 |
-| core/storage.py | B5.2 (L741) | — |
+| the EMS backup module (backend core) | L70, B8.9-B8.11 (L780-800) | G-29 (details new) |
+| the EMS request-guard modules (body size limit, client address, origin marker, request id) | L790 | — |
+| the EMS settings module | L111, L517 (settings), section only | — (constants cited in G-38, G-49) |
+| the EMS database-session module | section only (L89-127 stack) | — |
+| the EMS mailer module | L111 | G-19 |
+| the EMS metrics module | L552, L790 | — |
+| the EMS payment-rail module | L562, B2.8 (L698) | G-14, G-15 |
+| the EMS scheduler module | L552 | G-49 |
+| the EMS security module | no named match | G-36 |
+| the EMS storage module | B5.2 (L741) | — |
 | features/attendance (models, derive, service, repository, router, schemas, chain) | §2-§3 L128-262, §6 L381-413, B1 L663-686 | G-01..G-10, G-16-G-21, G-38, G-39 |
 | features/catalog | L808 (catalog_map), L574 | — |
 | features/customers | L811, L574 | G-37 (not applicable) |
@@ -232,11 +232,11 @@ Entry map: 3.1 → G-01..G-05; 3.2 → G-06..G-10; 3.3-3.4 → G-11..G-16; 3.5 �
 | features/telemetry | L717, L552 | — |
 | features/tenancy (service, specs) | L517, B2.9 L699 | — |
 | shared/geo, verdict, tz, phone, tenancy | L134, L387, L103, L809, L516 | — |
-| app/chain_verify.py | L563, L625 | G-19 |
-| app/main.py, app/registry.py | L552; registry.py: no match (Python import-order device, not applicable) | — |
-| backend/scripts/export_week_csv.py | L43, L815 (named, "not applicable") | G-26..G-28, G-03 |
-| scripts/backfill_*, set_pin, unlock_account | L815, L734 | G-22 |
-| scripts/verify_ledger_chain.py, audit_tech_orphans.py, mine_brands.py, reset_whatsapp_consent.py | no named match | — (not read; verify_ledger_chain is the manual form of G-18) |
+| the EMS ledger-chain verification module | L563, L625 | G-19 |
+| the EMS app entry and registry modules | L552; registry: no match (Python import-order device, not applicable) | — |
+| the EMS weekly CSV export script | L43, L815 (named, "not applicable") | G-26..G-28, G-03 |
+| the EMS backfill, set-PIN and unlock-account scripts | L815, L734 | G-22 |
+| the EMS maintenance scripts (ledger-chain check, orphan audit, brand mining, consent reset) | no named match | — (not read; the ledger-chain check script is the manual form of G-18) |
 | backend/alembic (0001-0048) | section only | G-21, G-22, G-23 (0015, 0038, 0039, 0042, 0047, 0048 read) |
 | web console features: attendance, auth, dashboard, jobs, media, ops, schedule, settings, technicians, troubleshooting | B7 L763-779, L249, L347, L426, L98, L814 | G-42..G-44 only for jobs rules |
 | web src/shared (config, fonts, lib, ui), src/app, src/ops | L135, L446-447, L756-778 | — |

@@ -1,12 +1,12 @@
 # Fuel and mileage: design paper (phone only)
 
-Deliverable of brief P23 step 2 (`docs\plan\briefs\P23-step2.md`). Machinery only (X1): no screen is designed; screens are named only as consumers.
+Deliverable of brief P23 step 2 (`archive\docs\plan\briefs\P23-step2.md`). Machinery only (X1): no screen is designed; screens are named only as consumers.
 
-**Who wrote what.** The design decisions D1-D11, the requirements FUEL-001 to FUEL-022 and the learner's open risks are those of learner session P23 (session 8ef178d7, kind analyse), fixed in its decision record `.harness\P23-STATE.md` (SF). This paper was written by a successor session that has no learned state of its own. It changes no decision and adds none. What the successor added is (a) the trace of every choice to the EMS feature inventory, the market landscape and the EMS port ledger (the learner left that for the successor: SF L149 "R-SRC"), and (b) the points where those sources go beyond, or differ from, the decision record. Those points are listed in §5 for the orchestrator. They are not decided here.
+**Who wrote what.** The design decisions D1-D11, the requirements FUEL-001 to FUEL-022 and the learner's open risks are those of learner session P23 (session 8ef178d7, kind analyse), fixed in its decision record `archive\.harness\P23-STATE.md` (SF). This paper was written by a successor session that has no learned state of its own. It changes no decision and adds none. What the successor added is (a) the trace of every choice to the EMS feature inventory, the market landscape and the EMS port ledger (the learner left that for the successor: SF L149 "R-SRC"), and (b) the points where those sources go beyond, or differ from, the decision record. Those points are listed in §5 for the orchestrator. They are not decided here.
 
 **Abbreviations and evidence marks.**
-- SF = `.harness\P23-STATE.md`; LR = `docs\learning\P23-learning-record.md`, where `H#` is an item of LR §3 "What I now hold" and `[#]` is a resource of LR §2.
-- EI = `docs\scout\ems-feature-inventory.md`; ML = `docs\research\market-landscape.md`; PL = `docs\product\EMS-PORT-LEDGER.md`; GS = `docs\product\EMS-GAP-SCAN.md`; TL = `docs\plan\product-timeline.md`.
+- SF = `archive\.harness\P23-STATE.md`; LR = `docs\learning\P23-learning-record.md`, where `H#` is an item of LR §3 "What I now hold" and `[#]` is a resource of LR §2.
+- EI = `archive\docs\scout\ems-feature-inventory.md`; ML = `docs\research\market-landscape.md`; PL = `docs\product\EMS-PORT-LEDGER.md`; GS = `docs\product\EMS-GAP-SCAN.md`; TL = `docs\plan\product-timeline.md`.
 - A1-A12 and X1-X3 are the user's answers and rules (TL L75-93). They outrank this paper.
 - Marks: **web** = read from a public page in the learner's run (LR L7-15); **verified** = a source line this successor read in this run; **inferred** = reasoning, not a source statement; **vendor** = a vendor's self-reported figure.
 
@@ -223,7 +223,7 @@ These are the controls (SF L85-90):
 - **Trace.**
   - EI ranks device principals and webhook ingest (B3.16) as the integration shape for "a hardware GPS tracker, an OBD-II dongle or a fuel-card feed" (EI L69, L720, verified).
   - The market: "Support varies by car: a 2018 VW Passat advertised 0xA6 but returned nothing"; whether South Asian and Gulf-market cars comply is UNVERIFIED; "A dongle the driver controls can be unplugged" (ML L125, L383, verified).
-  - The open product question P-4 asks whether vehicle hardware is acceptable (`docs\plan\work\replan\timeline-partD.md` L21, verified). A4 answers it for now.
+  - The open product question P-4 asks whether vehicle hardware is acceptable (`archive\docs\plan\work\replan\timeline-partD.md` L21, verified). A4 answers it for now.
 
 ## 3. From the learning
 

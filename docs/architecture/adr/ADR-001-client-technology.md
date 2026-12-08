@@ -4,7 +4,7 @@ Deliverable: docs\architecture\adr\ADR-001-client-technology.md
 
 ## 0. Provenance of this ADR
 
-- Every decision below was made by session P29 (kind analyse, session d8b475e7) from its learning record and is written up here unchanged. The record is `.harness\P29-STATE.md` (cited as `ST:line`). The writer of this ADR is a successor (kind build) with no learned state; it decided nothing.
+- Every decision below was made by session P29 (kind analyse, session d8b475e7) from its learning record and is written up here unchanged. The record is `archive\.harness\P29-STATE.md` (cited as `ST:line`). The writer of this ADR is a successor (kind build) with no learned state; it decided nothing.
 - Two rulings of the orchestrator on P29's proposals are recorded, as given: P-1 ACCEPTED (one Android app; the user picks driver or owner at sign-up) and P-2 sent to ADR-005 (P33 decides). P-1 amends D12; the amendment is marked where it applies.
 - "#n" and "H-n" are rows and holding lines of `docs\learning\P29-learning-record.md`, carried from the state file. The writer did not open that record, so those numbers are unchecked here.
 - The traces to the design papers' appendix A ids (section 8), to the P12 findings and to the user's rulings were done by the writer from the sources it read (listed in section 13). Where `docs\product\DEFINITION.md` (cited `DEF:line`) amends a paper's requirement, the amended text is the one cited.
@@ -12,7 +12,7 @@ Deliverable: docs\architecture\adr\ADR-001-client-technology.md
 
 ## 1. Status
 
-Proposed by P29 (decision record `.harness\P29-STATE.md`, session d8b475e7). Written up by a successor on 2026-12-05. Amended by the orchestrator's ruling P-1 (D12). Not reviewed (the user's ruling UR-12: no review sessions). Number: ADR-001. Requirement prefix `CLI-`.
+Proposed by P29 (decision record `archive\.harness\P29-STATE.md`, session d8b475e7). Written up by a successor on 2026-12-05. Amended by the orchestrator's ruling P-1 (D12). Not reviewed (the user's ruling UR-12: no review sessions). Number: ADR-001. Requirement prefix `CLI-`.
 
 ## 2. Context
 
@@ -233,7 +233,7 @@ Device claims are open risks for the build or field test, never conclusions. Tak
 
 - P29 (from `ST:139-143`): decision-record form chosen at 234 K (hook reading). Ruled out: all-Rust UI, Flutter, KMP, Crux crates, raw JNI, BoltFFI as primary, Tokio in the core, `panic=abort`, dataSync FGS for tracking. Correction: none.
 - Orchestrator, 2026-12-05: P-1 ACCEPTED (D12 amended); P-2 sent to ADR-005 (P33 decides).
-- Writer, 2026-12-05: written from `.harness\P29-STATE.md` without changing D1-D12 (D12 as ruled), CLI-1 to CLI-15, OR-1 to OR-12 or the proposals. Traces added from the design papers' appendix A, the P12 review and `DEFINITION.md`. Conflicts found are listed in section 12 and not repaired. The learning record was not opened.
+- Writer, 2026-12-05: written from `archive\.harness\P29-STATE.md` without changing D1-D12 (D12 as ruled), CLI-1 to CLI-15, OR-1 to OR-12 or the proposals. Traces added from the design papers' appendix A, the P12 review and `DEFINITION.md`. Conflicts found are listed in section 12 and not repaired. The learning record was not opened.
 
 ## 12. Conflicts found
 
@@ -283,7 +283,7 @@ Five decisions or lines of the state file differ from a source the writer read. 
 
 ## 13. Sources read by the writer
 
-`docs\orchestration\ORCHESTRATION.md` (whole); `.harness\P29-STATE.md` (whole); `docs\plan\briefs\P29-step2.md` (whole; the form of section 4 of that brief is the form of this ADR); `docs\plan\product-timeline.md` L15-28, L67-93, L324-403, and a search for ADR numbers; `.harness\ORCHESTRATOR-STATE.md` L17-66; `docs\product\work\P37\amendment.md` (whole); `docs\product\reviews\P12-design-review-all.md` (whole); appendix A, C and D (plus journals) of the eight papers in `docs\product\design\` by line range (LOCATION-PRESENCE L186-340, INTEGRITY L177-277, FACE-CHECKS L222-339, FUEL-MILEAGE L281-422, WORKFLOW L106-233, PAY-LEDGER L155-284, REWARDS L165-234, PRIVACY L250-374); `docs\product\DEFINITION.md` by search for the ids and rulings cited (the lines cited as `DEF:n`). Not read: the learning record, the domain maps, the full DEFINITION.
+`docs\orchestration\ORCHESTRATION.md` (whole); `archive\.harness\P29-STATE.md` (whole); `archive\docs\plan\briefs\P29-step2.md` (whole; the form of section 4 of that brief is the form of this ADR); `docs\plan\product-timeline.md` L15-28, L67-93, L324-403, and a search for ADR numbers; `.harness\ORCHESTRATOR-STATE.md` L17-66; `archive\docs\product\work\P37\amendment.md` (whole); `archive\docs\product\reviews\P12-design-review-all.md` (whole); appendix A, C and D (plus journals) of the eight papers in `docs\product\design\` by line range (LOCATION-PRESENCE L186-340, INTEGRITY L177-277, FACE-CHECKS L222-339, FUEL-MILEAGE L281-422, WORKFLOW L106-233, PAY-LEDGER L155-284, REWARDS L165-234, PRIVACY L250-374); `docs\product\DEFINITION.md` by search for the ids and rulings cited (the lines cited as `DEF:n`). Not read: the learning record, the domain maps, the full DEFINITION.
 - 20:35 (clock): rulings OR-5 (D6 gyroscope removed), OR-6 (`MediaStore` renamed `MediaCapture` in D3, D8 and conflicts 1 and 3), OR-11 (UR numbers checked against DEFINITION section 1.2, none wrong) applied. Left open for P09: LiteRT as a second native library and the install-size budget.
 
 DONE 2026-12-05 20:16:34 +05:00

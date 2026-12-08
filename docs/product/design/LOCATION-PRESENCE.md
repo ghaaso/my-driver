@@ -2,8 +2,8 @@
 
 ## 0. Header
 
-- Brief: `docs\plan\briefs\P21-step2.md` (L1-77), with the orchestrator's override of its §7-§8 (at most 22 tool calls, no helper, one drafting pass; every learning gap becomes a named open risk in appendix D).
-- Author: the successor write-up session. Every design decision below was made by session P21 (`analyse: P21 learn-location-presence`) and handed over in `.harness\P21-STATE.md` (DONE 2026-12-05 16:37:43 PST). The successor writes them as made, not re-decided. Where the successor disagrees, the decision stands and the objection is a named open risk in appendix D (OBJ-1 to OBJ-9).
+- Brief: `archive\docs\plan\briefs\P21-step2.md` (L1-77), with the orchestrator's override of its §7-§8 (at most 22 tool calls, no helper, one drafting pass; every learning gap becomes a named open risk in appendix D).
+- Author: the successor write-up session. Every design decision below was made by session P21 (`analyse: P21 learn-location-presence`) and handed over in `archive\.harness\P21-STATE.md` (DONE 2026-12-05 16:37:43 PST). The successor writes them as made, not re-decided. Where the successor disagrees, the decision stands and the objection is a named open risk in appendix D (OBJ-1 to OBJ-9).
 - Status: machinery only (X1). No screen is designed; screens are named as consumers.
 - The user's words (`docs\plan\product-timeline.md` L15-94) outrank this paper.
 
@@ -15,9 +15,9 @@
 | LR | `docs\learning\P21-learning-record.md` | `P<n>` = a "What I now hold" point, `[n]` = a resource row; mark **web** (fetched by P21's learning step) |
 | LG | `docs\product\EMS-PORT-LEDGER.md` (DONE) | rows by id and line; **verified** (rows re-read by the successor) |
 | GS | `docs\product\EMS-GAP-SCAN.md` (DONE) | **verified** by P21 (grep) |
-| EI | `docs\scout\ems-feature-inventory.md` | L138-292 **verified** by P21 (read by range); L314-324, L392-393, L535-537, L594-607, L684, L717-721, L753-756, L772-775 are **map, unverified** (from `docs\plan\work\replan\domains-ei.md` only) |
+| EI | `archive\docs\scout\ems-feature-inventory.md` | L138-292 **verified** by P21 (read by range); L314-324, L392-393, L535-537, L594-607, L684, L717-721, L753-756, L772-775 are **map, unverified** (from `archive\docs\plan\work\replan\domains-ei.md` only) |
 | ML | `docs\research\market-landscape.md` | L83-135, L410-456 **verified** by P21; L174, L254, L282, L324-326 **verified** by the successor (see §0.1) |
-| TD | `docs\plan\work\replan\timeline-partD.md` | L21 (P-4), L46 (P-29), **verified** by P21 (grep) |
+| TD | `archive\docs\plan\work\replan\timeline-partD.md` | L21 (P-4), L46 (P-29), **verified** by P21 (grep) |
 | DOC | `docs\orchestration\ORCHESTRATION.md` | rules |
 
 Anything else is marked **inferred**.
@@ -302,7 +302,7 @@ Every claim about behaviour on drivers' phones below is a candidate, not a concl
 | R-15 | No Battery Historian or Power Profiler method was read. | LR Gaps L70 | read the docs before the field test |
 | R-16 | Kalman filter: only the overview was read; no outlier method beyond [14]'s thresholds. | LR Gaps L71 | study before any smoothing is built |
 | R-17 | Low-cost phones' GNSS chip quality not covered in depth. | LR Gaps L65; LR P23 | field test |
-| R-18 | EI lines cited only from the planner's map are unverified: L314-324, L392-393, L535-537, L594-607, L684, L717-721, L753-756, L772-775 (in this paper: L315, L320, L684, L721). The ledger rows that cite the same lines were read. | `.harness\P21-STATE.md` L31 | read by range |
+| R-18 | EI lines cited only from the planner's map are unverified: L314-324, L392-393, L535-537, L594-607, L684, L717-721, L753-756, L772-775 (in this paper: L315, L320, L684, L721). The ledger rows that cite the same lines were read. | `archive\.harness\P21-STATE.md` L31 | read by range |
 
 ### D.3 The successor's objections (decisions kept; objections carried as named risks)
 
@@ -335,6 +335,6 @@ Every claim about behaviour on drivers' phones below is a candidate, not a concl
 - All four unchecked ML citations were read by range and confirmed (§0.1); ML L324 carries the radius note (OBJ-8).
 - The EI map-only lines stay unverified (R-18).
 - The hand-over planned "Appendix A traced to the ledger rows": every P21-owned ledger row was re-read by grep and traced (S2-11, S2-13, S3-01, S3-02, S3-09, S3-10, S4-04, S4-06, S10-04, S10-11, S11-06, S12-02, S12-04, B7.8 and B7.9 were not in the hand-over's decisions and are now in appendix A).
-- Repair of review finding B-LOC-1 (`docs\product\reviews\P12-design-review-all.md` L28-32), one round. A first repair made the platform GPS provider the default; the orchestrator then relayed the user's ruling of 2026-12-05 ("anything related to google maps counts as a third party cloud api, not the location services inside the phone though"), which outranks it, and that first repair was reverted. Result: the fused provider and `GeofencingClient` stay the default, with the ruling as their A7 basis (§3, §4, §4.1, appendix C, OBJ-2); no Google Maps cloud API is used anywhere (new MOV-046). Nothing else changed; the review's non-breaking items stay listed there.
+- Repair of review finding B-LOC-1 (`archive\docs\product\reviews\P12-design-review-all.md` L28-32), one round. A first repair made the platform GPS provider the default; the orchestrator then relayed the user's ruling of 2026-12-05 ("anything related to google maps counts as a third party cloud api, not the location services inside the phone though"), which outranks it, and that first repair was reverted. Result: the fused provider and `GeofencingClient` stay the default, with the ruling as their A7 basis (§3, §4, §4.1, appendix C, OBJ-2); no Google Maps cloud API is used anywhere (new MOV-046). Nothing else changed; the review's non-breaking items stay listed there.
 
 DONE 2026-12-05 16:58:50 +05:00

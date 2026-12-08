@@ -1,6 +1,6 @@
 # My Driver: open risks
 
-Owner: P08 (product definition). Part of the set indexed in `docs\product\DEFINITION.md` §0. Final, 2026-12-05. Amended 2026-12-05 by P37 (`docs\product\work\P37\amendment.md`): OR-4 and OR-5 closed by UR-15 and UR-14; risks P37-1 to P37-16 added to §1 for UR-18 to UR-27. Pass 2 (P37's successor): P37-1, P37-13 and P37-14 updated; P37-17 to P37-20 added. Settling phase "P38" is the driving-telematics learning session and its decision.
+Owner: P08 (product definition). Part of the set indexed in `docs\product\DEFINITION.md` §0. Final, 2026-12-05. Amended 2026-12-05 by P37 (`archive\docs\product\work\P37\amendment.md`): OR-4 and OR-5 closed by UR-15 and UR-14; risks P37-1 to P37-16 added to §1 for UR-18 to UR-27. Pass 2 (P37's successor): P37-1, P37-13 and P37-14 updated; P37-17 to P37-20 added. Settling phase "P38" is the driving-telematics learning session and its decision.
 
 How to read this. §1 holds the risks P08 adds or carries from its own decisions, and what became of the questions earlier drafts carried. §2 holds every open risk and assumption of the eight papers' appendices D and of the two reviews, one row each, none dropped; "Status" says whether a user ruling (UR-n) or a P08 decision (D-nn) closed it; "Settling phase" says which phase must settle an open one. Rule (DOC §8, `docs\orchestration\ORCHESTRATION.md:188`): an open risk is carried, never deleted by "I could not tell"; a top-severity open risk blocks the phase that touches its area until settled. A claim about behaviour on drivers' phones is settled only by evidence from those devices ("code yields candidates; device evidence yields conclusions", `ORCHESTRATION.md:157`); no prototype or benchmark is run in this phase (DOC decision 1).
 
@@ -50,7 +50,7 @@ Settling phases: **P09 architecture** (and its ADRs, P29-P36); **build** (Phase 
 
 ## 2. Risks and assumptions of the papers and the reviews
 
-Deliverable: docs\product\work\P08\risks.md. Extracted by a `build:` helper for the product-definition author; nothing is resolved here.
+Deliverable: archive\docs\product\work\P08\risks.md. Extracted by a `build:` helper for the product-definition author; nothing is resolved here.
 
 Source paths are relative to `docs\product\` (design papers: `design\`; reviews: `reviews\`). Rulings used only for the Status column: UR-1..UR-8 and D-01..D-21 (`work\P08\decisions.md` lines 1-43), UR-9, UR-10, UR-11 (`work\P08\overrides.md` lines 1-9; UR-11 is quoted there as "P08 decides every minor proposal and every needs-a-decision row"). Status is `open` unless a ruling plainly settles the item. A status `closed (repair re-read)` or `closed (paper)` means the source itself records the item as closed without a user ruling; the Counts section keeps these apart.
 
