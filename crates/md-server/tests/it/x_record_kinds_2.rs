@@ -195,7 +195,10 @@ fn samples(v: &mut impl Visitor) {
     let d = TagOwner::Identity;
     v.visit(TermsAccepted { version: 1, text_hash: hash(9), at: ts(30) }, d);
     // No replaced phone here: the server accepts an approval of a replacement only with its chain record (md-x-server-access).
-    v.visit(NewDeviceApproval { new_device: 0xd9, new_device_key: dev_key(DeviceId::from_u128(0xd9)).verifying_key().to_sec1_bytes().to_vec(), old_device: None, at: ts(31) }, d);
+    // Fresh per process: a shared database keeps the device row of an earlier run, and the server refuses an id of another household.
+    static NEW_PHONE: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
+    let phone = *NEW_PHONE.get_or_init(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0xd9, |t| t.as_nanos()) | 1 << 126);
+    v.visit(NewDeviceApproval { new_device: phone, new_device_key: dev_key(DeviceId::from_u128(phone)).verifying_key().to_sec1_bytes().to_vec(), old_device: None, at: ts(31) }, d);
 }
 
 fn payload<K: RecordKind>(k: &K) -> Vec<u8> {
