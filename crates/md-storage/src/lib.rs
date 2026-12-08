@@ -1,8 +1,9 @@
 //! md-storage: the HTTP object store md-server expects at MD_ARCHIVE_URL (INTEGRATION-PLAN section 9); built by md-x-int-storage.
 //!
 //! Wire form (the `HttpBackend` of md-archive, `objects.rs`):
-//! - `PUT|GET|DELETE /objects/{household: 32 hex}/{id: 64 hex}`; the PUT body is stored as sent and must hash (SHA-256) to `id`,
-//!   else 400. The plain metadata travels in `x-kind`, `x-created` and `x-delete-after` (decimal numbers; the last is optional)
+//! - `PUT|GET|DELETE /objects/{household: 32 hex}/{id: 64 hex}`; the PUT body is stored as sent. The id is an opaque key: md-archive
+//!   names an object by the hash of the plaintext and sends the sealed bytes, so the body is not expected to hash to `id`;
+//!   integrity is the reader's (`Archive::get` opens the AEAD with the id in its associated data). The plain metadata travels in `x-kind`, `x-created` and `x-delete-after` (decimal numbers; the last is optional)
 //!   and comes back unchanged on `GET`.
 //! - `GET /expired?now=<ms>` answers one `<household> <id> <kind>` line per object whose `x-delete-after` is at or before `now`
 //!   (the rule of md-archive's `MemoryBackend::expired`: "at or before").
@@ -26,7 +27,6 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -44,8 +44,6 @@ const X_DELETE_AFTER: HeaderName = HeaderName::from_static("x-delete-after");
 pub enum StorageError {
     #[error("household or object id is not the expected hex string")]
     BadName,
-    #[error("the body does not hash to the object id")]
-    IdMismatch,
     #[error("missing or malformed {0} header")]
     BadHeader(&'static str),
     #[error("no such object")]
@@ -54,16 +52,14 @@ pub enum StorageError {
     Corrupt,
     #[error("storage i/o: {0}")]
     Io(#[from] io::Error),
-    #[error("storage task: {0}")]
-    Task(#[from] tokio::task::JoinError),
 }
 
 impl IntoResponse for StorageError {
     fn into_response(self) -> Response {
         let status = match &self {
-            Self::BadName | Self::IdMismatch | Self::BadHeader(_) => StatusCode::BAD_REQUEST,
+            Self::BadName | Self::BadHeader(_) => StatusCode::BAD_REQUEST,
             Self::NotFound => StatusCode::NOT_FOUND,
-            Self::Corrupt | Self::Io(_) | Self::Task(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Corrupt | Self::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
         if status.is_server_error() {
             tracing::error!("{self}");
@@ -274,12 +270,7 @@ async fn put_object(
 ) -> Result<StatusCode, StorageError> {
     let (household, id) = (hex_name(&household, 32)?, hex_name(&id, 64)?);
     let meta = Meta::from_headers(&headers)?;
-    // Hashing a large body would stall the executor, so it runs on the blocking pool.
-    let to_hash = body.clone();
-    let digest = tokio::task::spawn_blocking(move || -> [u8; 32] { Sha256::digest(&to_hash).into() }).await?;
-    if hex::encode(digest) != id {
-        return Err(StorageError::IdMismatch);
-    }
+    // The id is an opaque key (no check against the body's hash); only its hex form is validated above.
     store.write(&household, &id, meta, &body).await?;
     Ok(StatusCode::OK)
 }
