@@ -1,0 +1,18 @@
+{
+  "flag_kind": "mock_location",
+  "about": "K5 scenario of md-x-int-owner-core (K7): one driver duty start whose fix the phone reports as a mock location. The owner phone's flag rule (md_owner::Replica::from_records) raises exactly one flag from it, of the kind named in flag_kind, graded soft on a driver device of unknown integrity level. Args follow the md-ffi writer write_duty_started (FfiDutyStarted); times are relative to now.",
+  "steps": [
+    {
+      "write": "write_duty_started",
+      "args": {
+        "at": "+1m",
+        "position": { "lat_e7": 315173000, "lon_e7": 743490000 },
+        "accuracy_m": 12,
+        "is_mock": true,
+        "bssid": null,
+        "warning": null
+      }
+    },
+    { "upload": true }
+  ]
+}
