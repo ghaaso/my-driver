@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-integrity-wire",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-core-location"
+  ],
+  "expected_M": 12,
+  "limit_M": 24,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "mock locations become flags (INT-33, INT-04, INT-12): an event fix or DutyStarted with `is_mock` true, once uploaded, raises one MockLocation observation that the single md-flags engine grades (hard at the hardware attestation level, soft otherwise), and the flag carries that level",
+    "clock trust (INT-10, INT-26): md-core feeds md-integrity's SegmentTracker and writes a time-gap record on reboot, clock going back or GNSS discontinuity; the server turns it into a TimeGap flag; a drift over 120 s against the anchor gives a ClockDrift flag (new md-flags kind, appended)",
+    "coverage (INT-28, MOV-033): the server derives CoverageGap and StaleSampler observations from the stored trail of a duty, and ShiftCapPassed from the duty cap, so the owner sees them as flags",
+    "device signals (INT-15, FACE-13): a device integrity signal record (root, hook, emulator, virtual camera) gives a soft flag; the face check's device flags go into its record and give the same soft flag",
+    "day evidence (INT-31): an owner-only server read returns one day's records, verdicts, mock flags, crossings and corrections for a driver; one grading engine (INT-32): md-integrity's own assurance grading is removed or calls md-flags, so one observation grades the same everywhere. INT-16 is not here (md-x-server-access does it)",
+    "new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`, each starting with its `//! Owner unit:` header); `lib.rs`, `bridge.rs`, `routes.rs`, `tests/it/main.rs` and Cargo.toml files gain only the fewest lines (mod, route and dependency lines), because three units land onto each other. Phone writes follow crates/md-core/src/x_records.rs; exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs. Record kinds come from md-x-record-kinds-2; a missing field is added in place (nothing is stored outside tests yet) and listed in the hand-back. Every new server route checks the caller's household and role and has one refusal test for a caller from another household. Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_integrity_wire.rs",
+    "ids": [
+      "integrity_wire_inv_001",
+      "integrity_wire_inv_002",
+      "integrity_wire_inv_003",
+      "integrity_wire_inv_004",
+      "integrity_wire_inv_005",
+      "integrity_wire_inv_006"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (must-haves, 2026-12-08), on the user's 'Must-haves only' and 'start the must haves right now' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ and the REOPEN-3 rulings. integrity_wire_inv_001 (end to end) = a mock fix uploaded gives one MockLocation flag for the owner, graded hard at the hardware level and soft otherwise, carrying the level (INT-33, INT-04, INT-12); integrity_wire_inv_002 (end to end) = a reboot or clock jump on the phone writes a time-gap record that becomes a TimeGap flag, and a 121 s drift gives a ClockDrift flag while 119 s gives none (INT-10, INT-26); integrity_wire_inv_003 (end to end) = a duty trail with a no-data gap and a stale sampler gives CoverageGap and StaleSampler flags, and a duty over the cap gives ShiftCapPassed (INT-28, MOV-033); integrity_wire_inv_004 (end to end) = a root signal record and a face check with a virtual-camera flag each give one soft flag (INT-15, FACE-13); integrity_wire_inv_005 (end to end) = the owner's day-evidence read returns that day's records, verdicts, mock flags, crossings and corrections, and another household is refused (INT-31); integrity_wire_inv_006 = the same observation grades the same through every path; md-integrity has no second grader (INT-32). End-to-end means: the md-core or md-ffi function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437, and the core_* tests of REOPEN 3), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}
