@@ -1,0 +1,1 @@
+harness-kit: these steps (own copies, landings one at a time through the tests, files side by side through the queue) ran for real in the harness project's build through research-tree/tools/land.mjs; kit-unit and kit-check themselves have run only in their tests (toy repositories with node --test, on Windows). The pytest defaults and macOS were not run. (Shown once per project.)
