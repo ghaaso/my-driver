@@ -4,7 +4,7 @@
 //! shell's key store, apply through the session so an upload is queued), and the reader of the server's find notice. The few helpers and the session's core it needs are `pub(crate)` in `bindings`. Everything from the shell is
 //! untrusted: ids are 16 bytes, positions are range-checked, codes are bounded.
 
-use md_core::x_location::{self as loc, EmergencyKind, FindNotice};
+use md_core::x_location::{self as loc, FindNotice};
 use md_location::clean::Fix;
 use md_location::x_record_kinds::{FindRecord, FixData};
 use md_sensing::harsh::{HarshEvent, HarshKind, HarshLevel};
@@ -122,23 +122,6 @@ impl Session {
             let event = HarshEvent { kind, level: HarshLevel::Harsh, start: fix.captured_at, duration_ms, peak_mg };
             let trip = EventId::from_u128(id128(&trip)?);
             let bytes = loc::harsh_driving(&a, lock(&self.core.0).store(), &SecureKeyStoreBridge::new(keys), times, trip, &event, &fix).map_err(core_err)?;
-            self.apply(bytes)
-        })
-    }
-
-    /// Driver: the one-tap emergency, only on duty (`on_duty`), with the latest fix; `kind` 0 accident, 1 breakdown, 2 other.
-    /// Refused off duty: nothing is signed or appended (WATCH-009).
-    pub fn write_emergency(&self, keys: Arc<dyn SecureKeyStoreFfi>, actor_of: FfiActor, times: FfiTimes, on_duty: bool, kind: u8, latest: Option<FfiFixData>) -> Result<bool, FfiError> {
-        guard(|| {
-            let kind = match kind {
-                0 => EmergencyKind::Accident,
-                1 => EmergencyKind::Breakdown,
-                2 => EmergencyKind::Other,
-                _ => return Err(bad("an unknown emergency kind")),
-            };
-            let (a, times) = (actor(&actor_of)?, times_of(&times)?);
-            let latest = latest.as_ref().map(fix_of).transpose()?;
-            let bytes = loc::emergency(&a, lock(&self.core.0).store(), &SecureKeyStoreBridge::new(keys), times, on_duty, kind, latest.as_ref()).map_err(core_err)?;
             self.apply(bytes)
         })
     }
