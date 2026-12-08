@@ -16,7 +16,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use md_core::x_consent::{breaches, export_for_driver, export_for_household, withdrawals};
+use md_core::x_consent::{breaches, export_for_household, withdrawals};
 use md_identity::roles::Role;
 use md_records::envelope::Envelope;
 use md_types::ids::HouseholdId;
@@ -70,9 +70,8 @@ async fn consent_flags(State(api): State<Arc<Api>>, Extension(caller): Extension
 async fn export_driver(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> Res<Response> {
     let household = household_for(&caller, &h, Role::Driver)?;
     let envs = log(&api, household).await?;
-    let own: Vec<&Envelope> = envs.iter().filter(|e| e.id.device() == caller.device).collect();
-    let out = export_for_driver(caller.device, &encoded(&own)?).map_err(|_| refused())?;
-    Ok(export_json(out))
+    // The driver's own records and those of the phones it replaced (md-x-server-access, PRV-017).
+    Ok(export_json(crate::x_server_access::driver_export(&api, household, caller.device, &envs).await?))
 }
 
 async fn export_household(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> Res<Response> {

@@ -104,6 +104,11 @@ pub trait Directory: Send + Sync {
     fn device_role(&self, _household: HouseholdId, _device: DeviceId) -> BoxFuture<'_, Option<Role>> {
         Box::pin(async { None })
     }
+    /// Adds `device` as an active driver device with `key` (an owner-approved new phone); true when it is now active with that
+    /// key. The default adds none (a directory of fixed devices).
+    fn add_device(&self, _household: HouseholdId, _device: DeviceId, _key: VerifyingKey) -> BoxFuture<'_, bool> {
+        Box::pin(async { false })
+    }
 }
 
 /// What a stored upload reports.
@@ -607,6 +612,10 @@ impl Directory for PgDirectory {
         Box::pin(async move { self.store.owner_devices(household).await.unwrap_or_default() })
     }
 
+    fn add_device(&self, household: HouseholdId, device: DeviceId, key: VerifyingKey) -> BoxFuture<'_, bool> {
+        Box::pin(async move { crate::x_server_access::pg_add_device(&self.store, household, device, &key).await })
+    }
+
     fn device_role(&self, household: HouseholdId, device: DeviceId) -> BoxFuture<'_, Option<Role>> {
         Box::pin(async move {
             // Scoped to the household (row-level security): a device of another household is not found. Revoked rows count.
@@ -729,7 +738,7 @@ impl Api {
 
 /// A refusal with its stable problem type.
 #[derive(Debug)]
-pub struct ApiError(StatusCode, &'static str, &'static str);
+pub struct ApiError(pub(crate) StatusCode, pub(crate) &'static str, pub(crate) &'static str);
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
@@ -909,11 +918,13 @@ async fn upload(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller
     if crate::x_workflow::errand_refused(&*api.state, household, &up.records).await? {
         return Err(ERRAND_REFUSED);
     }
+    let approved = crate::x_server_access::check_upload(&api, household, &caller, &up.records).await?;
     // A presented head is untrusted: checked before anything is stored.
     let seen = witness_check(&api, household, caller.device, req_seen.as_ref()).await?;
     let now = (api.clock)().unix_millis();
     let emergencies = crate::x_location::new_emergencies(&api, household, &caller, &up.records).await?;
     let stored = api.state.upload(household, up.device, key, up.records, now).await?;
+    crate::x_server_access::apply_approvals(&api, household, &approved).await?;
     crate::x_location::notify_emergencies(&api, household, &caller, &emergencies).await;
     let envs = api.state.records(household).await?;
     if let Some(flags) = &api.flags {
@@ -1731,6 +1742,7 @@ pub mod signin {
     async fn enrol_driver(State(cx): State<Cx>, body: Bytes) -> ApiResult<Response> {
         let req: EnrolDriverRequest = codec::parse_json(&body)?;
         let si = cx.sign_in()?;
+        crate::x_server_access::check_driver_age(&req.date_of_birth, si.now_ms())?;
         let device = codec::device_id_from_hex(&req.device_id)?;
         let key = device_key(&req.device_public_key)?;
         // The invite code is the text of the QR (it names the household); a bare code cannot say which household it is for.

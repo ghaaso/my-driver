@@ -1526,6 +1526,7 @@ dependencies = [
  "md-flags",
  "md-fuel",
  "md-identity",
+ "md-integrity",
  "md-ledger",
  "md-location",
  "md-maps",

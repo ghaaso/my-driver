@@ -16,20 +16,20 @@ use crate::bindings::{FfiActor, FfiDeviceRole, FfiTimes, MAX_RECORD_BYTES, MAX_R
 use crate::bridge::{SecureKeyStoreBridge, SecureKeyStoreFfi};
 use crate::errors::{FfiError, cap, guard};
 
-fn bad(msg: impl std::fmt::Display) -> FfiError {
+pub(crate) fn bad(msg: impl std::fmt::Display) -> FfiError {
     FfiError::InvalidInput(msg.to_string())
 }
 
-fn core_err(e: impl std::fmt::Display) -> FfiError {
+pub(crate) fn core_err(e: impl std::fmt::Display) -> FfiError {
     FfiError::Core(cap(e.to_string()))
 }
 
-fn id128(bytes: &[u8]) -> Result<u128, FfiError> {
+pub(crate) fn id128(bytes: &[u8]) -> Result<u128, FfiError> {
     let b: [u8; 16] = bytes.try_into().map_err(|_| bad(format!("an id is 16 bytes, got {}", bytes.len())))?;
     Ok(u128::from_be_bytes(b))
 }
 
-fn actor(a: &FfiActor) -> Result<Actor, FfiError> {
+pub(crate) fn actor(a: &FfiActor) -> Result<Actor, FfiError> {
     Ok(Actor {
         role: match a.role {
             FfiDeviceRole::Driver => DeviceRole::Driver,
@@ -43,11 +43,11 @@ fn actor(a: &FfiActor) -> Result<Actor, FfiError> {
     })
 }
 
-fn times(t: &FfiTimes) -> Result<TimeFields, FfiError> {
+pub(crate) fn times(t: &FfiTimes) -> Result<TimeFields, FfiError> {
     Ok(TimeFields { elapsed_realtime_ms: t.elapsed_realtime_ms, boot_id: id128(&t.boot_id)?, wall: Timestamp::from_unix_millis(t.wall_unix_ms), gnss: None, last_anchor: None })
 }
 
-fn records_in(records: &[Vec<u8>]) -> Result<(), FfiError> {
+pub(crate) fn records_in(records: &[Vec<u8>]) -> Result<(), FfiError> {
     if records.len() > MAX_REPLAY_RECORDS {
         return Err(bad(format!("at most {MAX_REPLAY_RECORDS} records")));
     }
@@ -65,12 +65,12 @@ pub struct FfiExport {
     pub summary: String,
 }
 
-fn out(e: cx::Export) -> FfiExport {
+pub(crate) fn out(e: cx::Export) -> FfiExport {
     FfiExport { json: e.json, csv: e.csv, summary: e.summary }
 }
 
 /// Builds with `f`, then applies the bytes through the session.
-fn write(
+pub(crate) fn write(
     session: &Session,
     keys: Arc<dyn SecureKeyStoreFfi>,
     actor_of: &FfiActor,

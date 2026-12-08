@@ -575,7 +575,7 @@ async fn ffi_session_pg() {
     let store = PgStore::new(pool);
     let state = Arc::new(PgState::new(store.clone()));
     let house = HouseholdId::from_u128(fresh());
-    let (owner, drv) = (DeviceId::from_u128(0xd1), DeviceId::from_u128(0xd2));
+    let (owner, drv) = (DeviceId::from_u128(fresh()), DeviceId::from_u128(fresh())); // fresh ids: a shared database keeps the rows of earlier runs
     let (t_owner, t_drv) = (format!("tok-{:x}", fresh()).into_bytes(), format!("tok-{:x}", fresh()).into_bytes());
     let dir = PgDirectory::new(store.clone());
     let mut table = Sessions::default();

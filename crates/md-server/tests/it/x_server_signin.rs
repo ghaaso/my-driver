@@ -169,6 +169,7 @@ async fn enrol_driver_with(b: &Boot, device: DeviceId, key: &SigningKey, invite_
         device_public_key: pub_b64(key),
         invite_code: invite_code.to_owned(),
         attestation: None,
+        date_of_birth: "1990-01-31".to_owned(),
     })
     .expect("json");
     call(&b.app, Method::POST, "/v1/enrol/driver", None, &body).await

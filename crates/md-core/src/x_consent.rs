@@ -119,8 +119,13 @@ pub struct DeviceConsent {
 }
 
 pub fn consent_state<S: Store>(a: &Actor, store: &HouseholdStore<S>) -> Result<DeviceConsent, ConsentWriteError> {
+    consent_of(&own_chain(a, store)?)
+}
+
+/// What a device's chain (oldest first) says about consent; the server reads the stored chain through this too (md-x-server-access).
+pub fn consent_of(chain: &[Envelope]) -> Result<DeviceConsent, ConsentWriteError> {
     let (mut entries, mut contract, mut terms_accepted) = (Vec::new(), None, false);
-    for env in own_chain(a, store)? {
+    for env in chain {
         let bad = |_| ConsentWriteError::Chain(ConvError::Chain(0));
         if env.tag == ConsentEntryRecord::TAG {
             entries.push(env.payload_as::<ConsentEntryRecord>().map_err(bad)?);
@@ -185,7 +190,11 @@ pub fn build_breach<S: Store, K: SecureKeyStore>(a: &Actor, store: &HouseholdSto
 /// PRV-024, PROF-002: duty starts only with monitoring consent given, the current contract signed before the start and the
 /// current terms accepted. Anything unreadable refuses.
 pub fn check_duty_start<S: Store>(a: &Actor, store: &HouseholdStore<S>, now: Timestamp) -> Result<(), DutyStartRefused> {
-    let s = consent_state(a, store).map_err(DutyStartRefused::Unreadable)?;
+    check_consent(&consent_state(a, store).map_err(DutyStartRefused::Unreadable)?, now)
+}
+
+/// The same rule over what a chain says (`consent_of`).
+pub fn check_consent(s: &DeviceConsent, now: Timestamp) -> Result<(), DutyStartRefused> {
     may_start_duty(s.contract.as_ref(), &s.log, now).map_err(DutyStartRefused::Consent)?;
     if s.terms_accepted { Ok(()) } else { Err(DutyStartRefused::NoTerms) }
 }

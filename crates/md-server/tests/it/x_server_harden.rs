@@ -212,6 +212,7 @@ async fn join(b: &Boot, qr: &str, device: DeviceId, key: &SigningKey, attestatio
         device_public_key: pub_b64(key),
         invite_code: qr.to_owned(),
         attestation,
+        date_of_birth: "1970-01-01".to_owned(),
     })
     .expect("json");
     call(&b.app, Method::POST, "/v1/enrol/driver", None, &unique_key(), &body).await
