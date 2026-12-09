@@ -1,3 +1,4 @@
+//! Owner unit: md-x-android-lib
 //! The UniFFI bindings generator for this workspace (Kotlin for the Android shell).
 //!
 //! Built only with the `bindgen` feature, on the build host, by `ops/android/build-lib.ps1`; it is never part of the phone library.
