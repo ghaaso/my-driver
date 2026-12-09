@@ -1,54 +1,60 @@
 /* =====================================================================
    My Driver driver-UI prototype: stand-in data for the pairing pages (md-x-dui-join).
-   PROTOTYPE ONLY. Urdu text is a DRAFT. Classic script. Loaded after data/stand-in.js and the ffi stub.
-   Registers its own views and commands in the shell's stub registries (DRIVER-UI section 5, K-D1/K-D2):
-     MD_STUB_VIEWS[id] = function (W, params)      -> view object (or null = not known yet)
-     MD_STUB_CMDS[name] = function (command, W)    -> K2 envelope {ok, error?, effects, queued?, ...}
-   W is the shell's world snapshot. This file keeps its state in W.join, created on first use
-   (a snapshot may preset W.join = {...} with any field below to start a page at a later step).
-   W.offline === true makes every command answer with queued:true ("Saved · sends when online").
+   PROTOTYPE ONLY. Urdu text is a DRAFT. Classic script. Loaded after data/stand-in.js and data/ffi-stub.js.
+   Registers its views and commands in the shell's registries (DRIVER-UI sections 5 and 8, K-D1/K-D2):
+     MD_STUB_VIEWS[id] = function (W, params)    -> view object, or null = not known yet
+     MD_STUB_CMDS[name] = function (command, W)  -> [effect view ids] | {effects, id?, ok?:false, error?}
+   The stub turns the return into the K2 envelope {ok, error?, effects, queued?}: ONLY those fields travel, so a
+   command can say why it failed (error) but not how many tries are left; the page asks the `join` view for that.
+   While W.offline every command except permission_answer is saved first (queued:true by the stub) and `join`
+   is refused with error 'offline' (the Offline button of the switcher shows both).
+   The pairing facts live where the shell's world keeps them: W.stage ('join'|'profile'|'status'|'live'),
+   W.setup {joined, profile:'none'|'sent'|'accepted', permissions:{notifications,location,battery}, consent,
+   contract, faceNeeded} and W.invite {code, state:'live'|'expired'|'used'|'replaced'|'locked', triesLeft};
+   the rest is this piece's own W.join (created when absent, dropped with the world).
    The code length is MD_STANDIN.CODE_LEN (stand-in.js); nothing here types 4 or 8.
 
    VIEWS (query ids)
-   join     {pendingCode: string|null,                       digits kept while offline (the page prefills them)
-             demo: [{code:'4719 2058', what:{en,ur}}]}        stand-in only: the sample codes and what each does
-   profile  {tiles:{nicFront|nicBack|licence|selfie|photo: 'empty'|'taken'|'retake'},
+   join     {triesLeft: n|null, pendingCode: string|null,    pendingCode = digits kept while the join waits for
+             demo: [{code, what:{en,ur}}]}                      the network (a live app fills it); demo = sample codes
+   profile  {tiles:{nic_front|nic_back|licence|selfie|photo: 'empty'|'taken'|'retake'},
              fields:{nic, licence, expiry}, declined: bool}     tiles and fields are kept after a decline
    status   {state:'waiting'|'new_phone'|'accepted'|'declined', queued: bool, owner: string, demo: true}
+            null while no profile was sent (not known yet)
    consent  {purposes:[{id:'location'|'photos'|'pay', on: bool}], contractSigned: bool, needFace: bool,
              contract:{version, clauses:[{en,ur}]}, demo: true}
    Any field may be null = not known yet: the page renders neutral, never a guess.
 
    COMMANDS (K2 envelope, key `cmd`)
-   join {code, invite?}              ok | {error:'wrong_code', triesLeft} | {error:'code_dead'} (expired, used, replaced
-                                     and locked are ONE value) | {error:'offline'}; effects ['join','profile']
-   send_profile {photos, fields}     ok (queued:true when offline) | {error:'missing', missing:[kind...]}
-   permission_answer {which, allowed}   which = notifications | location | battery
-   consent_decide {purposes:[id...]}    only the switched-on purposes
-   contract_sign {}
-   face_enrol {code, frames}         ok | {error:'bad_code'} (code 0000) | {error:'bad_capture'} (code 9999)
+   join {code, invite?}              ok, effects ['shell','join'] | error 'wrong_code' | error 'code_dead' (expired, used,
+                                     replaced and locked are ONE value) | error 'offline' (from the stub)
+   send_profile {photos, fields}     ok | error 'missing'
+   permission_answer {which, allowed}   which = notifications | location | battery; sets W.setup.permissions[which]
+   consent_decide {purposes:[id...]}    only the switched-on purposes; sets W.setup.consent
+   contract_sign {}                     sets W.setup.contract
+   face_enrol {code, frames}         ok | error 'bad_code' (code 0000) | error 'bad_capture' (code 9999)
    stand-in only: demo_owner_decision {to:'accepted'|'declined'|'new_phone'}, demo_face_checks {on}
 
-   SAMPLE CODES (length CODE_LEN; the page shows them under the boxes in the stand-in)
-   the live code 4719 2058 (the video's code) joins; all zeros = expired; all ones = used; all twos = replaced;
-   all threes = locked; all fives = no network on the first try, joins on the next; any other code is wrong:
-   5 tries, then the code is locked. The owner accepts the profile by itself on the 3rd check (about 9 s).
-
-   DEVICE ACTS (K-D3): the shell answers them. If the shell has no act answer, window.MD_STANDIN_JOIN.actSample(act)
-   is the stand-in's own sample answer, used by the page after 300 ms: scan_qr -> the live invite,
-   photo -> a taken photo (the NIC front reads the NIC, the licence reads number and expiry; the very first
-   licence photo advises a retake), ask_permission -> granted, face_frames -> 3 frames, call_owner -> ok.
+   SAMPLE CODES (CODE_LEN digits; the join page lists them under the boxes in the stand-in)
+   the live code (W.invite.code, 4719 2058) joins; MD_STANDIN.sample.expiredCode = expired; sample.usedCode = used;
+   all twos = replaced; all threes = locked; any other code is wrong: 5 tries, then the invite is locked.
+   For "no network" press Offline in the switcher: the code is kept and joins by itself when Online is back.
+   The owner accepts the profile by itself on the 3rd check (about 9 s) or at once with the demo buttons.
+   Photo acts (K-D3) are answered by the shell's stub; this file adds one thing, guarded and only if nothing else
+   has set it: MD_FFI.proto.actAnswers.photo gives the very first licence photo a "retake advised" so the state can
+   be seen (same answer as the shell's sample otherwise).
    ===================================================================== */
 (function () {
   'use strict';
 
   var VIEWS = window.MD_STUB_VIEWS = window.MD_STUB_VIEWS || {};
   var CMDS = window.MD_STUB_CMDS = window.MD_STUB_CMDS || {};
-  var FALLBACK_WORLD = {};
-  var BASE = '47192058';          /* the video's code, "4719 2058": cut or repeated to CODE_LEN */
+  var BASE = '47192058';          /* the video's code, "4719 2058", cut or repeated to CODE_LEN when stand-in.js has no sample */
   var TRIES = 5;                  /* PROF-009 / D-48: refused after 5 wrong tries */
   var ACCEPT_AFTER_POLLS = 3;
   var GROUP = 4;
+  var KINDS = ['nic_front', 'nic_back', 'licence', 'selfie', 'photo'];
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function T(en, ur) { return { en: en, ur: ur }; }
   function codeLen() {
@@ -56,48 +62,49 @@
     if (typeof n !== 'number' || !isFinite(n) || n < 1 || Math.floor(n) !== n) throw new Error('stand-in-join.js: MD_STANDIN.CODE_LEN is missing (stand-in.js)');
     return n;
   }
+  function sample() { return (window.MD_STANDIN && window.MD_STANDIN.sample) || {}; }
   function cycle(pattern, n) { var s = ''; for (var i = 0; i < n; i++) s += pattern.charAt(i % pattern.length); return s; }
   function same(d, n) { var s = ''; for (var i = 0; i < n; i++) s += d; return s; }
   function grouped(code) { var out = [], i; for (i = 0; i < code.length; i += GROUP) out.push(code.slice(i, i + GROUP)); return out.join(' '); }
+  function digits(s) { return String(s == null ? '' : s).replace(/[^0-9]/g, ''); }
+  function isoToText(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? (+m[3]) + ' ' + MON[+m[2] - 1] + ' ' + m[1] : '';
+  }
 
-  function fresh() {
-    return {
-      triesLeft: TRIES, locked: false, joined: false, netBack: false, pending: null,
-      tiles: { nicFront: 'empty', nicBack: 'empty', licence: 'empty', selfie: 'empty', photo: 'empty' },
-      fields: { nic: '', licence: '', expiry: '' },
-      declined: false, sent: false,
-      status: { state: 'waiting', polls: 0 },
-      purposes: { location: false, photos: false, pay: false },
-      contractSigned: false, needFace: false, faceEnrolled: false, permissions: {},
-      licenceTaken: false
-    };
-  }
+  /* the codes of this world */
+  function liveCode(W) { return (W && W.invite && W.invite.code) || sample().code || cycle(BASE, codeLen()); }
+  function expiredCode() { return sample().expiredCode || same('0', codeLen()); }
+  function usedCode() { return sample().usedCode || same('1', codeLen()); }
+
   function J(W) {
-    var w = W || FALLBACK_WORLD;
-    if (!w.join) w.join = fresh();
-    else { var f = fresh(); for (var k in f) { if (!(k in w.join)) w.join[k] = f[k]; } }
-    return w.join;
+    if (!W.join) {
+      var done = W.setup && (W.setup.profile === 'sent' || W.setup.profile === 'accepted');
+      var f = { nic: '', licence: '', expiry: '' };
+      if (done && W.driver) f = { nic: W.driver.nic || '', licence: W.driver.licence || '', expiry: isoToText(W.driver.licenceExpiry) };
+      var tiles = {};
+      KINDS.forEach(function (k) { tiles[k] = done ? 'taken' : 'empty'; });
+      W.join = { tiles: tiles, fields: f, declined: false, phone: false, polls: 0, purposes: { location: false, photos: false, pay: false }, licenceTaken: false, faceEnrolled: false };
+    }
+    return W.join;
   }
-  function env(W, ok, extra) {
-    var r = { ok: ok, effects: [] };
-    for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) r[k] = extra[k]; }
-    if (ok && W && W.offline) r.queued = true;
-    return r;
-  }
+  function setup(W) { if (!W.setup) W.setup = { joined: false, profile: 'none', permissions: {}, consent: false, contract: false, faceNeeded: false }; if (!W.setup.permissions) W.setup.permissions = {}; return W.setup; }
+  function invite(W) { if (!W.invite) W.invite = { code: liveCode(W), state: 'live', triesLeft: TRIES }; return W.invite; }
 
   /* ---------------------------------------------------------------- views */
   VIEWS.join = function (W) {
-    var j = J(W), n = codeLen();
+    var n = codeLen(), inv = invite(W);
     return {
-      pendingCode: j.pending,
+      triesLeft: inv.triesLeft,
+      pendingCode: null,
       demo: [
-        { code: grouped(cycle(BASE, n)), what: T('joins', 'شامل ہو جاتا ہے') },
-        { code: grouped(same('0', n)), what: T('expired', 'میعاد ختم') },
-        { code: grouped(same('1', n)), what: T('already used', 'پہلے استعمال ہو چکا') },
+        { code: grouped(liveCode(W)), what: T('joins', 'شامل ہو جاتا ہے') },
+        { code: grouped(expiredCode()), what: T('expired', 'میعاد ختم') },
+        { code: grouped(usedCode()), what: T('already used', 'پہلے استعمال ہو چکا') },
         { code: grouped(same('2', n)), what: T('replaced by a new code', 'نئے کوڈ سے بدل گیا') },
         { code: grouped(same('3', n)), what: T('locked', 'بند') },
-        { code: grouped(same('5', n)), what: T('no network once', 'ایک بار نیٹ ورک نہیں') },
-        { code: T('any other', 'کوئی اور'), what: T('wrong, ' + TRIES + ' tries', 'غلط، ' + TRIES + ' کوششیں') }
+        { code: T('any other', 'کوئی اور'), what: T('wrong, ' + TRIES + ' tries', 'غلط، ' + TRIES + ' کوششیں') },
+        { code: T('Offline button', 'آف لائن بٹن'), what: T('no network: digits kept, joins when online', 'نیٹ ورک نہیں: ہندسے محفوظ، آن لائن ہوتے ہی شامل') }
       ]
     };
   };
@@ -106,19 +113,24 @@
     return { tiles: JSON.parse(JSON.stringify(j.tiles)), fields: JSON.parse(JSON.stringify(j.fields)), declined: j.declined };
   };
   VIEWS.status = function (W) {
-    var j = J(W);
-    if (j.status.state === 'waiting') {
-      j.status.polls++;
-      if (j.status.polls >= ACCEPT_AFTER_POLLS) j.status.state = 'accepted';
+    var j = J(W), s = setup(W);
+    var state = null;
+    if (j.phone) state = 'new_phone';
+    else if (j.declined) state = 'declined';
+    else if (s.profile === 'accepted') state = 'accepted';
+    else if (s.profile === 'sent') {
+      j.polls++;
+      if (j.polls >= ACCEPT_AFTER_POLLS) { s.profile = 'accepted'; state = 'accepted'; } else state = 'waiting';
     }
-    return { state: j.status.state, queued: !!(W && W.offline && j.sent), owner: 'Imran', demo: true };
+    if (state == null) return null;
+    return { state: state, queued: !!(W.offline && s.profile === 'sent'), owner: 'Imran', demo: true };
   };
   VIEWS.consent = function (W) {
-    var j = J(W);
+    var j = J(W), s = setup(W);
     return {
       purposes: ['location', 'photos', 'pay'].map(function (id) { return { id: id, on: !!j.purposes[id] }; }),
-      contractSigned: j.contractSigned,
-      needFace: j.needFace,
+      contractSigned: !!s.contract,
+      needFace: !!s.faceNeeded && !j.faceEnrolled,
       contract: {
         version: 'sample-1',
         clauses: [
@@ -134,85 +146,88 @@
   };
 
   /* ---------------------------------------------------------------- commands */
+  function dead() { return { ok: false, error: 'code_dead', effects: [] }; }
   CMDS.join = function (c, W) {
-    var j = J(W), n = codeLen();
-    var code = String((c && c.code) || '').replace(/[^0-9]/g, '');
-    if (code.length !== n) return env(W, false, { error: 'wrong_code', triesLeft: j.triesLeft });
-    if (j.locked) return env(W, false, { error: 'code_dead', reason: 'locked' });
-    if (code === same('0', n)) return env(W, false, { error: 'code_dead', reason: 'expired' });
-    if (code === same('1', n)) return env(W, false, { error: 'code_dead', reason: 'used' });
-    if (code === same('2', n)) return env(W, false, { error: 'code_dead', reason: 'replaced' });
-    if (code === same('3', n)) { j.locked = true; return env(W, false, { error: 'code_dead', reason: 'locked' }); }
-    if (code === same('5', n) && !j.netBack) { j.netBack = true; j.pending = code; return env(W, false, { error: 'offline' }); }
-    if (code === cycle(BASE, n) || code === same('5', n)) {
-      j.joined = true; j.pending = null; j.triesLeft = TRIES; j.status = { state: 'waiting', polls: 0 };
-      return env(W, true, { effects: ['join', 'profile'], household: 'Home', owner: 'Imran' });
+    var n = codeLen(), inv = invite(W), s = setup(W), j = J(W);
+    var code = digits(c && c.code);
+    if (code.length !== n) return { ok: false, error: 'wrong_code', effects: [] };
+    if (inv.state === 'locked' || inv.triesLeft <= 0) return dead();
+    if (code === expiredCode() || code === usedCode() || code === same('2', n)) return dead();
+    if (code === same('3', n)) { inv.state = 'locked'; return dead(); }
+    if (code === liveCode(W)) {
+      if (inv.state !== 'live') return dead();
+      inv.state = 'used'; inv.triesLeft = TRIES;
+      s.joined = true; if (W.driver) W.driver.joined = true;
+      if (W.stage === 'join') W.stage = 'profile';
+      j.declined = false;
+      return ['shell', 'join', 'profile'];
     }
-    j.triesLeft--;
-    if (j.triesLeft <= 0) { j.locked = true; return env(W, false, { error: 'code_dead', reason: 'locked' }); }
-    return env(W, false, { error: 'wrong_code', triesLeft: j.triesLeft });
+    inv.triesLeft--;
+    if (inv.triesLeft <= 0) { inv.state = 'locked'; return dead(); }
+    return { ok: false, error: 'wrong_code', effects: [] };
   };
   CMDS.send_profile = function (c, W) {
-    var j = J(W), photos = (c && c.photos) || {};
-    var kinds = ['nicFront', 'nicBack', 'licence', 'selfie', 'photo'];
-    var missing = kinds.filter(function (k) { return !photos[k]; });
-    if (missing.length) return env(W, false, { error: 'missing', missing: missing });
-    kinds.forEach(function (k) { j.tiles[k] = 'taken'; });
+    var j = J(W), s = setup(W), photos = (c && c.photos) || {};
+    var missing = KINDS.filter(function (k) { return !photos[k]; });
+    if (missing.length) return { ok: false, error: 'missing', effects: [] };
+    KINDS.forEach(function (k) { j.tiles[k] = 'taken'; });
     var f = (c && c.fields) || {};
     j.fields = { nic: f.nic || '', licence: f.licence || '', expiry: f.expiry || '' };
-    j.sent = true; j.declined = false; j.status = { state: 'waiting', polls: 0 };
-    return env(W, true, { effects: ['status', 'profile'] });
+    j.declined = false; j.phone = false; j.polls = 0;
+    s.profile = 'sent';
+    W.stage = 'status';
+    return ['shell', 'status', 'profile'];
   };
   CMDS.permission_answer = function (c, W) {
-    var j = J(W);
-    j.permissions[String(c && c.which)] = !!(c && c.allowed);
-    return env(W, true, { effects: ['duty'] });
+    var which = String(c && c.which);
+    if (which === 'notifications' || which === 'location' || which === 'battery') setup(W).permissions[which] = !!(c && c.allowed);
+    return ['shell'];
   };
   CMDS.consent_decide = function (c, W) {
-    var j = J(W), list = (c && c.purposes) || [];
+    var j = J(W), s = setup(W), list = (c && c.purposes) || [];
     Object.keys(j.purposes).forEach(function (id) { j.purposes[id] = list.indexOf(id) >= 0; });
-    return env(W, true, { effects: ['consent', 'duty'] });
+    s.consent = true;
+    if (!s.faceNeeded) W.stage = 'live';
+    return ['shell', 'consent'];
   };
   CMDS.contract_sign = function (c, W) {
-    J(W).contractSigned = true;
-    return env(W, true, { effects: ['consent'] });
+    setup(W).contract = true;
+    return ['shell', 'consent'];
   };
   CMDS.face_enrol = function (c, W) {
     var j = J(W), code = String((c && c.code) || '');
-    if (code === '0000') return env(W, false, { error: 'bad_code' });
-    if (code === '9999') return env(W, false, { error: 'bad_capture' });
+    if (code === '0000') return { ok: false, error: 'bad_code', effects: [] };
+    if (code === '9999') return { ok: false, error: 'bad_capture', effects: [] };
     j.faceEnrolled = true;
-    return env(W, true, { effects: ['duty'] });
+    W.stage = 'live';
+    return ['shell', 'consent'];
   };
   CMDS.demo_owner_decision = function (c, W) {
-    var j = J(W), to = c && c.to;
-    if (to === 'accepted' || to === 'declined' || to === 'new_phone') j.status.state = to;
-    if (to === 'declined') { j.declined = true; }
-    return env(W, true, { effects: ['status'] });
+    var j = J(W), s = setup(W), to = c && c.to;
+    if (to === 'accepted') { s.profile = 'accepted'; j.declined = false; j.phone = false; }
+    else if (to === 'declined') { j.declined = true; j.phone = false; }
+    else if (to === 'new_phone') { j.phone = true; }
+    return ['status'];
   };
   CMDS.demo_face_checks = function (c, W) {
-    J(W).needFace = !!(c && c.on);
-    return env(W, true, { effects: ['consent'] });
+    setup(W).faceNeeded = !!(c && c.on);
+    return ['consent'];
   };
 
-  /* ---------------------------------------------------------------- sample answers for device acts (K-D3) */
-  window.MD_STANDIN_JOIN = {
-    actSample: function (act) {
-      var j = J(null), a = act && act.act;
-      if (a === 'scan_qr') return { ok: true, code: 'mdinv1.a1b2c3d4.' + cycle(BASE, codeLen()) };
-      if (a === 'photo') {
-        var r = { ok: true, id: 'ph-' + act.kind };
-        if (act.kind === 'nicFront') r.read = { nic: '35202-1234567-1' };
-        if (act.kind === 'licence') {
-          r.read = { licence: 'LHR-0425-8891', expiry: '14 Mar 2029' };
+  /* the first licence photo of a world advises a retake (DR-18); every other answer is the shell's sample */
+  (function () {
+    var ffi = window.MD_FFI;
+    if (!ffi || !ffi.proto || !ffi.proto.actAnswers || ffi.proto.actAnswers.photo) return;
+    ffi.proto.actAnswers.photo = function (a) {
+      var kind = a.kind || 'photo', reads = sample().photoReads || {};
+      var r = { ok: true, kind: kind, uri: 'sample://photo/' + kind, hash: 'sha256:' + kind + '5a3c', read: reads[kind] != null ? reads[kind] : null };
+      if (kind === 'licence') {
+        try {
+          var j = J(ffi.world());
           if (!j.licenceTaken) { j.licenceTaken = true; r.advice = 'retake'; }
-        }
-        return r;
+        } catch (e) { /* no world yet: plain sample */ }
       }
-      if (a === 'ask_permission') return { ok: true, granted: true };
-      if (a === 'face_frames') return { ok: true, frames: ['f1', 'f2', 'f3'] };
-      if (a === 'call_owner') return { ok: true };
-      return { ok: false, error: 'unknown_act' };
-    }
-  };
+      return r;
+    };
+  })();
 })();
