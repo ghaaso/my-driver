@@ -120,7 +120,9 @@ class AttestingTransport(private val inner: NetTransportFfi, private val holder:
 /** A nonce from the server through the shell's own transport (the K8 envelope of md-client's `fetch_nonce`). */
 class ServerNonce(private val transport: NetTransportFfi) : NonceSource {
     override fun fetch(): ByteArray {
-        val request = Json.write(mapOf("method" to "POST", "path" to "/v1/auth/nonce", "headers" to emptyMap<String, String>(), "body" to Base64.getEncoder().encodeToString("{}".toByteArray())))
+        // md-x-int-w4-signup: the server refuses every non-GET without an Idempotency-Key (ADR-004 D9, 1..=128 printable ASCII); the nonce route stores none, so a fresh random one per request is enough.
+        val headers = mapOf("Idempotency-Key" to java.util.UUID.randomUUID().toString())
+        val request = Json.write(mapOf("method" to "POST", "path" to "/v1/auth/nonce", "headers" to headers, "body" to Base64.getEncoder().encodeToString("{}".toByteArray())))
         val answer = try {
             Json.parseObject(String(transport.send(request.toByteArray(Charsets.UTF_8)), Charsets.UTF_8))
         } catch (e: NetTransportFfiException) {
