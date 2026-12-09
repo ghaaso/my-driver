@@ -147,8 +147,13 @@
     ['invite', 'places', 'shifts', 'vehicle', 'pay'].forEach(function (k) { if (W.setup[k] === 'blocked') W.setup[k] = 'available'; });
     return EFF.setup;
   };
-  CMD.invite_driver = function () {                      // OW-03: a new code, live for 10 minutes
-    W.invite = { state: 'live', code: String(100 + Math.floor(Math.random() * 899)) + ' ' + String(100 + Math.floor(Math.random() * 899)), expiresMs: Date.now() + 600000 };
+  CMD.invite_driver = function (a) {                     // OW-03: a new code, live for 10 minutes; the answer id is mdinv1.<32 hex>.<8 digits> (as the server's)
+    var h = '', dg = '', i;
+    for (i = 0; i < 32; i++) h += Math.floor(Math.random() * 16).toString(16);
+    for (i = 0; i < 8; i++) dg += Math.floor(Math.random() * 10);
+    var invId = 'mdinv1.' + h + '.' + dg;
+    if (a) a._id = invId;
+    W.invite = { state: 'live', code: dg.slice(0, 4) + ' ' + dg.slice(4), id: invId, expiresMs: Date.now() + 600000 };
     if (W.setup.invite === 'blocked') W.setup.invite = 'available';
     if (!W.driver && !W.autoJoinTimer) {
       // prototype: the driver "joins" after a few seconds so the chain moves on

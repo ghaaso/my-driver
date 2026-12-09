@@ -1,5 +1,6 @@
 //! Integration tests of md-server (one `mod` line per test file, sorted).
 
+mod int_drv_feed;
 mod int_public;
 mod server_api;
 mod server_edge;
