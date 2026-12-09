@@ -1,0 +1,35 @@
+{
+  "unit": "md-x-record-kinds-2",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-evidence-2"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "top",
+  "owns": [
+    "the remaining domain record kinds, each declared with `record_kind!` in its owner crate's own `TagOwner` block (crates/md-records/src/tags.rs), version 1, hand-written canonical CBOR as crates/md-ledger/src/x_record_kinds.rs does: md-location (`Location`): event fix (time, position, accuracy, `is_mock`, provider, BSSID; LOCATION-PRESENCE.md:190 MOV-001 and Appendix data), parked fix with an optional photo content id (OA-5, FIND-006), find record holding one find session's fixes (FIND-003, D-46), harsh-driving event with trip and place (DRIVE-001), emergency event with the latest fix (WATCH-009); md-fuel (`Fuel`): fuel event and evidence bundle (FUEL-012, FUEL-016); md-integrity (`Integrity`): time gap (INT-10), new device chain (INT-16), device integrity signal for root, hook, emulator and virtual camera (INT-15, FACE-13); md-workflow (`Workflow`): template published with its version, instance answer, instance finished, errand transition, waiver (WF-01); md-consent (`Consent`): consent entry, monitoring contract signed, withdrawal (PRV-006, PRV-024); md-rewards (`Rewards`): reward entry, budget published, goal proposed and accepted (RWD-06, RWD-07, RWD-22); md-ledger (`Ledger`): pay-book transaction, statement answer, mismatch event (PAY-006, PAY-026, PAY-038, PAY-044); md-identity (`Identity`): terms accepted (PROF-002), new-device approval (PROF-010)",
+    "fields come from the existing domain structs and Bilal's documents; for each kind the builder cites the document line its fields follow, and lists every field no document defines as builder-designed (an audit item); numeric codes are append-only and a new code is a new version",
+    "owner crates gain md-records as a path dependency if they lack it; if xtask's dependency invariants refuse an edge, the builder edits only those crates' own MODULE-MAP dependency lines and says so",
+    "no phone or server behaviour changes in this unit"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_record_kinds_2.rs",
+    "ids": [
+      "record_kinds2_inv_001",
+      "record_kinds2_inv_002",
+      "record_kinds2_inv_003",
+      "record_kinds2_inv_004",
+      "record_kinds2_inv_005"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (2026-12-07), approved by the user's 'Yes, cap 650 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ (partly built rows named in each test). record_kinds2_inv_001 = every new kind encodes and decodes back equal, and encoding twice is byte-identical; record_kinds2_inv_002 = every new tag lies in its owner's block and no two kinds share a tag and version; record_kinds2_inv_003 = decoding refuses trailing bytes, a wrong tag and a truncated payload with an error, never a panic; record_kinds2_inv_004 = each kind sealed, signed with a test device key and appended to an `EventLog` decodes back from the stored bytes; record_kinds2_inv_005 (end to end) = each new kind sealed and signed on a test device and uploaded to the running server is stored, comes back byte-identical in the owner's pull, and the upload succeeds. End-to-end means: the md-core function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

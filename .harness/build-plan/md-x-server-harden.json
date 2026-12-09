@@ -1,0 +1,45 @@
+{
+  "unit": "md-x-server-harden",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-idem"
+  ],
+  "expected_M": 7,
+  "limit_M": 15,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "note (a) of md-x-server-signin: the read-only `device_lookup` RLS policy on `md_devices` is dropped. The server finds a device's household through one SECURITY DEFINER function, owned by the table owner with a fixed `search_path`, that returns only the household id for one device id. The app role gets EXECUTE on it and no cross-household SELECT; every other `md_devices` access stays under `household_isolation`",
+    "note (b): a UNIQUE index on the `md_devices` device id; enrolment maps a unique violation to 409, and the advisory-lock check is removed. The md-driver-pg test database is disposable: the builder may delete the duplicate test rows there (that container and database only, never another), and tests that reuse fixed device ids switch to random ones (test-only edits)",
+    "notes (c) and (d): access-token rows carry their expiry in PostgreSQL and `Directory::caller` refuses an expired row, so a token's lifetime survives a restart and fails closed. A job in md-server's jobs module deletes expired access-token rows and used or expired refresh-token rows, using the injected clock. Nonces may stay in memory (single replica, ADR-004; a restart makes devices ask again)",
+    "note (e), employer told: when a driver's enrolment attestation fails, each owner device of the household gets an outbox notice (ARCHITECTURE F11). The enrolment itself still succeeds",
+    "note (e), revocation list (ADR-004 SRV-19, UR-15): a daily job fetches the attestation revocation list from a URL passed in configuration (never in source) with the workspace `reqwest`, parses it into what md-integrity's attestation check needs, and keeps the last good list when a fetch or parse fails. Attestation checks use the current list",
+    "attestation evidence counts as verified only when its challenge is a fresh, single-use server nonce from `/v1/auth/nonce`; any other challenge, or a reused one, is stored as unverified",
+    "note (h): the formats md-x-server-signin chose (passkey_credential JSON, invite_code as the QR payload, attestation JSON {nonce, chain}, one live invite per household) are written as doc comments on the md-wire DTOs, so the phone app can follow them",
+    "md-x-server-idem's hand-back: a request whose handler panics, fails to store or answers non-2xx keeps its Idempotency-Key claimed, so the retry that ADR-004 D9 prescribes (on 503 or unavailable, same key) gets 409 for 72 hours and the upload is lost. Release the claim whenever no 2xx response is stored, so a retry with the same key runs the handler again; a 2xx stays replayed as now",
+    "the header comment of crates/md-server/src/routes.rs (lines 1-7) describes the server as it is now (it still says replays are not cached and state is in memory)",
+    "new migrations continue md-store-pg's range from `used` 15 (crates/md-wire/src/pg_migrations.rs)",
+    "out of scope, report only: owner recovery-code storage (md-wire has no route for it)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_harden.rs",
+    "ids": [
+      "server_harden_inv_001",
+      "server_harden_inv_002",
+      "server_harden_inv_003",
+      "server_harden_inv_004",
+      "server_harden_inv_005",
+      "server_harden_inv_006",
+      "server_harden_inv_007"
+    ],
+    "ids_source": "parent session rulings 2026-12-07 13:36 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md) on md-x-server-signin's builder notes (a) to (h) in .harness/BUILD-STATE.md, ARCHITECTURE F11 and ADR-004 SRV-19: server_harden_inv_001 = under the app role a SELECT on `md_devices` never returns another household's rows, and the lookup function returns only the household id; server_harden_inv_002 = enrolling a device id that already exists is refused with 409, including two enrolments at the same moment; server_harden_inv_003 = after a restart an unexpired access token still works and an expired one is refused, and the job deletes expired rows; server_harden_inv_004 = a driver enrolment with a failing attestation succeeds and queues a notice for the owner's device; server_harden_inv_005 = a failing revocation-list fetch keeps the previous list, and a serial on the current list makes the attestation check report revoked (local fake endpoint); server_harden_inv_006 = an attestation whose challenge is not a fresh server nonce, or reuses one, is stored as unverified; server_harden_inv_007 (added 13:48 from md-x-server-idem's hand-back) = a request whose handler fails (a store error or a non-2xx answer) leaves its Idempotency-Key free, so a retry with the same key and body runs again and succeeds, while a key whose first answer was 2xx still replays it. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

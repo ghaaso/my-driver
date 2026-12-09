@@ -1,0 +1,40 @@
+{
+  "unit": "md-x-ffi-session",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-core-location",
+    "md-x-core-consent",
+    "md-x-core-pay"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "C",
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "a stateful md-ffi session object (uniffi object) holds the DutySession and drives the md-location sampler through a foreign location port (`with_foreign`), so the app runs duty and GPS through Rust: on duty and moving it asks every 1 s and keeps a fix about every 5 s (MOV-006, OA-11); duty start goes through the consent check",
+    "the emergency export moves onto the session object and uses its real duty state; the app passes no on_duty flag (WATCH-009)",
+    "every emergency notifies each owner device: emergencies bypass the Watchdog's 30-minute grouping, routine alerts stay grouped (safety fix, WATCH-009)",
+    "md-ffi exports the driver's pay check (a mismatch becomes the signed mismatch event), the statement answer and the reward actions, with flat FFI forms for Statement and PayInput (PAY-038, PAY-044, RWD-06)",
+    "new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`, each starting with its `//! Owner unit:` header); `lib.rs`, `bridge.rs`, `routes.rs`, `tests/it/main.rs` and Cargo.toml files gain only the fewest lines (mod, route and dependency lines), because three units land onto each other. Phone writes follow crates/md-core/src/x_records.rs; exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs. Record kinds come from md-x-record-kinds-2; a missing field is added in place (nothing is stored outside tests yet) and listed in the hand-back. Every new server route checks the caller's household and role and has one refusal test for a caller from another household. Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_ffi_session.rs",
+    "ids": [
+      "ffi_session_inv_001",
+      "ffi_session_inv_002",
+      "ffi_session_inv_003",
+      "ffi_session_inv_004",
+      "ffi_session_inv_005"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (must-haves, 2026-12-08), on the user's 'Must-haves only' and 'start the must haves right now' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ and the REOPEN-3 rulings. ffi_session_inv_001 (end to end) = through the md-ffi session object with a fake foreign location port: duty starts, the sampler asks every 1 s and stores about one fix per 5 s, and after upload the owner sees the duty start and the trail (MOV-006); ffi_session_inv_002 (end to end) = an emergency through the session on duty gives each owner device one urgent notice with the latest fix; off duty it is refused with nothing appended, with no on_duty flag from the app (WATCH-009); ffi_session_inv_003 (end to end) = two emergencies 10 minutes apart give two notices to each owner device, while two routine alerts in 10 minutes stay grouped (WATCH-009); ffi_session_inv_004 (end to end) = through md-ffi, a pay mismatch becomes a signed event and one owner flag, a statement answer reaches the driver, and a reward posts to the ledger (PAY-038, PAY-044, RWD-06); ffi_session_inv_005 = the session refuses a second duty start and any duty call after duty end, with an error, never a panic. End-to-end means: the md-core or md-ffi function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437, and the core_* tests of REOPEN 3), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

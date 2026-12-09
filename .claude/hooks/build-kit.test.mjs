@@ -26,7 +26,7 @@ test('the data files parse and have the fields the programs need', () => {
   const k = JSON.parse(readFileSync(join(top, '.harness', 'kit.json'), 'utf8'));
   for (const f of ['check_one', 'check_all']) assert.ok(Array.isArray(k[f]) && k[f].length && k[f].every((w) => typeof w === 'string'), f);
   assert.equal(k.landing_branch, 'build'); assert.ok(k.queue_slots >= 1 && k.queue_slots <= 4);
-  assert.ok(!/onedrive/i.test(k.copies_dir) && /^[A-Za-z]:\//.test(k.copies_dir), 'copies outside OneDrive');
+  assert.ok(!/onedrive/i.test(k.copies_dir) && /^(?:[A-Za-z]:)?\//.test(k.copies_dir), 'copies outside OneDrive');
   const rows = readFileSync(join(top, '.harness', 'journal', 'basis.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.equal(rows.length, 18);
   assert.ok(rows.every((r) => ['measured', 'observed'].includes(r.status) && /^[a-z][a-z0-9]*-\d{4}$/.test(r.id)));

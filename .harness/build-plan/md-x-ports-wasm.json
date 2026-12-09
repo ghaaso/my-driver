@@ -1,0 +1,30 @@
+{
+  "unit": "md-x-ports-wasm",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports"
+  ],
+  "expected_M": 2,
+  "limit_M": 5,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "contract",
+  "owns": [
+    "ports_inv_006 in crates/md-core/tests/it/c_ports.rs (that one fn only): its Cargo.lock walk from md-core does not descend into the wasm-only crates js-sys, wasm-bindgen, wasm-bindgen-futures and web-sys (Cargo.lock lists every target; these are never built for our host or Android targets), with a `shortcut:` comment saying so; every other check in the fn is unchanged",
+    "the walk factored into a small fn over the lock text, so the new test can feed it a synthetic lock"
+  ],
+  "tests": {
+    "crate": "md-core",
+    "file": "crates/md-core/tests/it/x_ports_wasm.rs",
+    "ids": [
+      "ports_wasm_inv_001",
+      "ports_wasm_inv_002"
+    ],
+    "ids_source": "parent session decision 2026-12-07 ~13:20 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md): ports_wasm_inv_001 = on a synthetic lock, futures-util reached only through js-sys is not reported; ports_wasm_inv_002 = on a synthetic lock, futures-util or tokio reached through a non-wasm crate is still reported. ports_inv_006 must pass on the build tip with md-core-session merged"
+  },
+  "basis": "r57-0173"
+}

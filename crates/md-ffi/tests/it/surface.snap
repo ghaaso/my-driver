@@ -1,0 +1,107 @@
+bindings.rs: pub fn echo_id128
+bindings.rs: pub enum FfiPlatform
+bindings.rs: pub fn driver_navigate_intent
+bindings.rs: pub fn employer_whatsapp_link
+bindings.rs: pub fn employer_call
+bindings.rs: pub struct Store
+bindings.rs: impl Store
+bindings.rs:   pub fn new
+bindings.rs:   pub fn record_count
+bindings.rs: pub struct Core
+bindings.rs: impl Core
+bindings.rs:   pub fn new
+bindings.rs:   pub fn register_device
+bindings.rs:   pub fn session
+bindings.rs: pub enum FfiDeviceRole
+bindings.rs: pub struct FfiActor
+bindings.rs: pub struct FfiTimes
+bindings.rs: pub struct FfiArrivalWarning
+bindings.rs: pub struct FfiDutyStarted
+bindings.rs: pub struct FfiUpload
+bindings.rs: pub struct Session
+bindings.rs: impl Session
+bindings.rs:   pub fn apply
+bindings.rs:   pub fn write_duty_started
+bindings.rs:   pub fn replay
+bindings.rs:   pub fn take_uploads
+bridge.rs: pub struct FfiPosition
+bridge.rs: pub struct FfiLocationFix
+bridge.rs: pub struct FfiMotionSample
+bridge.rs: pub enum FfiActivity
+bridge.rs: pub struct FfiActivityReading
+bridge.rs: pub struct FfiFence
+bridge.rs: pub struct FfiGeofenceEvent
+bridge.rs: pub struct FfiNotification
+bridge.rs: pub enum FfiMediaKind
+bridge.rs: pub struct FfiWifiObservation
+bridge.rs: pub struct FfiFrame
+bridge.rs: pub trait LocationSourceFfi: Send + Sync
+bridge.rs: pub trait MotionSensorSourceFfi: Send + Sync
+bridge.rs: pub trait ClockFfi: Send + Sync
+bridge.rs: pub trait SecureKeyStoreFfi: Send + Sync
+bridge.rs: pub trait NotifierFfi: Send + Sync
+bridge.rs: pub trait NetTransportFfi: Send + Sync
+bridge.rs: pub trait MediaCaptureFfi: Send + Sync
+bridge.rs: pub trait TelephonyFfi: Send + Sync
+bridge.rs: pub trait GeofenceSourceFfi: Send + Sync
+bridge.rs: pub trait ActivitySourceFfi: Send + Sync
+bridge.rs: pub trait WifiSourceFfi: Send + Sync
+bridge.rs: pub trait CameraFramesFfi: Send + Sync
+bridge.rs: bridge!(LocationSourceBridge(LocationSourceFfi))
+bridge.rs: bridge!(MotionSensorSourceBridge(MotionSensorSourceFfi))
+bridge.rs: bridge!(ClockBridge(ClockFfi))
+bridge.rs: bridge!(SecureKeyStoreBridge(SecureKeyStoreFfi))
+bridge.rs: bridge!(NotifierBridge(NotifierFfi))
+bridge.rs: bridge!(NetTransportBridge(NetTransportFfi))
+bridge.rs: bridge!(MediaCaptureBridge(MediaCaptureFfi))
+bridge.rs: bridge!(TelephonyBridge(TelephonyFfi))
+bridge.rs: bridge!(GeofenceSourceBridge(GeofenceSourceFfi))
+bridge.rs: bridge!(ActivitySourceBridge(ActivitySourceFfi))
+bridge.rs: bridge!(WifiSourceBridge(WifiSourceFfi))
+bridge.rs: bridge!(CameraFramesBridge(CameraFramesFfi))
+errors.rs: pub enum FfiError
+errors.rs: foreign_error!(/// Error of `LocationSourceFfi`.
+errors.rs: foreign_error!(/// Error of `MotionSensorSourceFfi`.
+errors.rs: foreign_error!(/// Error of `ClockFfi`.
+errors.rs: foreign_error!(/// Error of `SecureKeyStoreFfi`.
+errors.rs: foreign_error!(/// Error of `NotifierFfi`.
+errors.rs: foreign_error!(/// Error of `NetTransportFfi`.
+errors.rs: foreign_error!(/// Error of `MediaCaptureFfi`.
+errors.rs: foreign_error!(/// Error of `TelephonyFfi`.
+errors.rs: foreign_error!(/// Error of `GeofenceSourceFfi`.
+errors.rs: foreign_error!(/// Error of `ActivitySourceFfi`.
+errors.rs: foreign_error!(/// Error of `WifiSourceFfi`.
+errors.rs: foreign_error!(/// Error of `CameraFramesFfi`.
+x_location.rs: pub struct FfiFixData
+x_location.rs: pub struct FfiFindNotice
+x_location.rs: pub fn location_find_notice
+x_location.rs: impl Session
+x_location.rs:   pub fn write_duty_event
+x_location.rs:   pub fn write_parked_fix
+x_location.rs:   pub fn write_find_record
+x_location.rs:   pub fn write_harsh_driving
+x_session.rs: pub struct FfiTick
+x_session.rs: pub struct DriverDuty
+x_session.rs: impl DriverDuty
+x_session.rs:   pub fn new
+x_session.rs:   pub fn on_duty
+x_session.rs:   pub fn start
+x_session.rs:   pub fn tick
+x_session.rs:   pub fn take_chunks
+x_session.rs:   pub fn emergency
+x_session.rs:   pub fn end
+x_session_pay.rs: pub struct FfiPaySource
+x_session_pay.rs: pub struct FfiLegalBasis
+x_session_pay.rs: pub struct FfiPayTerm
+x_session_pay.rs: pub struct FfiPayDeduction
+x_session_pay.rs: pub struct FfiPayPayment
+x_session_pay.rs: pub struct FfiPayInput
+x_session_pay.rs: pub struct FfiPayLine
+x_session_pay.rs: pub struct FfiStatement
+x_session_pay.rs: pub struct FfiBudgetRule
+x_session_pay.rs: pub struct FfiRewardInput
+x_session_pay.rs: impl Session
+x_session_pay.rs:   pub fn write_pay_check
+x_session_pay.rs:   pub fn write_statement_answer
+x_session_pay.rs:   pub fn write_reward_budget
+x_session_pay.rs:   pub fn write_reward

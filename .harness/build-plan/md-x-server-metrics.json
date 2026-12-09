@@ -1,0 +1,43 @@
+{
+  "unit": "md-x-server-metrics",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-relay",
+    "md-x-server-witness",
+    "md-x-server-flags",
+    "md-x-server-media",
+    "md-x-server-feeds",
+    "md-x-ops-scripts"
+  ],
+  "expected_M": 5,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "golden-signal metrics for every route (ADR-004 SRV-20): request count by route template and status class, a latency histogram per route template, requests in flight and requests shed by `edge::edge_stack`, and database pool saturation. Served at `GET /metrics` in Prometheus text format, written by hand (no new crate), on a separate listen address from configuration that defaults to loopback, never on the public listener",
+    "structured logs to stdout as JSON through tracing-subscriber's `json` feature (already in the workspace manifest): one line per request with route template, status and latency. A log line never holds a bearer token, key, request body or position",
+    "symptom alert rules as a Prometheus rules file in `ops/monitoring/` (error rate, latency, the restore-drill heartbeat from md-x-ops-scripts going missing) and a black-box probe script `ops/monitoring/probe.sh` that calls `GET /v1/min-version` from outside and exits non-zero on a failure or a slow answer",
+    "this unit runs last because it wraps every route the other six add; it changes no route's behaviour",
+    "added 15:44 from md-x-ops-scripts' hand-back, two fixes under ops/: (2) no script puts a database password on a command line, where `ps` shows it: the password comes from a libpq password file (`PGPASSFILE`, mode 0600) or a service file, and a script given a URL that contains a password refuses with an error that names the rule; (3) the nightly dump's row-count sidecar is taken in the same snapshot as the dump (a REPEATABLE READ transaction that runs `pg_export_snapshot()`, `pg_dump --snapshot=<id>` while it stays open, and the counts inside that transaction), so a write during or after the dump no longer makes the weekly drill fail falsely"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_metrics.rs",
+    "ids": [
+      "server_metrics_inv_001",
+      "server_metrics_inv_002",
+      "server_metrics_inv_003",
+      "server_metrics_inv_004",
+      "server_metrics_inv_005",
+      "server_metrics_inv_006"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, all 7, cap 400 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from ADR-004 SRV-20 (the coverage check found no metrics): server_metrics_inv_001 = after a few requests `/metrics` shows the count per route template and status class and the latency histogram; server_metrics_inv_002 = `/metrics` is not served on the public listener; server_metrics_inv_003 = request log lines are JSON with route template, status and latency, and contain no Authorization value and no request body; server_metrics_inv_004 = the probe script exits 0 against a running server and non-zero when the server is down; server_metrics_inv_005 (added 15:44 from md-x-ops-scripts' note 2) = a backup script given a URL that contains a password refuses and names the rule, and with a PGPASSFILE it runs and no process argument list holds the password; server_metrics_inv_006 (same source, note 3) = rows written after the dump's snapshot do not change its row-count sidecar, and the weekly drill passes on that dump. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

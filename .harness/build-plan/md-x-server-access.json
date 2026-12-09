@@ -1,0 +1,37 @@
+{
+  "unit": "md-x-server-access",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-core-consent"
+  ],
+  "expected_M": 10,
+  "limit_M": 20,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "consent is enforced where the app cannot skip it (PRV-024 server side): the server refuses a driver's DutyStarted, with nothing applied, unless that driver's consent entry, signed monitoring contract and accepted terms are in the household log, counting those earlier in the same upload; the refusal is a clear error the phone can show",
+    "the under-18 rule is enforced (PRV-025): md-ffi exports the dated join path from md-x-core-consent as the only join path, and the server refuses an admission or device enrolment for a driver whose date of birth is under 18 on the UTC date",
+    "the driver export (PRV-017) covers the records of every device of that driver, including a replaced phone, and none of another driver's",
+    "a new driver phone (PROF-010, UR-28, INT-16): an owner-signed new-device approval record uploaded adds the new device key on the server, writes the household log entry, and writes the signed new-device-chain record (old device, new device, old head); the new device can then upload; an approval without a valid owner signature, or from another household, is refused",
+    "new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`, each starting with its `//! Owner unit:` header); `lib.rs`, `bridge.rs`, `routes.rs`, `tests/it/main.rs` and Cargo.toml files gain only the fewest lines (mod, route and dependency lines), because three units land onto each other. Phone writes follow crates/md-core/src/x_records.rs; exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs. Record kinds come from md-x-record-kinds-2; a missing field is added in place (nothing is stored outside tests yet) and listed in the hand-back. Every new server route checks the caller's household and role and has one refusal test for a caller from another household. Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_access.rs",
+    "ids": [
+      "server_access_inv_001",
+      "server_access_inv_002",
+      "server_access_inv_003",
+      "server_access_inv_004",
+      "server_access_inv_005"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (must-haves, 2026-12-08), on the user's 'Must-haves only' and 'start the must haves right now' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ and the REOPEN-3 rulings. server_access_inv_001 (end to end) = a DutyStarted uploaded without the driver's consent, contract or terms is refused and nothing changes; with all three, including in the same upload before it, it is accepted and the owner sees the duty start (PRV-024); server_access_inv_002 (end to end) = an under-18 date of birth is refused at admission through the exported join path and by the server, and an 18-year-old is admitted (PRV-025); server_access_inv_003 (end to end) = after a phone replacement the driver's export holds the records of both devices and none of another driver's (PRV-017); server_access_inv_004 (end to end) = an owner-approved new phone gets its key added, the chain record and household log entry are written, and the new phone's upload is accepted (PROF-010, UR-28, INT-16); server_access_inv_005 = an approval with a bad owner signature, and one from another household, are refused with nothing changed. End-to-end means: the md-core or md-ffi function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437, and the core_* tests of REOPEN 3), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,35 @@
+{
+  "unit": "md-x-record-kinds",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-metrics"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "top",
+  "owns": [
+    "the domain record kinds the server must read, each declared with `record_kind!` (crates/md-records/src/kind.rs) inside its owner's own `TagOwner` block (MODULE-MAP line 40: tag ranges are allocated per crate and never edited by another crate), version 1, with the hand-written canonical CBOR encode and decode closures the existing kinds use (crates/md-records Visit / Correction are the pattern; minicbor encoder, no serde). md-attendance (`TagOwner::Attendance`): duty started (from `DutyStarted`, crates/md-attendance/src/duty.rs:74), duty ended, and the owner's published shift plan (from `HoursPreset`, crates/md-attendance/src/rules.rs:138). md-face (`TagOwner::Face`): a face-check result (time, passed or failed, and the content id of the uploaded photo when there is one). md-flags (`TagOwner::Flags`): flag raised (kind, grade, time, the record ids and photo content ids it cites, using `md_flags::citations` `Subject` / `EvidenceKind`), flag closed (from `CloseEvent`, crates/md-flags/src/evidence_gap.rs:30), and an evidence package (from `EvidencePackage`, crates/md-flags/src/packages.rs:64). md-ledger (`TagOwner::Ledger`): final pay, carrying the signed `FinalInput` and the `FinalPay` figure (crates/md-ledger/src/final_pay.rs:21 and :39)",
+    "fields come from the existing domain structs and Bilal's documents (docs/product/, docs/architecture/). For each kind the builder cites the document line its fields follow; a field no document defines is listed in the hand-back as builder-designed (an audit item), because these formats are kept on phones for years and change only through a new version and an upcaster, never in place",
+    "`requires_place` follows the document for each kind (duty started carries a place where the documents say so, WF-03)",
+    "md-attendance, md-face and md-ledger gain md-records as a path dependency if they lack it (md-flags already has it). If xtask's dependency invariants or MODULE-MAP refuse that edge, the builder edits only those crates' own MODULE-MAP dependency lines and says so in the hand-back; no other crate's block is touched",
+    "no server or phone code changes in this unit; no migration; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-records",
+    "file": "crates/md-records/tests/it/x_record_kinds.rs",
+    "ids": [
+      "record_kinds_inv_001",
+      "record_kinds_inv_002",
+      "record_kinds_inv_003",
+      "record_kinds_inv_004"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, cap 460 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-x-server-flags' hand-back note (c) (the served flag pass sees only chain breaks because no domain record kind is declared) and ADR-009 AD-8 conflict 6 (the server recomputes final pay): record_kinds_inv_001 = every new kind encodes and decodes back to an equal value, and encoding twice gives byte-identical canonical CBOR; record_kinds_inv_002 = every new kind's tag lies inside its owner's `TagOwner` block and no two kinds share a tag and version; record_kinds_inv_003 = decoding refuses trailing bytes, a wrong tag and a truncated payload, each with an error, never a panic; record_kinds_inv_004 = each kind sealed in an `Envelope`, signed with a test device key and appended to an `EventLog`, decodes back from the stored bytes. The test crate may depend on the owner crates as dev-dependencies"
+  },
+  "basis": "r57-0173"
+}

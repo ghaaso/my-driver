@@ -1,0 +1,37 @@
+{
+  "unit": "md-x-core-fuel",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-record-kinds-2"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "C",
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "md-core uses md-fuel on the phone: a fuel event is written as a signed record; its hash chain uses a real SHA-256 through md-fuel's `ChainHash` port (FUEL-016); the pending flag clears only when the server acknowledges the upload (`mark_synced`, FUEL-029)",
+    "a fuel event whose checks fail produces an evidence-bundle record (FUEL-012) and an owner-visible flag through md-flags' `FuelBundle` observation citing the fuel event's record id (FUEL-011)",
+    "the odometer cross-check gets the filtered trip distance (md-maps' filtered distance, as the md-location code comment says) through `compare_with_gps` (FUEL-025); the owner can mark a named place as a fuel station as a record, and the station check uses it (FUEL-038)",
+    "md-ffi exports each action; the server stores and reads fuel records. new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`); `lib.rs`, `bridge.rs` and `routes.rs` gain only `mod` and route-registration lines. Phone writes follow crates/md-core/src/x_records.rs (build, role rule before signing, sign via `SecureKeyStore`, apply via `HouseholdStore::apply`); exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs (`take::<Kind>(rec, role, Role::X)`, unknown or undecodable records stored and skipped). Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_core_fuel.rs",
+    "ids": [
+      "core_fuel_inv_001",
+      "core_fuel_inv_002",
+      "core_fuel_inv_003",
+      "core_fuel_inv_004",
+      "core_fuel_inv_005"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (2026-12-07), approved by the user's 'Yes, cap 650 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ (partly built rows named in each test). core_fuel_inv_001 (end to end) = a fuel event written on the driver phone is uploaded, the owner's pull shows it, and its chain verifies with SHA-256 (FUEL-016); core_fuel_inv_002 (end to end) = the pending flag stays set until the server acknowledges the upload and clears after (FUEL-029); core_fuel_inv_003 (end to end) = a fuel event that fails its checks gives an evidence-bundle record and one owner-visible flag citing it (FUEL-011, FUEL-012); core_fuel_inv_004 = the odometer check uses the filtered trip distance (FUEL-025); core_fuel_inv_005 (end to end) = a place the owner marks as a station is accepted by the driver phone's station check after sync (FUEL-038). End-to-end means: the md-core function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

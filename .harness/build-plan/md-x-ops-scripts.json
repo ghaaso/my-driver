@@ -1,0 +1,33 @@
+{
+  "unit": "md-x-ops-scripts",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-main"
+  ],
+  "expected_M": 4,
+  "limit_M": 8,
+  "skills": [
+    "M"
+  ],
+  "lane": "top",
+  "owns": [
+    "operations scripts in a new top-level `ops/` folder, POSIX sh (checked with shellcheck only if it is already installed; nothing is downloaded): `ops/postgres/archive.conf` (continuous WAL archiving with `archive_timeout` 60 s to the storage host, ADR-004 SRV-07), `ops/backup/base-backup.sh` (weekly `pg_basebackup`), `ops/backup/nightly-dump.sh` (nightly `pg_dump` in custom format), `ops/backup/prune.sh` (tiered retention; the tiers are marked as a proposal), `ops/backup/archive-files.sh` (copies the archive objects and media to the storage host, because backups cover the database and the files, SRV-32)",
+    "`ops/restore/restore.sh` (restores a dump into a named database) and `ops/restore/weekly-drill.sh` (restores the latest dump into a throwaway database, compares row counts per table, and touches a heartbeat file only on success, so a missing heartbeat raises the alert, SRV-08)",
+    "`ops/host/rebuild.sh` rebuilds the application host from scripts: PostgreSQL with the app role `md_app` as a non-owner without BYPASSRLS, migrations run as the table owner, the md-server binary, a service unit, and an environment-file template listing md-x-server-main's variables with no values (SRV-09; RTO 4 h and RPO 1 minute written as proposals). `ops/README.md` is a short runbook",
+    "every target (database URLs, storage host, paths) comes from environment variables; no script contains a host name, password or key, and each script exits non-zero naming the missing variable when a required one is unset",
+    "the tests drive the scripts from Rust with `std::process::Command` against the D2 container `md-driver-pg` only (a throwaway database inside it, dropped afterwards; never another container or database). If the local `pg_dump` is older than the server, the scripts take the tool path from an environment variable and the tests use the container's tools through `docker exec md-driver-pg`"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_ops_scripts.rs",
+    "ids": [
+      "ops_scripts_inv_001",
+      "ops_scripts_inv_002",
+      "ops_scripts_inv_003"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, all 7, cap 400 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from ADR-004 SRV-07, SRV-08, SRV-09 and SRV-32 (the coverage check found no backup, restore or rebuild scripts): ops_scripts_inv_001 = a nightly dump restored into a throwaway database in md-driver-pg gives the same row count for every table; ops_scripts_inv_002 = the drill touches the heartbeat on success and leaves it untouched when the dump is broken; ops_scripts_inv_003 = each script exits non-zero naming the missing variable when a required one is unset, and no file under ops/ contains a literal password, key or host name. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-server-witness",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-main"
+  ],
+  "expected_M": 5,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "ADR-004 SRV-27, the part not built yet: the server already signs tree heads (`signed_head` in crates/md-server/src/routes.rs); it now accepts a head a device presents only with a valid consistency proof. md-wire's `UploadRequest` and the pull request gain an optional `seen_head` (a `TreeHeadDto` the server signed earlier), and their responses gain an optional `consistency_proof` from that head to the new signed head. Both fields are additive and optional, so a client that sends neither gets today's behaviour",
+    "when a request presents `seen_head`, the server checks its own signature on it, then that it is a prefix of the household's current log, using `md_records::merkle::consistency_proof` and `verify_consistency` over the stored log (per household, under RLS). A head that fails either check is refused with 409 and a stable problem type, nothing from that request is stored, and each owner device of the household gets one outbox notice about a split view (the ARCHITECTURE F11 notice pattern md-x-server-harden used)",
+    "doc comments on the md-wire DTOs say how the phone uses `seen_head` and checks `consistency_proof`",
+    "if the server must keep anything new (for example the last head shown to each device), it is a migration in md-server-edge's range (raise `used` from 3 in crates/md-wire/src/pg_migrations.rs) with ENABLE and FORCE ROW LEVEL SECURITY and the `household_isolation` policy; md-x-server-relay adds no migration",
+    "md-c-wire tests adjusted only where they enumerate routes or DTO names; line-disjoint edits from md-x-server-relay, which may run at the same time on crates/md-server/src/routes.rs and md-wire"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_witness.rs",
+    "ids": [
+      "server_witness_inv_001",
+      "server_witness_inv_002",
+      "server_witness_inv_003",
+      "server_witness_inv_004"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, all 7, cap 400 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from ADR-004 SRV-27 (the coverage check found no consistency check on the server): server_witness_inv_001 = a pull presenting a head the server signed earlier gets a proof that `verify_consistency` accepts against the new signed head; server_witness_inv_002 = a presented head with a changed root, a size beyond the log, or a bad signature is refused with 409, nothing from the request is stored, and each owner device gets exactly one notice; server_witness_inv_003 = an upload and a pull without `seen_head` give the same response as before this unit, with no `consistency_proof`; server_witness_inv_004 = a head signed for another household is refused. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

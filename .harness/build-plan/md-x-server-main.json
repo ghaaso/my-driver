@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-server-main",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-harden"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "one public function in md-server that builds the whole served app from a configuration value: the PostgreSQL state and directory (md-x-server-pg), the md-archive backend and keys (md-x-server-archive), the push configuration, the Ed25519 `ServerSigner`, the sign-in and Idempotency-Key layers, all wrapped in `edge::edge_stack`. Tests and md-x-load build the server through this function",
+    "a `md-server` binary (crates/md-server/src/main.rs) that reads its configuration from environment variables (database URL, path of the server signing-key file, archive endpoint and key source, push credentials, listen address). When a required variable is missing it refuses to start with an error naming that variable. It never logs secret values, has no built-in key or default credential and no in-memory state, and on SIGTERM shuts down gracefully",
+    "the wiring md-x-server-signin's note (g) names: `Sessions::default().with_sign_in(Arc::new(SignIn::new(store, clock)))` with `.with_attestation(...)`, without which the sign-in routes answer 503; plus md-x-server-harden's token-reaper and revocation-list jobs, each started by the binary. From md-x-server-idem's hand-back: the app is built `with_edge(PgState)` (without it replay, chunk names and waivers are off) and `with_anchor_signer`, and `idem::migrate_edge(pool)` runs after md-store-pg's migrations; Idempotency-Key reaping already runs inside each claim, so it needs no job. From md-x-server-harden's hand-back: `spawn_token_purge`, `spawn_revocation_refresh` with the revocation-list URL from configuration (https, except on loopback), and `SignIn` with its policy; the server resolves callers with the clock-taking `PgDirectory` path (the one without a time refuses every token that has an expiry)",
+    "at startup the binary checks that the role the server's queries run as (the non-owner app role it switches to per transaction) is neither superuser nor BYPASSRLS, and refuses to start otherwise, so household isolation cannot be switched off by configuration",
+    "workspace dependencies only (tokio, axum and the crates md-server already uses); no new crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_main.rs",
+    "ids": [
+      "server_main_inv_001",
+      "server_main_inv_002",
+      "server_main_inv_003",
+      "server_main_inv_004"
+    ],
+    "ids_source": "parent session decision 2026-12-07 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-x-server-pg's hand-back ('no server binary builds `Api::with_state` yet', relayed by coordinator 9 at 13:20) and the user's scope 'make the entire backend': server_main_inv_001 = the app built by the configuration function over the test database serves an upload and a pull through the edge stack, and the record is in PostgreSQL afterwards; server_main_inv_002 = loading the configuration with a required variable missing fails with an error that names the variable and contains no secret value; server_main_inv_003 = the configuration's Debug output never contains the database password or the signing-key bytes; server_main_inv_004 (added 14:06 from md-x-server-harden's hand-back: the test database owner is a superuser) = startup is refused when the app role the server's queries run as is a superuser or has BYPASSRLS. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

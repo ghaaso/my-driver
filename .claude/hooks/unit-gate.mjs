@@ -80,6 +80,7 @@
 import { readFileSync, writeFileSync, existsSync, appendFileSync, mkdirSync, statSync, renameSync, rmSync, rmdirSync, readdirSync,
   openSync, readSync, fstatSync, closeSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve, join, basename } from 'node:path';
 
@@ -96,7 +97,7 @@ const LOG = resolve(LOGDIR, 'unit-gate.jsonl');
 const LOCK = resolve(LOGDIR, 'unit-gate.lock');
 const LAST_GOOD = resolve(LOGDIR, 'builds-last-good.json'); // the last usable builds.json (mb-G0 repair)
 const RUST_WS = 'docs/program/monitor/round9/rust';
-const DEFAULT_COPIES = 'C:/my-driver-work/units'; // HE original, not in this repo (RUST-PHASE-A.md, Common: the unit's builder works in a copies folder); here the default of .harness/kit.json copies_dir
+const DEFAULT_COPIES = homedir().replace(/\\/g, '/') + '/my-driver-work/units'; // HE original, not in this repo (RUST-PHASE-A.md, Common: the unit's builder works in a copies folder); here the default of .harness/kit.json copies_dir
 
 // The count gate's measured constants (count-gate.mjs, t8-0100 to t8-0102): a running helper writes at least every
 // 10.8 min; a finished helper's transcript is written at most 0.1 s after its meta; an admitted start shows its meta
@@ -473,7 +474,7 @@ function startGate() {
       return `unit gate (U1): "${desc.slice(0, 60)}" names ${b.unit}, which is not a unit of the ${B.name} build; its builders are the ${B.prefix} rows of ${ROWS_REL}/ (.claude/hooks/builds.json).`;
     }
     if (b && (BUILD_KINDS.has(k) || (FP && !READ_KINDS.has(b.kind)))) {
-      return `unit gate (U1): "${desc.slice(0, 60)}" names ${WORD} unit ${b.unit}, which has no row ${ROWS_REL}/${b.unit}.json; a builder is a planned unit (RUST-RUN.md section 4).`;
+      return `unit gate (U1): "${desc.slice(0, 60)}" names ${WORD} unit ${b.unit}, which has no row ${ROWS_REL}/${b.unit}.json; a builder is a planned unit (docs/plan/staged/build-kit/merge-note.md section 6, U1).`;
     }
     if (k && READ_KINDS.has(k)) return null;
     // The places where the build's code is written: the entry's "code" (a held session), else the Rust move's pair.
@@ -482,7 +483,7 @@ function startGate() {
       const where = hit.show;
       return FP
         ? `unit gate (U2): "${desc.slice(0, 60)}" is not a planned unit (no "<kind>: ${WORD} <unit>" with a row in ${ROWS_REL}/) and its prompt names ${where}, where the ${B.name} build's code is written ("code" of its entry in .claude/hooks/builds.json); that happens only inside a unit.`
-        : `unit gate (U2): "${desc.slice(0, 60)}" is not a planned unit (no "<kind>: ${WORD} <unit>" with a row in ${ROWS_REL}/) and its prompt names ${where}; building in the Rust folders happens only inside a unit (RUST-RUN.md section 4).`;
+        : `unit gate (U2): "${desc.slice(0, 60)}" is not a planned unit (no "<kind>: ${WORD} <unit>" with a row in ${ROWS_REL}/) and its prompt names ${where}; building in the Rust folders happens only inside a unit (docs/plan/staged/build-kit/merge-note.md section 6, U2).`;
     }
     return null;
   }
@@ -632,7 +633,7 @@ function promptFaults(row, unit, prompt) {
   const copy = join(copies, unit);
   const dl = prompt.split(/\r?\n/).filter((l) => /deliverable\s*:/i.test(l));
   if (!dl.some((l) => names(l.slice(l.search(/deliverable\s*:/i)), copy))) {
-    return `its prompt has no "Deliverable:" line naming its copy ${low(copy)}/ (RUST-RUN.md section 4, U1).`;
+    return `its prompt has no "Deliverable:" line naming its copy ${low(copy)}/ (docs/plan/staged/build-kit/merge-note.md section 6, U1).`;
   }
   const want = new Set((Array.isArray(row.skills) ? row.skills : []).map((s) => String(s).toUpperCase()));
   const named = new Set();
@@ -666,7 +667,7 @@ function reviveGate(to0) {
   if (!m || m.finished !== true) return null;
   const mm = mtime(join(d, `agent-${to}.meta.json`)), tm = mtime(join(d, `agent-${to}.jsonl`));
   if (tm != null && mm != null && tm > mm + REVIVED_MS) return null; // revived already and running: only a message
-  return `unit gate (U6): helper ${to} ("${String(m.description || '').slice(0, 50)}") has finished; a finished helper is not revived, a repair is a fresh helper (RUST-RUN.md section 4).`;
+  return `unit gate (U6): helper ${to} ("${String(m.description || '').slice(0, 50)}") has finished; a finished helper is not revived, a repair is a fresh helper (docs/plan/staged/build-kit/merge-note.md section 6, U6).`;
 }
 
 // ---- U3: a unit's helper writes only in its copy ----------------------------------------------------------------------
@@ -714,7 +715,7 @@ function shellGate() {
   const assumed = new Map(); // checkout top -> the branch a checkout or switch earlier in this command moved it to
   const topAt = (gopts, c) => { const g = /-C\s+["']?([^"'\s]+)/.exec(gopts); return (gitTry(g ? absOf(g[1], c) : c, ['rev-parse', '--show-toplevel']) || '').trim(); };
   const branchAt = (t) => assumed.has(low(t)) ? assumed.get(low(t)) : (gitTry(t, ['symbolic-ref', '--short', '-q', 'HEAD']) || '').trim().toLowerCase();
-  const refuse = (what) => `unit gate (U4): ${what}; the landing branch ${landing} moves only through kit-unit land (docs\plan\BUILD-PLAN.md).`;
+  const refuse = (what) => `unit gate (U4): ${what}; the landing branch ${landing} moves only through kit-unit land (docs\\plan\\BUILD-PLAN.md).`;
   for (const seg0 of text.replace(/\\/g, '/').split(/\r?\n|;|&&|\|\||\|/)) {
     const seg = seg0.trim();
     const cd = /^(?:cd|pushd|set-location|sl)\s+(?:-\w+\s+)?["']?([^"'\s]+)/i.exec(seg);

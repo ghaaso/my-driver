@@ -1,0 +1,32 @@
+{
+  "unit": "md-x-server-evidence-2",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-evidence"
+  ],
+  "expected_M": 4,
+  "limit_M": 8,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "restart: the flag pass's periodic sweep visits only households in two in-memory sets (`planned` and `duty`, crates/md-server/src/routes.rs about line 2770), so after a restart or deploy a household whose driver never shows up gets no `Kind::NoDutyStart` notice until something is uploaded again. At start, `build_server` seeds both sets with one pass over every household the store holds, so the first sweep after a restart covers them. If the open-duty set cannot be rebuilt from the stored log, the builder says so in the hand-back instead of inventing state",
+    "revoked devices: the evidence reader gives a role only to the household's active devices, so when a phone is replaced and the old one revoked, every record the old phone signed stops counting, including flags it raised, and a face-check photo those flags cite can then be deleted while the flag is open. A record signed by a since-revoked device keeps that device's role when the server stored it before the revocation; one stored after the revocation, or signed by a device never in the household, is still skipped and counted. If the store keeps no stored-at time per record, all records of a revoked device keep its role (a revoked device can no longer upload), and the builder says so in the hand-back",
+    "no change to any route's answers, no migration unless the revocation time is missing (then md-server-edge's range, raising `used`), no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_evidence_2.rs",
+    "ids": [
+      "server_evidence2_inv_001",
+      "server_evidence2_inv_002"
+    ],
+    "ids_source": "parent session ruling 2026-12-07 on md-x-server-evidence's hand-back limits (b) and (c) (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), under the user's 'Yes, cap 460 M' and their standing word to rule and run with it: server_evidence2_inv_001 = after a restart (a new server over the same store, injected clock), a household with a shift plan and no duty start by the planned time gets its NoDutyStart notice on the first sweep with no new upload; server_evidence2_inv_002 = a flag raised by an owner device that is revoked afterwards still counts, and a face-check photo it cites is kept while the flag is open, while a record signed by a device never in the household is skipped and counted. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

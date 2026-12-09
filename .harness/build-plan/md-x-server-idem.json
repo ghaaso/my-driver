@@ -1,0 +1,41 @@
+{
+  "unit": "md-x-server-idem",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-signin",
+    "md-x-server-archive"
+  ],
+  "expected_M": 7,
+  "limit_M": 14,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "`Idempotency-Key` replay (ADR-004 D9, SRV-12), stored per household in PostgreSQL with a hash of the method, path and body and the response status and body. The same key with the same request returns the stored response without running the handler again; the same key with a different request is refused with 422 and a stable problem type; entries older than 72 hours are reaped using the injected clock. The table is a migration in md-server-edge's range (raise `used` in crates/md-wire/src/pg_migrations.rs) with ENABLE and FORCE ROW LEVEL SECURITY and the `household_isolation` policy pattern",
+    "md-wire `ROUTES` gains `POST /v1/households/{household_id}/waivers` and `POST /v1/households/{household_id}/anchors` with their DTOs. md-c-wire tests adjusted only where they enumerate routes or DTO names",
+    "the waivers route calls the existing `routes::waive` role check (owner of the same household only) and stores the waiver in PostgreSQL with RLS",
+    "the anchors route signs a time anchor over the caller's chain-head hash, with server time and radius, through crates/md-server/src/signing.rs (ADR-004 SRV-28, INT-09)",
+    "chunks stay append-only: the server keeps which content hash each (household, chunk_id) was stored under (PostgreSQL, RLS as above), so a repeat of the same chunk_id with the same bytes is accepted as a repeat and one with different bytes is refused with 409 again (md-x-server-archive's hand-back: content-hash naming dropped that check)",
+    "outbox notice sequence numbers are allocated atomically per (household, device), by a unique constraint or md-store-pg's per-household serialized writer, so two notices queued at the same moment never share a number (md-x-server-archive's hand-back: the numbering races)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_idem.rs",
+    "ids": [
+      "server_idem_inv_001",
+      "server_idem_inv_002",
+      "server_idem_inv_003",
+      "server_idem_inv_004",
+      "server_idem_inv_005",
+      "server_idem_inv_006",
+      "server_idem_inv_007"
+    ],
+    "ids_source": "parent session decision 2026-12-07 on the user's 'Yes, add them' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from md-server-api's hand-back gaps 'Idempotency-Key required but replays not cached' and 'no md-wire route for anchors or waivers', ADR-004 D9, SRV-12 and SRV-28: server_idem_inv_001 = the same key and request sent twice give byte-identical responses and the handler's effect happens once; server_idem_inv_002 = the same key with a different body is refused; server_idem_inv_003 = an entry older than 72 hours is reaped, after which the key counts as new; server_idem_inv_004 = the waivers route accepts the household's owner and refuses a driver and another household's owner; server_idem_inv_005 = an anchor from the anchors route verifies with the server's public key over the presented chain-head hash, and fails for a changed hash; server_idem_inv_006 (added 2026-12-07 13:27 from md-x-server-archive's hand-back) = a chunk_id posted again with the same bytes is accepted as a repeat, and with different bytes is refused with 409 while the stored chunk is unchanged; server_idem_inv_007 (same source) = notices queued concurrently for one device get distinct sequence numbers, and acking one leaves the other in the outbox. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

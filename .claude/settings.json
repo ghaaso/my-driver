@@ -51,6 +51,7 @@
     { "serverName": "plugin:data:atlassian" }
   ],
   "skillListingMaxDescChars": 1,
+  "modelSettings": { "claude-opus-5-5": { "autoCompactWindow": 400000 } },
   "permissions": {
     "deny": [
       "mcp__113b1719-e6d5-4a5b-8fb2-5fa3ff110abe",
@@ -85,43 +86,43 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/read-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/read-gate.mjs\"" }
         ]
       },
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/window-ceiling.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/window-ceiling.mjs\"" }
         ]
       },
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/tier-hook.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/tier-hook.mjs\"" }
         ]
       },
       {
         "matcher": "Agent|Task|SendMessage",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/count-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/count-gate.mjs\"" }
         ]
       },
       {
         "matcher": "Agent|Task",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/creep-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/creep-gate.mjs\"" }
         ]
       },
       {
         "matcher": "Agent|Task",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/fanout-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/fanout-gate.mjs\"" }
         ]
       },
       {
         "matcher": "Agent|Task|SendMessage|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/unit-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/unit-gate.mjs\"" }
         ]
       }
     ],
@@ -129,7 +130,7 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/handover-feed.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/handover-feed.mjs\"" }
         ]
       }
     ],
@@ -137,20 +138,20 @@
       {
         "matcher": "Write|Edit",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/handover-feed.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/handover-feed.mjs\"" }
         ]
       },
       {
         "matcher": "Agent|Task",
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/unit-gate.mjs\"" }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/unit-gate.mjs\"" }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"C:/Users/User/OneDrive/Documents/My Driver/.claude/hooks/floor-gate.mjs\"", "timeout": 30 }
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/floor-gate.mjs\"", "timeout": 30 }
         ]
       }
     ]

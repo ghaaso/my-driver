@@ -1,0 +1,25 @@
+[package]
+name = "md-archive"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-types.workspace = true
+md-core.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+aes-gcm.workspace = true
+zeroize.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+tokio.workspace = true
+bytes.workspace = true
+getrandom.workspace = true
+
+[dev-dependencies]
+md-core = { workspace = true, features = ["testkit"] }
+
+[lints]
+workspace = true

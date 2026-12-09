@@ -1,0 +1,37 @@
+[package]
+name = "md-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+testkit = []
+
+[dependencies]
+md-types.workspace = true
+md-records.workspace = true
+md-sync.workspace = true
+md-identity.workspace = true
+md-consent.workspace = true
+md-integrity.workspace = true
+md-attendance.workspace = true
+md-face.workspace = true
+md-flags.workspace = true
+md-ledger.workspace = true
+md-sensing.workspace = true
+md-workflow.workspace = true
+jiff.workspace = true
+md-location.workspace = true
+md-maps.workspace = true
+md-rewards.workspace = true
+md-fuel.workspace = true
+p256.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+md-records = { workspace = true, features = ["testkit"] }
+
+[lints]
+workspace = true

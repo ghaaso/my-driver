@@ -1,0 +1,37 @@
+{
+  "unit": "md-x-core-records",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-record-kinds"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "C",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "the phone core writes the domain records md-x-record-kinds declares, at the moment the action happens: md-core gains one function per action (driver: duty started, duty ended, face-check result; owner: shift plan published, flag raised, flag closed, evidence package, final pay). Each builds the kind's `Envelope` with the device's next sequence and previous hash, signs it with the device key through the existing `SecureKeyStore` port, and applies it through `HouseholdStore::apply` (crates/md-core/src/store.rs:85), so it is in the local log and goes out with the next sync. Today md-core writes no domain record at all",
+    "role rule (ARCHITECTURE item 11, ADR-009 AD-8 conflicts 5 and 7): a driver device can write only its own evidence (duty started and ended, face-check result); owner-only kinds (shift plan, flag raised, flag closed, final pay) are refused on a driver device with a typed error before anything is signed; final pay is computed with `md_ledger::final_pay::settle` from the given `FinalInput`, never taken as a figure from the caller",
+    "md-ffi exports those functions to the phone app with uniffi derives, following crates/md-ffi/src/bridge.rs (no hand-written `unsafe` or `extern`), and its in-memory store is unchanged",
+    "no server change; no migration; no new external crate",
+    "added 17:36 from md-x-record-kinds' hand-back: md-ledger's `Floor` (crates/md-ledger/src/pay.rs:45) gains a getter `pub fn amount(&self) -> Money`, and `floor_minor` in crates/md-ledger/src/x_record_kinds.rs uses it instead of reading the amount from the derived `Debug` text; record_kinds_inv_001 to 004 stay green"
+  ],
+  "tests": {
+    "crate": "md-core",
+    "file": "crates/md-core/tests/it/x_core_records.rs",
+    "ids": [
+      "core_records_inv_001",
+      "core_records_inv_002",
+      "core_records_inv_003",
+      "core_records_inv_004",
+      "core_records_inv_005"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, cap 460 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the finding that md-core writes no domain record (its only record path is the generic `HouseholdStore::apply`): core_records_inv_001 = each action appends exactly one signed envelope of its kind to the household log, its signature verifies with the device's key, and its payload decodes back to the input; core_records_inv_002 = successive actions on one device chain correctly (sequence +1, previous hash = the last record's hash); core_records_inv_003 = a driver device asking for shift plan, flag raised, flag closed or final pay is refused and nothing is appended or signed; core_records_inv_004 = the final-pay record's figure equals `final_pay::settle` of its `FinalInput`; core_records_inv_005 = the md-ffi export for duty started, called as the app would, appends the same record as the md-core function"
+  },
+  "basis": "r57-0173"
+}

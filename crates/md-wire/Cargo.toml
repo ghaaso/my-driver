@@ -1,0 +1,20 @@
+[package]
+name = "md-wire"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-records.workspace = true
+md-types.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+minicbor.workspace = true
+base64.workspace = true
+hex.workspace = true
+
+[lints]
+workspace = true

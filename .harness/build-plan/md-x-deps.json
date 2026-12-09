@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-deps",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-c-ports",
+    "md-c-wire"
+  ],
+  "expected_M": 3,
+  "limit_M": 8,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "contract",
+  "owns": [
+    "jiff in the md-attendance, md-workflow and md-rewards crate manifests",
+    "x509-cert, p384 and rsa (verify only, pure Rust, no openssl-sys) in the manifest of the crate that owns ADR-010's attestation verifier per MODULE-MAP",
+    "Cargo.lock update from one logged crates.io fetch (standing OK for small per-unit fetches)",
+    "every port contract-test function generic over its port trait, still passing on the in-memory fakes",
+    "removal of the unused md-records dependencies ed25519-dalek and hex"
+  ],
+  "tests": {
+    "crate": "md-core",
+    "file": "crates/md-core/tests/it/x_deps.rs",
+    "ids": [
+      "deps_inv_001",
+      "deps_inv_002"
+    ],
+    "ids_source": "parent session decision 2026-12-07 ~00:00 (/Users/eash/my-driver-work/NIGHT-DECISIONS.md): deps_inv_001 = every port contract fn is generic over its trait and passes on its in-memory fake; deps_inv_002 = the added crates build offline with --locked"
+  },
+  "basis": "r57-0173"
+}

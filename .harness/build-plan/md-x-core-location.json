@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-core-location",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-record-kinds-2"
+  ],
+  "expected_M": 10,
+  "limit_M": 20,
+  "skills": [
+    "C",
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "md-core uses md-location on the phone: on duty and moving the sampler requests HIGH priority every 1 s and the stored trail keeps a fix about every 5 s (MOV-006 as changed by OA-11; crates/md-location/src/sampler.rs:12 and the `mov_006` test are changed to the row); duty start and stop write an event-fix record with accuracy and `is_mock` (MOV-001)",
+    "a trip's last stop saves a parked-fix record automatically, with a photo content id when one is taken, and the owner reads it from the server (OA-5, FIND-006)",
+    "find my driver: the server tells the driver phone when an owner opens or closes a find session (a md-wire DTO field the phone already polls, or a push kind), which feeds the sampler's `find_open_since_ms` (FIND-002); the session's fixes are stored as one find record when it closes (FIND-003, D-46)",
+    "emergency: a one-tap driver action on duty writes a signed emergency event with the latest fix, and each owner device gets one urgent notice through the Watchdog and push; off duty it is refused as today and nothing is appended (WATCH-009); harsh-driving events are written as records with trip and place (DRIVE-001)",
+    "md-ffi exports each action; the server stores and reads these kinds. new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`); `lib.rs`, `bridge.rs` and `routes.rs` gain only `mod` and route-registration lines. Phone writes follow crates/md-core/src/x_records.rs (build, role rule before signing, sign via `SecureKeyStore`, apply via `HouseholdStore::apply`); exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs (`take::<Kind>(rec, role, Role::X)`, unknown or undecodable records stored and skipped). Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_core_location.rs",
+    "ids": [
+      "core_location_inv_001",
+      "core_location_inv_002",
+      "core_location_inv_003",
+      "core_location_inv_004",
+      "core_location_inv_005",
+      "core_location_inv_006"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (2026-12-07), approved by the user's 'Yes, cap 650 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ (partly built rows named in each test). core_location_inv_001 = moving on duty, the sampler asks every 1 s and the stored trail keeps one fix about every 5 s (fake clock, port calls counted) (MOV-006, OA-11); core_location_inv_002 (end to end) = duty start writes an event fix with accuracy and is_mock, and after upload the owner's pull shows it; core_location_inv_003 (end to end) = a trip's last stop saves a parked fix with its photo id, and the owner reads it from the server (OA-5, FIND-006); core_location_inv_004 (end to end) = an owner opens a find session, the driver phone learns it from the server, its fixes become one find record when the session closes, and closing stops the signal (FIND-002, FIND-003); core_location_inv_005 (end to end) = an emergency on duty gives each owner device one urgent notice carrying the latest fix, and off duty it is refused with nothing appended (WATCH-009); core_location_inv_006 = a harsh-driving event record carries its trip and place and survives upload and pull (DRIVE-001). End-to-end means: the md-core function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

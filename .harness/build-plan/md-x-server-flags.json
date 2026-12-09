@@ -1,0 +1,40 @@
+{
+  "unit": "md-x-server-flags",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-server-relay"
+  ],
+  "expected_M": 8,
+  "limit_M": 16,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "the server's flag pass (ADR-004 SRV-29), limited as ADR-009 AD-8 conflict 7 says: it covers evidence phones cannot see, and checks the same signed evidence the employer's phone checks. Built from md-flags' existing functions, not a second engine. (a) Missing uploads: a car whose duty is open (md-x-server-relay's duty gate) and whose driver device has uploaded nothing for longer than the threshold md-flags or md-notify define raises `md_notify` `Kind::NoLocation`; where md-flags has the input, a missed duty start raises `Kind::NoDutyStart`. (b) The household's uploaded signed evidence is run through md-flags as the employer's phone runs it, and `md_flags::evidence_gap::gap_report` gives the evidence-gap digest",
+    "the server never authors household content (AD-8 conflict 7, ruling OR-1): its results are notices to owner devices only, never records in the household log and never verdicts",
+    "every observation goes through `md_notify::watchdog::Watchdog::raise` so it is ranked, deduplicated and rate-limited per owner (ADR-004 SRV-16); the resulting pushes go into the existing outbox and the md-push path md-x-server-archive wired",
+    "added 15:40 from md-x-server-witness's hand-back note (c): the split-view notices md-x-server-witness queues when a presented head fails its check also go through the same Watchdog (as `Kind::HardIntegrityFlag`, or the closest existing kind), so one device presenting bad heads again and again cannot flood the owners' devices",
+    "a periodic sweep job in crates/md-server/src/jobs.rs (jitter as its other jobs) plus an event-driven pass after each upload; the two never notify twice for the same observation. `build_server` and the binary start the sweep",
+    "the flag state the server derives (open, and closed with its close time, keyed so `md_flags::citations::Citations` can be rebuilt) is kept per household in PostgreSQL: a migration in md-server-edge's range (raise `used` by one after md-x-server-witness's, crates/md-wire/src/pg_migrations.rs) with ENABLE and FORCE ROW LEVEL SECURITY and the `household_isolation` policy. md-x-server-media reads flag close times from it",
+    "md-server gains md-flags and md-notify as path dependencies (workspace crates; no new external crate)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_server_flags.rs",
+    "ids": [
+      "server_flags_inv_001",
+      "server_flags_inv_002",
+      "server_flags_inv_003",
+      "server_flags_inv_004",
+      "server_flags_inv_005",
+      "server_flags_inv_006"
+    ],
+    "ids_source": "parent session plan 2026-12-07, approved by the user's 'Yes, all 7, cap 400 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from ADR-004 SRV-29 and SRV-16 and ADR-009 AD-8 (the coverage check found md-flags used only by md-core and the md-notify watchdog used only by md-push): server_flags_inv_001 = a car on duty with no upload past the threshold (injected clock) raises one NoLocation notice for each owner device, and an upload before the threshold raises none; server_flags_inv_002 = the same observation raised twice inside the dedupe window gives one notice, and notices beyond the per-owner rate limit are held as md-notify defines; server_flags_inv_003 = the sweep and the post-upload pass over the same evidence give the same notices, with no duplicate when both run; server_flags_inv_004 = a sweep never adds a record to the household log (log size and root unchanged); server_flags_inv_005 = flag open and close times are stored per household and another household's app-role session cannot read them; server_flags_inv_006 (added 15:40 from md-x-server-witness's note (c)) = one device presenting a bad head many times inside the Watchdog's window gives the owners no more split-view notices than md-notify's per-owner limit allows. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

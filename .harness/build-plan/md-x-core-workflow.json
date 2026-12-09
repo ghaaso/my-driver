@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-core-workflow",
+  "phase": "B",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-x-record-kinds-2"
+  ],
+  "expected_M": 10,
+  "limit_M": 20,
+  "skills": [
+    "C",
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "md-core and the sync path use md-workflow: an owner publishes a checklist template as a record; the driver phone materialises its instances within the horizon after sync (WF-21); answers and finish are records (WF-01); an errand transition that `replay_errand` refuses is refused on merge on the phone and on the server, and nothing changes (WF-22); an approved leave day creates no duty-bound checklist instance (`suppresses_duty_checklists`, WF-15)",
+    "one geofence implementation (INT-21, WF-27): md-attendance's geofence (the one used for places and polygons, MOV-018, D-47) is the only one; md-integrity's copy is removed, `arrival_gate_warns` and md-integrity call md-attendance's, the shared test vectors run against it, and the 100 m accuracy limit comes from one constant",
+    "md-ffi exports each action; the server stores workflow records and the owner reads answers and errand states. new code goes in this unit's own modules (`crates/md-core/src/x_<area>.rs`, `crates/md-ffi/src/x_<area>.rs`, `crates/md-server/src/x_<area>.rs`); `lib.rs`, `bridge.rs` and `routes.rs` gain only `mod` and route-registration lines. Phone writes follow crates/md-core/src/x_records.rs (build, role rule before signing, sign via `SecureKeyStore`, apply via `HouseholdStore::apply`); exports follow crates/md-ffi/src/bridge.rs (uniffi derives, no hand-written `unsafe`); server reads follow the evidence reader in crates/md-server/src/routes.rs (`take::<Kind>(rec, role, Role::X)`, unknown or undecodable records stored and skipped). Workspace crates as path dependencies only; no new external crate"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_core_workflow.rs",
+    "ids": [
+      "core_workflow_inv_001",
+      "core_workflow_inv_002",
+      "core_workflow_inv_003",
+      "core_workflow_inv_004",
+      "core_workflow_inv_005"
+    ],
+    "ids_source": "parent plan /Users/eash/my-driver-work/CONNECT-ROUND-PLAN.md (2026-12-07), approved by the user's 'Yes, cap 650 M' (/Users/eash/my-driver-work/NIGHT-DECISIONS.md), from the requirement check /Users/eash/my-driver-work/coverage/ (partly built rows named in each test). core_workflow_inv_001 (end to end) = a template published on the owner phone reaches the driver phone by sync, today's instances are materialised there, and the driver's answers and finish reach the owner through the server (WF-01, WF-21); core_workflow_inv_002 = an approved leave day creates no duty-bound instance (WF-15); core_workflow_inv_003 (end to end) = an errand transition that replay refuses is refused on merge on the server and on the phone, and nothing changes (WF-22); core_workflow_inv_004 = the shared geofence vectors pass against md-attendance's geofence, which md-workflow and md-integrity both call, with one 100 m constant (INT-21, WF-27); core_workflow_inv_005 = the md-ffi export for an instance answer appends the same record as the md-core function. End-to-end means: the md-core function called as the phone app calls it, the signed record uploaded with `UploadRequest` to the running server (pattern crates/md-server/tests/it/x_server_evidence.rs:255 and :437), and the server's visible result checked. PostgreSQL tests are `#[ignore]` with MD_PG_URL from .harness/md-driver-pg.env, and the builder quotes its `--include-ignored` run in the hand-back"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,30 @@
+[package]
+name = "md-records"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+testkit = []
+
+[dependencies]
+md-types.workspace = true
+thiserror.workspace = true
+p256.workspace = true
+ecdsa.workspace = true
+sha2.workspace = true
+minicbor.workspace = true
+
+[dev-dependencies]
+md-attendance.workspace = true
+md-face.workspace = true
+md-flags.workspace = true
+md-ledger.workspace = true
+jiff.workspace = true
+hex.workspace = true
+proptest.workspace = true
+insta.workspace = true
+
+[lints]
+workspace = true

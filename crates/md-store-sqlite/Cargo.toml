@@ -1,0 +1,23 @@
+[package]
+name = "md-store-sqlite"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+md-types.workspace = true
+thiserror.workspace = true
+rusqlite.workspace = true
+md-records.workspace = true
+
+[dev-dependencies]
+md-records = { workspace = true, features = ["testkit"] }
+md-wire.workspace = true
+
+# unsafe is allowed here (one crate-level statement); workspace lints cannot be overridden per key.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

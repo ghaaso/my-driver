@@ -7,7 +7,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync, existsSync, utimesSync, appendFileSync } from 'node:fs';
+import { mkdtempSync, realpathSync, mkdirSync, copyFileSync, writeFileSync, readFileSync, rmSync, existsSync, utimesSync, appendFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +31,7 @@ const ROWS = {
 };
 
 function fixture({ session = 'd6598278', rows = ROWS, plan = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'unit-gate-'));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'unit-gate-'))) /* real path: macOS tmpdir is a symlink */;
   made.push(dir);
   const r = join(dir, 'repo');
   mkdirSync(join(r, '.claude', 'hooks'), { recursive: true });

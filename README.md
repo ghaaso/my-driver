@@ -25,14 +25,14 @@ Full text: `docs/product/DEFINITION.md` section 2 (and section 1 for the user's 
 
 ## Prerequisites
 
-- Windows, with Claude Code (the desktop app Code tab, or the CLI).
-- Git for Windows. Hooks run through Git Bash.
+- Windows or macOS on Apple silicon (macOS support: branch `mac-port`), with Claude Code (the desktop app Code tab, or the CLI).
+- Git for Windows; hooks run through Git Bash. On macOS the system git and shell.
 - Node.js on PATH. The hooks and the landing check are `.mjs` scripts.
 - git.
 - rustup with toolchain 1.100.0, with clippy and rustfmt. Needed when the build starts. The repo's `rust-toolchain.toml` will pin it once `md-skeleton` lands.
 - Downloads and installs in `docs/plan/BUILD-PLAN.md` section 8 (items D1 to D6) need your own OK before anyone fetches them.
 - iOS needs a Mac. It is out of scope here.
-- The build kit programs `.harness/bin/kit-unit.exe` and `kit-queue.exe` come with the repo. Their source and the rebuild recipe are in `tools/kit-src/BUILD.md`.
+- The build kit programs come with the repo: `.harness/bin/kit-unit.exe` and `kit-queue.exe` for Windows, `.harness/bin/kit-unit` and `kit-queue` for macOS (arm64). Their source and the rebuild recipe are in `tools/kit-src/BUILD.md`.
 - `.claude/settings.json` has plugin and connector ids tied to another account. They do nothing on yours. Ignore them.
 - The previous owner's Claude auto-memory is not in the repo. The rules that matter are in `CLAUDE.md` and `docs/orchestration/ORCHESTRATION.md`.
 

@@ -1,0 +1,102 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["tools/kit-src"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+# internal crates
+md-types = { path = "crates/md-types" }
+md-records = { path = "crates/md-records" }
+md-identity = { path = "crates/md-identity" }
+md-integrity = { path = "crates/md-integrity" }
+md-attendance = { path = "crates/md-attendance" }
+md-location = { path = "crates/md-location" }
+md-maps = { path = "crates/md-maps" }
+md-fuel = { path = "crates/md-fuel" }
+md-face = { path = "crates/md-face" }
+md-flags = { path = "crates/md-flags" }
+md-ledger = { path = "crates/md-ledger" }
+md-rewards = { path = "crates/md-rewards" }
+md-notify = { path = "crates/md-notify" }
+md-sync = { path = "crates/md-sync" }
+md-sensing = { path = "crates/md-sensing" }
+md-workflow = { path = "crates/md-workflow" }
+md-consent = { path = "crates/md-consent" }
+md-traffic = { path = "crates/md-traffic" }
+md-core = { path = "crates/md-core" }
+md-wire = { path = "crates/md-wire" }
+md-store-sqlite = { path = "crates/md-store-sqlite" }
+md-store-pg = { path = "crates/md-store-pg" }
+md-ffi = { path = "crates/md-ffi" }
+md-server = { path = "crates/md-server" }
+md-relay = { path = "crates/md-relay" }
+md-push = { path = "crates/md-push" }
+md-archive = { path = "crates/md-archive" }
+md-mapbuild = { path = "crates/md-mapbuild" }
+md-face-litert = { path = "crates/md-face-litert" }
+xtask = { path = "crates/xtask" }
+
+# external crates (one fetch, D1); default-features off, features only where needed to compile
+thiserror = { version = "2.0", default-features = false, features = ["std"] }
+anyhow = { version = "1.0", default-features = false, features = ["std"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "getrandom", "pem", "std"] }
+ecdsa = { version = "0.17", default-features = false, features = ["algorithm", "der"] }
+ed25519-dalek = { version = "3.0", default-features = false }
+sha2 = { version = "0.11", default-features = false, features = ["oid"] }
+minicbor = { version = "2.3", default-features = false, features = ["std"] }
+serde = { version = "1.0", default-features = false, features = ["derive", "std"] }
+serde_json = { version = "1.0", default-features = false, features = ["std"] }
+jiff = { version = "1.1", default-features = false, features = ["std", "tzdb-bundle-always"] }
+h3o = { version = "0.11", default-features = false }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+tokio = { version = "1.54", default-features = false, features = ["rt", "rt-multi-thread", "macros", "net", "time", "sync", "signal", "io-util", "fs"] }
+tokio-util = { version = "0.7", default-features = false, features = ["rt"] }
+tokio-postgres = { version = "0.7", default-features = false, features = ["runtime", "with-jiff-1", "with-serde_json-1"] }
+deadpool-postgres = { version = "0.15", default-features = false, features = ["rt_tokio_1", "runtime"] }
+postgres-types = { version = "0.2", default-features = false }
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio", "json", "query", "matched-path"] }
+tower = { version = "0.5", default-features = false, features = ["util", "timeout", "limit", "load-shed"] }
+tower-http = { version = "0.7", default-features = false, features = ["trace", "request-id", "catch-panic", "timeout", "limit"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "json", "form"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+x509-cert = { version = "0.3", default-features = false, features = ["std"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
+base64 = { version = "0.23", default-features = false, features = ["std"] }
+hex = { version = "0.4", default-features = false, features = ["std"] }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc", "getrandom", "zeroize"] }
+zeroize = { version = "1.9", default-features = false, features = ["alloc", "derive"] }
+getrandom = { version = "0.4", default-features = false, features = ["std"] }
+bytes = { version = "1.12", default-features = false, features = ["std"] }
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+uniffi = { version = "0.33", default-features = false }
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+insta = { version = "1.49", default-features = false }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect"] }
+http-body-util = { version = "0.1", default-features = false }
+cargo_metadata = { version = "0.23", default-features = false }
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+osmpbf = { version = "0.3" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = "s"
+panic = "unwind"

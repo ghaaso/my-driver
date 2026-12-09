@@ -60,3 +60,18 @@ Only if there is a reason to. Copy the two built `.exe` files over `.harness\bin
 This folder has its own `[workspace]`. When the app gets a root `Cargo.toml`, list `tools/kit-src` under its `exclude` (`exclude = ["tools/kit-src"]`), or cargo reports two workspace roots.
 
 DONE 21:16
+
+## macOS (Apple silicon), branch `mac-port`
+
+Built 2026-12-06 on macOS 26.5.1 (arm64) from this folder, unchanged source, toolchain 1.100.0, with the cargo cache already holding the 27 locked packages (nothing fetched):
+
+```
+cd tools/kit-src
+CARGO_TARGET_DIR=~/my-driver-work/target-kit cargo build --release --offline --locked
+cp ~/my-driver-work/target-kit/release/kit-unit ~/my-driver-work/target-kit/release/kit-queue ../../.harness/bin/
+```
+
+- Programs: `.harness/bin/kit-unit` SHA-256 `dfb9d09475f04462f67cfa5a56f8dab2e0a868bf1d33720c29e6545e0f7c58a6`; `.harness/bin/kit-queue` `0f5946af41fe41a2786e55c463aca7428ac50c8e20875de19672fe6020f70f76`.
+- Tests: `cargo test --release --offline --locked`: 59 pass (kit-core 44, kit-queue 12, 3 more).
+- Checked by hand: both exit 64 with no arguments; `kit-queue` passes the command's exit code through, ends a timed-out command and its child processes (exit 124, SIGKILL, no processes left), and runs commands through `nice`. A `--timeout-s` under 5 acted as 5.
+- The Windows `.exe` files stay beside them for Windows machines.

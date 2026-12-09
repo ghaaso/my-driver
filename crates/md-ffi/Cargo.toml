@@ -1,0 +1,31 @@
+[package]
+name = "md-ffi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[dependencies]
+md-types.workspace = true
+md-core.workspace = true
+md-records.workspace = true
+md-fuel.workspace = true
+md-location.workspace = true
+md-sensing.workspace = true
+md-attendance.workspace = true
+md-ledger.workspace = true
+md-rewards.workspace = true
+p256.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+uniffi = { workspace = true, features = ["macro-scaffolding"] }
+
+# unsafe is allowed here (one crate-level statement); workspace lints cannot be overridden per key.
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
