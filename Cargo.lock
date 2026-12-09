@@ -1770,6 +1770,7 @@ version = "0.0.0"
 dependencies = [
  "jiff",
  "md-attendance",
+ "md-consent",
  "md-core",
  "md-face",
  "md-flags",
