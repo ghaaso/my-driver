@@ -1,22 +1,17 @@
 // Tests for the driver UI Duty pieces (ids dui_duty_001-005). No network, no npm, no browser.
 // Run: node prototype/driver-ui/test/duty.test.mjs
-// The pages run for real: owner shell.js and components.js (reused unchanged) build the elements on a small fake DOM,
-// the stand-in views and commands of data/stand-in-duty.js answer through a minimal fake MD_FFI, and the test
-// plays the shell's router (MD.go, MD.rerender, MD.toast). Nothing of the md-x-dui-shell row is needed.
+// The pages run for real: the driver shell (router, top-bar action slot, MD.act), the stub bridge with its sample
+// device acts, the stand-in world and the owner components all load on a small fake DOM, in the order of
+// index.html, and the Duty piece's own files answer and draw. The test only taps, types and reads.
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const drv = path.resolve(here, '..');
-const owner = path.resolve(drv, '..', 'owner-ui');
-const src = {
-  shell: fs.readFileSync(path.join(owner, 'js/shell.js'), 'utf8'),
-  comps: fs.readFileSync(path.join(owner, 'js/components.js'), 'utf8'),
-  stand: fs.readFileSync(path.join(drv, 'data/stand-in-duty.js'), 'utf8'),
-  page: fs.readFileSync(path.join(drv, 'js/pages/duty.js'), 'utf8')
-};
+const drv = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (rel) => fs.readFileSync(path.resolve(drv, rel), 'utf8');
+const FILES = ['data/ffi-stub.js', 'data/stand-in.js', 'data/stand-in-duty.js', 'js/shell.js', '../owner-ui/js/components.js', 'js/pages/duty.js'];
+const src = Object.fromEntries(FILES.map((f) => [f, read(f)]));
 
 let failed = 0;
 const pending = [];
@@ -38,6 +33,7 @@ class El {
   constructor(tag) {
     this.nodeType = 1; this.tag = tag; this.children = []; this.parentNode = null; this.attrs = {}; this.style = {};
     this.className = ''; this.hidden = false; this.disabled = false; this.value = ''; this.checked = false; this._html = ''; this.listeners = {};
+    this.scrollTop = 0;
     const self = this;
     this.classList = {
       add(c) { const s = self.className.split(/\s+/).filter(Boolean); if (!s.includes(c)) s.push(c); self.className = s.join(' '); },
@@ -87,6 +83,11 @@ function row(root, title) {
   if (!r.length) throw new Error('no row "' + title + '"');
   return r[0];
 }
+function tile(root, label) {
+  const r = find(root, (e) => e.tag === 'button' && /\bmd-d-tile\b/.test(e.className) && e.textContent.includes(label));
+  if (!r.length) throw new Error('no photo tile "' + label + '"');
+  return r[0];
+}
 function cardTap(root, title) {
   const r = find(root, (e) => /\bmd-card--tap\b/.test(e.className) && e.textContent.includes(title));
   if (!r.length) throw new Error('no tappable card "' + title + '"');
@@ -98,104 +99,90 @@ function click(el) {
   for (const f of el.listeners.click || []) f({ target: el, preventDefault() {}, key: '' });
   return true;
 }
-function typeInto(input, v) { input.value = v; for (const f of input.listeners.input || []) f({ target: input }); }
+function typeInto(el, v) { el.value = v; for (const f of el.listeners.input || []) f({ target: el }); }
 function input(root, id) { const r = find(root, (e) => e.tag === 'input' && e.attrs.id === id); if (!r.length) throw new Error('no input ' + id); return r[0]; }
-const settle = () => new Promise((r) => setImmediate(r));
+const settle = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };
 
-/* ---------------------------------------------------------------- one booted world per test */
+/* ---------------------------------------------------------------- one booted app per test */
 function boot(opts) {
   opts = opts || {};
   const els = {};
   const document = {
     documentElement: new El('html'), body: new El('body'),
     createElement: (t) => new El(t), createElementNS: (ns, t) => new El(t), createTextNode: (t) => new Txt(t),
-    getElementById: (id) => (opts.noSlot && id === 'md-topbar-act' ? null : (els[id] = els[id] || new El('div'))), addEventListener() {}, removeEventListener() {}
+    getElementById: (id) => (els[id] = els[id] || new El('div')), addEventListener() {}, removeEventListener() {}
   };
   const ctx = vm.createContext({
-    console, Date, JSON, Math, Object, Array, String, Number, Error, Promise, parseFloat, isNaN, isFinite, RegExp,
-    document, getComputedStyle: () => ({ getPropertyValue: () => '0ms' }), requestAnimationFrame: () => 0, history: { replaceState() {} },
+    console: { log: console.log, warn() {}, error() {} }, Date, JSON, Math, Object, Array, String, Number, Error, Promise, parseFloat, isNaN, isFinite, RegExp,
+    document, location: { protocol: 'file:', search: '?state=' + (opts.state || 'ordinaryDay') },
+    getComputedStyle: () => ({ getPropertyValue: () => '0ms' }), requestAnimationFrame: () => 0, history: { replaceState() {} },
     setTimeout: (f, ms) => { if ((ms || 0) <= 300) Promise.resolve().then(f); return 1; }, clearTimeout() {}
   });
   ctx.window = ctx;
-  vm.runInContext(src.shell, ctx, { filename: 'owner shell.js' });
-  vm.runInContext(src.comps, ctx, { filename: 'owner components.js' });
-  vm.runInContext(src.stand, ctx, { filename: 'stand-in-duty.js' });
-  vm.runInContext(src.page, ctx, { filename: 'duty.js' });
-  const MD = ctx.MD;
+  for (const f of FILES) vm.runInContext(src[f], ctx, { filename: f });
+  const MD = ctx.MD, ffi = ctx.MD_FFI;
 
-  const W = { snapshot: 'ordinaryDay', now: '2026-12-08T08:00:00+05:00', noAutoTrip: true, offline: !!opts.offline };
-  const log = [], acts = [], toasts = [], pushes = [];
-  ctx.MD_FFI = {
-    live: false,
-    query(view, params) {
-      const fn = ctx.MD_STUB_VIEWS[view];
-      if (!fn) throw new Error('unknown view ' + view);
-      const out = fn(W, params || {});
-      return out === undefined ? null : out;
-    },
-    handle(c) {
-      log.push(c);
-      const fn = ctx.MD_STUB_CMDS[c.cmd];
-      if (!fn) return { ok: false, error: 'unknown_command:' + c.cmd, effects: [] };
-      try {
-        const eff = fn(c, W) || [];
-        const env = { ok: true, effects: Array.from(eff) };
-        if (eff.queued) env.queued = true;
-        return env;
-      } catch (e) { return { ok: false, error: e.variant || e.message, effects: [] }; }
-    }
-  };
-  const realAnswer = ctx.MD_DUTY_ACTS.answer;
-  ctx.MD_DUTY_ACTS.answer = (spec) => { acts.push(spec); return realAnswer(spec); };
+  const log = [], acts = [], toasts = [], pushes = [], visited = [];
+  const handle0 = ffi.handle;
+  ffi.handle = (c, a) => { if (c && c.cmd !== 'set_offline') log.push(c); return handle0(c, a); };
+  const act0 = ctx.MDNative.act;
+  ctx.MDNative.act = (j) => { acts.push(JSON.parse(j)); return act0(j); };
+  const toast0 = MD.toast;
+  MD.toast = (x) => { toasts.push(MD.t(x && typeof x === 'object' && !MD.isDict(x) && !MD.isNode(x) ? x.text : x)); return toast0(x); };
+  const push0 = MD.push;
+  MD.push = (o) => { pushes.push(MD.t(o.text)); return push0(o); };
+  const go0 = MD.go;
+  MD.go = (id, p) => { visited.push(id); return go0(id, p); };
 
-  const env = { ctx, MD, W, log, acts, toasts, pushes, cur: null, root: null, visited: [], els };
-  function render() { const reg = MD.pages[env.cur.id]; env.root = reg ? reg.render(env.cur.params, { data: ctx.MD_FFI, lang: MD.lang }) : null; }
-  MD.go = (id, p) => { env.cur = { id, params: p || {} }; env.visited.push(id); render(); };
-  MD.rerender = () => { if (env.cur) render(); };
-  MD.toast = (x) => { const t = x && typeof x === 'object' && !MD.isDict(x) && !MD.isNode(x) ? x.text : x; toasts.push(MD.t(t)); };
-  MD.push = (o) => { pushes.push(MD.t(o.text)); };
+  MD.start();
+  if (opts.offline) ffi.proto.setOffline(true);
+
+  const env = { ctx, MD, ffi, W: ffi.world(), log, acts, toasts, pushes, visited, els };
+  const main = els['md-main'];
+  Object.defineProperty(env, 'root', { get() { return main.children[main.children.length - 1]; } });
   env.open = (id, p) => { MD.go(id, p); return env.root; };
-  env.event = (kind) => { const r = ctx.MD_FFI.handle({ cmd: 'dd_event', kind }); ok(r.ok, 'dd_event ' + kind + ' failed: ' + r.error); MD.rerender(); return env.root; };
+  env.event = (kind) => { const r = ffi.handle({ cmd: 'dd_event', kind }); ok(r.ok, 'dd_event ' + kind + ' failed: ' + r.error); MD.rerender(); return env.root; };
   env.cmdLog = (name) => log.filter((c) => c.cmd === name);
-  env.topAct = () => els['md-topbar-act'] ? els['md-topbar-act'] : new El('div');
-  env.dd = () => W.dd;
+  env.topAction = () => find(els['md-topbar'], (e) => e.attrs.id === 'md-topbar-act')[0];
+  env.dd = () => env.W.duty;
+  env.startDuty = () => { env.open('duty'); click(btn(env.root, 'Start duty')); return env.root; };
   return env;
 }
 
 /* ================================================================ dui_duty_001 */
 check('dui_duty_001', 'Start duty sends duty_start and the status block shows on duty with End duty; consent needed and location off each show their own act', async () => {
   const t = boot();
-  // registration: seven pages, seven views, the twelve commands
-  eq(['duty', 'trip', 'errand', 'fuel', 'checklist', 'face-check', 'emergency'].filter((p) => !t.MD.pages[p]), [], 'pages registered');
-  eq(['duty', 'trip', 'errand', 'fuel', 'checklist', 'face-check', 'emergency'].filter((p) => !t.ctx.MD_STUB_VIEWS[p]), [], 'views registered');
+  const PAGES = ['duty', 'trip', 'errand', 'fuel', 'checklist', 'face-check', 'emergency'];
+  eq(PAGES.filter((p) => !t.MD.pages[p]), [], 'pages registered');
+  eq(PAGES.filter((p) => !t.ctx.MD_STUB_VIEWS[p]), [], 'views registered');
   eq(['duty_start', 'duty_end', 'trip_answer', 'place_add', 'parking_photo', 'errand_step', 'fuel_record', 'odometer_record', 'checklist_answer', 'checklist_finish', 'face_check', 'emergency'].filter((c) => !t.ctx.MD_STUB_CMDS[c]), [], 'commands registered');
-  ok(t.ctx.MD_STUB_VIEWS.duty.length >= 1, 'view takes W');
+  eq(PAGES.filter((p) => t.MD.pages[p].tab !== 'duty'), [], 'all on the Duty tab');
 
-  // off duty, work day: Start duty, no End duty, no Emergency in the top bar
+  // the app opens on the duty page: off duty, work day: Start duty only, no Emergency in the top bar
+  ok(hasText(t.root, 'Off duty'), 'the app opens on duty, off duty');
   let r = t.open('duty');
-  ok(hasText(r, 'Off duty'), 'Off duty shown');
   ok(hasText(r, 'Imran') && hasText(r, 'Shift 08:00'), 'driver and shift line');
   ok(hasBtn(r, 'Start duty') && !hasBtn(r, 'End duty'), 'Start duty only');
-  eq(t.topAct().children.length, 0, 'no Emergency button off duty');
+  eq(t.topAction().children.length, 0, 'no Emergency button off duty');
   click(btn(r, 'Start duty'));
-  eq(t.cmdLog('duty_start').length, 1, 'duty_start sent once');
-  eq(t.cmdLog('duty_start')[0], { cmd: 'duty_start' }, 'duty_start body');
+  eq(t.cmdLog('duty_start'), [{ cmd: 'duty_start' }], 'duty_start sent once, with nothing else');
   r = t.root;
   ok(hasText(r, 'On duty') && !hasText(r, 'Off duty'), 'on duty now');
-  ok(hasText(r, 'Location is being recorded'), 'location line');
+  ok(hasText(r, 'Location is being recorded') && hasText(r, 'My Driver · On duty'), 'the persistent-notification text');
   ok(hasBtn(r, 'End duty') && !hasBtn(r, 'Start duty'), 'End duty replaces Start duty');
-  eq(t.topAct().children.length, 1, 'Emergency button in the top bar on duty');
-  ok(t.topAct().textContent.includes('Emergency'), 'its name');
-  // the first task after Start duty is the odometer reading or the checklist, never blank
+  eq(t.topAction().children.length, 1, 'Emergency button in the top bar on duty');
+  ok(t.topAction().textContent.includes('Emergency'), 'its name');
+  eq(t.W.onDuty, true, 'the world knows it is on duty');
   ok(hasText(r, 'Before trip') || hasText(r, 'odometer'), 'a first task shown');
 
-  // End duty: back off, summary figures neutral until known
+  // End duty: back off, today figures
   click(btn(r, 'End duty'));
   eq(t.cmdLog('duty_end').length, 1, 'duty_end sent');
   r = t.root;
   ok(hasText(r, 'Off duty') && hasBtn(r, 'Start duty'), 'off again');
   ok(hasText(r, '7 h 40') && hasText(r, '62 km'), 'Today 7 h 40 and 62 km: ' + textOf(r).slice(0, 200));
-  eq(t.topAct().children.length, 0, 'Emergency gone after End duty');
+  eq(t.topAction().children.length, 0, 'Emergency gone after End duty');
+  eq(t.W.onDuty, false, 'the world knows it is off duty');
 
   // rest day: Start offered, marked as a rest day
   const t2 = boot();
@@ -204,6 +191,10 @@ check('dui_duty_001', 'Start duty sends duty_start and the status block shows on
   ok(hasText(r, 'Rest day') && hasBtn(r, 'Start duty'), 'rest day marked, Start duty offered');
   t2.event('leaveDay');
   ok(hasText(t2.root, 'Leave day') && hasBtn(t2.root, 'Start duty'), 'leave day marked');
+  // the shift's own rest day (Sunday 2026-12-06) is a rest day without any event
+  const t2b = boot();
+  t2b.W.date = '2026-12-06';
+  ok(hasText(t2b.open('duty'), 'Rest day'), 'the shift calendar marks Sunday as a rest day');
 
   // consent needed: its own act, no Start duty
   const t3 = boot();
@@ -216,38 +207,46 @@ check('dui_duty_001', 'Start duty sends duty_start and the status block shows on
   // a refused duty_start (consent withdrawn since the page was drawn) re-draws into the consent state, no crash
   const t4 = boot();
   r = t4.open('duty');
-  t4.W.dd.consent = false;
+  t4.W.setup.consent = false;
   click(btn(r, 'Start duty'));
-  ok(t4.log.some((c) => c.cmd === 'duty_start'), 'attempted');
-  ok(hasBtn(t4.root, 'Give consent'), 'refusal turns into the consent act');
+  ok(t4.cmdLog('duty_start').length === 1, 'attempted');
+  ok(hasBtn(t4.root, 'Give consent') && !t4.toasts.length, 'refusal turns into the consent act, no error toast');
 
   // location off while on duty: Turn on location (the act), duty keeps running
   const t5 = boot();
-  t5.open('duty'); click(btn(t5.root, 'Start duty'));
+  t5.startDuty();
   t5.event('locationOff');
   r = t5.root;
   ok(hasText(r, 'On duty') && hasText(r, 'Location is off') && hasBtn(r, 'Turn on location'), 'location off act');
   ok(hasBtn(r, 'End duty'), 'End duty stays reachable');
   click(btn(r, 'Turn on location'));
-  await settle(); await settle();
+  await settle();
   eq(t5.acts.filter((a) => a.act === 'ask_permission').map((a) => a.which), ['location'], 'permission act asked');
   eq(t5.cmdLog('permission_answer').map((c) => [c.which, c.allowed]), [['location', true]], 'answer sent');
   ok(!hasBtn(t5.root, 'Turn on location') && hasText(t5.root, 'Location is being recorded'), 'back to plain on duty');
+  // refused in the Android dialog: location stays off, and it says so
+  const t5b = boot();
+  t5b.startDuty(); t5b.event('locationOff');
+  t5b.ffi.proto.actAnswers.ask_permission = { ok: true, which: 'location', granted: false };
+  click(btn(t5b.root, 'Turn on location'));
+  await settle();
+  ok(hasBtn(t5b.root, 'Turn on location') && t5b.toasts.includes('Location stays off. You can turn it on any time.'), 'a refusal keeps the act and says so');
+  eq(t5b.cmdLog('permission_answer').length, 0, 'nothing sent for a refusal');
 
   // on past the cap: End duty with the plain reason
   const t6 = boot();
-  t6.open('duty'); click(btn(t6.root, 'Start duty')); t6.event('pastCap');
+  t6.startDuty(); t6.event('pastCap');
   ok(hasText(t6.root, 'open too long') && hasBtn(t6.root, 'End duty'), 'past cap state');
 
-  // unknown (not loaded): neutral, never a guessed off-duty, no act
-  const t7 = boot();
-  t7.event('neutral');
+  // unknown (before the pairing is done): neutral, never a guessed off-duty, no act
+  const t7 = boot({ state: 'waiting' });
   r = t7.open('duty');
   ok(hasText(r, 'Not known yet'), 'neutral line');
   ok(!hasText(r, 'Off duty') && !hasBtn(r, 'Start duty') && !hasBtn(r, 'End duty'), 'no guessed state');
   const t8 = boot();
-  t8.ctx.MD_FFI.query = () => { throw new Error('boom'); };
+  t8.ctx.MD_STUB_VIEWS.duty = () => { throw new Error('boom'); };
   ok(hasText(t8.open('duty'), 'Not known yet'), 'a failing view is neutral, not an error page');
+  eq(t8.ffi.query('shell').stage, 'live', 'the shell view still answers');
 
   // offline: the act is saved and says so
   const t9 = boot({ offline: true });
@@ -256,13 +255,14 @@ check('dui_duty_001', 'Start duty sends duty_start and the status block shows on
   ok(t9.toasts.includes('Saved · sends when online'), 'toast says saved: ' + JSON.stringify(t9.toasts));
   ok(hasText(t9.root, 'Saved · sends when online'), 'page keeps the saved line');
   ok(hasText(t9.root, 'On duty'), 'on duty even offline');
+  eq(t9.W.queued, 1, 'one act queued in the world');
 });
 
 /* ================================================================ dui_duty_002 */
 check('dui_duty_002', 'the task card shows the most urgent open item and +N more lists all; notices show the latest; the phone row shows only on evidence', async () => {
   const t = boot();
   let r = t.open('duty');
-  ok(hasText(r, 'Nothing to do now') && !/more/.test(textOf(r).replace(/Prototype only[\s\S]*/, '')), 'nothing to do, no +N more');
+  ok(hasText(r, 'Nothing to do now') && !hasBtn(r, '+1 more'), 'nothing to do, no +N more');
   click(btn(r, 'Start duty'));
   t.event('errand');
   r = t.root;
@@ -270,6 +270,7 @@ check('dui_duty_002', 'the task card shows the most urgent open item and +N more
   ok(hasText(r, 'New errand') && hasText(r, 'Pharmacy, Gulberg'), 'errand on the card');
   ok(!hasText(r, 'Take the odometer reading') && !hasText(r, 'Before trip'), 'only one item on the card');
   ok(hasBtn(r, '+2 more'), '+2 more: ' + buttons(r).map((b) => b.textContent.trim()).join('|'));
+  eq(t.W.badges.duty, 3, 'the Duty tab counts the three open items');
   click(btn(r, '+2 more'));
   r = t.root;
   ok(hasText(r, 'Before trip') && hasText(r, 'Take the odometer reading') && hasText(r, 'New errand'), 'the list holds all three');
@@ -289,24 +290,28 @@ check('dui_duty_002', 'the task card shows the most urgent open item and +N more
 
   // the page sorts by urgency whatever order the view lists them in
   const t2 = boot();
-  t2.open('duty'); click(btn(t2.root, 'Start duty'));
+  t2.startDuty();
   const orig = t2.ctx.MD_STUB_VIEWS.duty;
   t2.ctx.MD_STUB_VIEWS.duty = (W, p) => { const v = orig(W, p); v.tasks.reverse(); return v; };
   t2.MD.rerender();
-  ok(hasText(t2.root, 'Before trip') && !hasText(t2.root, 'Take the odometer reading'), 'reversed list: the checklist (urgency 4) beats the odometer (5)');
+  ok(hasText(t2.root, 'Take the odometer reading') && !hasText(t2.root, 'Before trip'), 'reversed list: the odometer reading (urgency 4, the first task after Start duty) beats the checklist (5)');
   ok(hasBtn(t2.root, '+1 more'), '+1 more');
+  // a tie keeps the view's own order
+  t2.ctx.MD_STUB_VIEWS.duty = (W, p) => { const v = orig(W, p); v.tasks.forEach((x) => { x.urgency = 1; }); return v; };
+  t2.MD.rerender();
+  ok(hasText(t2.root, 'Before trip'), 'equal urgency: first listed wins (the view listed the checklist first)');
 
   // notices: the newer replaces; none when empty
   const t3 = boot();
   let r3 = t3.open('duty');
   ok(!hasText(r3, 'Closure near School') && !hasText(r3, 'finding you'), 'no notice by default');
   r3 = t3.event('alert');
+  ok(t3.pushes.some((x) => x.includes('Closure near School')), 'the alert also comes as a banner');
   ok(hasText(r3, 'Closure near School') && hasText(r3, 'Until 19:30') && hasText(r3, 'pickup may be late'), 'alert with the until time');
   r3 = t3.event('finding');
   ok(hasText(r3, 'Your owner is finding you') && hasText(r3, '15 min') && !hasText(r3, 'Closure near School'), 'the finding notice replaces the alert (latest)');
   r3 = t3.event('findingEnd');
   ok(hasText(r3, 'Closure near School'), 'alert shows again when the finding ends');
-  // neither has an act: no button inside the notice
   ok(!buttons(r3).some((b) => /Closure|finding/.test(b.textContent)), 'no act on a notice');
 
   // phone row only on evidence
@@ -318,12 +323,14 @@ check('dui_duty_002', 'the task card shows the most urgent open item and +N more
   await settle();
   eq(t4.acts.map((a) => a.act), ['open_vendor_battery'], 'one tap to the vendor screen');
   ok(!hasText(t4.event('vendorClear'), 'stopped duty'), 'row gone without evidence');
+  // the prototype strip lists the events that make every state appear
+  ok(t4.ctx.MD_DUTY_PROTO.kinds.includes('errand') && t4.ctx.MD_DUTY_PROTO.kinds.includes('faceFail'), 'events for the walk-through');
 });
 
 /* ================================================================ dui_duty_003 */
-check('dui_duty_003', 'the errand page offers exactly one primary act per state, requested to closed, and sends errand_step with the next state (also trip and face check sequences)', async () => {
+check('dui_duty_003', 'the errand page offers exactly one primary act per state, requested to closed, and sends errand_step with the next state (also the trip and face check sequences)', async () => {
   const t = boot();
-  t.open('duty'); click(btn(t.root, 'Start duty'));
+  t.startDuty();
   t.event('errand');
   let r = t.open('errand', { id: t.dd().errand.id });
   const sequence = [
@@ -336,6 +343,7 @@ check('dui_duty_003', 'the errand page offers exactly one primary act per state,
     eq(t.dd().errand.state, state, 'state before');
     eq(primaries(r).length, 1, 'exactly one primary in ' + state);
     eq(primaries(r)[0].textContent.trim(), label, 'primary label in ' + state);
+    ok(find(r, (e) => /\bmd-d-dot\b/.test(e.className)).length === 5, 'five step dots');
     if (state === 'requested') ok(hasBtn(r, 'Can’t do it'), 'Can’t do it offered when requested');
     if (state === 'at_place') ok(hasBtn(r, 'Waiting'), 'Waiting offered at the place');
     const before = t.cmdLog('errand_step').length;
@@ -351,8 +359,8 @@ check('dui_duty_003', 'the errand page offers exactly one primary act per state,
 
   // waiting then done
   const w = boot();
-  w.open('duty'); click(btn(w.root, 'Start duty')); w.event('errand');
-  r = w.open('errand', {});
+  w.startDuty(); w.event('errand');
+  w.open('errand', {});
   for (let i = 0; i < 3; i++) click(primaries(w.root)[0]);
   eq(w.dd().errand.state, 'at_place', 'at the place');
   click(btn(w.root, 'Waiting'));
@@ -366,7 +374,7 @@ check('dui_duty_003', 'the errand page offers exactly one primary act per state,
 
   // Can't do it: fixed reasons, no free text, closed text names it
   const a = boot();
-  a.open('duty'); click(btn(a.root, 'Start duty')); a.event('errand');
+  a.startDuty(); a.event('errand');
   r = a.open('errand', {});
   click(btn(r, 'Can’t do it'));
   r = a.root;
@@ -379,30 +387,40 @@ check('dui_duty_003', 'the errand page offers exactly one primary act per state,
   ok(hasText(a.root, 'could not do this errand'), 'text names abandoned');
   // cancelled by the owner
   const c = boot();
-  c.open('duty'); click(btn(c.root, 'Start duty')); c.event('errand');
+  c.startDuty(); c.event('errand');
   c.dd().errand.state = 'cancelled';
   r = c.open('errand', {});
   eq(primaries(r).length, 0, 'cancelled: no primary');
   ok(hasText(r, 'cancelled'), 'text names cancelled');
   // the backend refuses a skipped step
   const s = boot();
-  s.open('duty'); click(btn(s.root, 'Start duty')); s.event('errand');
-  eq(s.ctx.MD_FFI.handle({ cmd: 'errand_step', id: s.dd().errand.id, to: 'done' }).error, 'bad_transition', 'skipping states is refused');
+  s.startDuty(); s.event('errand');
+  eq(s.ffi.handle({ cmd: 'errand_step', id: s.dd().errand.id, to: 'done' }).error, 'bad_transition', 'skipping states is refused');
   // no errand: a neutral empty page, not an error
-  const n = boot();
-  ok(hasText(n.open('errand', {}), 'No errand right now'), 'no errand page');
+  ok(hasText(boot().open('errand', {}), 'No errand right now'), 'no errand page');
+  // Directions on the way
+  const d = boot();
+  d.startDuty(); d.event('errand'); d.open('errand', {});
+  click(primaries(d.root)[0]);
+  click(btn(d.root, 'Directions'));
+  await settle();
+  const maps = d.acts.filter((x) => x.act === 'open_maps');
+  eq(maps.length, 1, 'Directions goes through the maps act');
+  ok(typeof maps[0].lat === 'number' && typeof maps[0].lng === 'number', 'with the place coordinates');
 
   // trip: prompt -> running -> arrived; parking photo optional; save place pending; far arrival warns, never blocks
   const tr = boot();
-  tr.open('duty'); click(btn(tr.root, 'Start duty'));
+  tr.startDuty();
   ok(hasText(tr.open('trip', {}), 'No trip right now'), 'no trip yet');
   r = tr.event('trip');
+  ok(tr.pushes.some((x) => x.includes('Start a trip?')), 'the banner of the video: Leaving Home / Start a trip?');
   ok(hasText(r, 'Leaving') && hasText(r, 'Start a trip?') && hasBtn(r, 'Start trip') && hasBtn(r, 'Not a trip'), 'trip prompt');
   eq(primaries(r).length, 1, 'one primary on the prompt');
   click(btn(r, 'Start trip'));
   eq(tr.cmdLog('trip_answer').map((x) => x.answer), ['start'], 'trip_answer start');
   r = tr.root;
   ok(hasText(r, 'Home → School') && hasText(r, 'Driving') && hasBtn(r, 'Directions'), 'running trip with the route');
+  ok(find(r, (e) => /\bmd-d-map\b/.test(e.className)).length === 1, 'the map block');
   click(btn(r, 'Directions'));
   await settle();
   eq(tr.acts.filter((x) => x.act === 'open_maps').length, 1, 'Directions goes through the maps act');
@@ -411,44 +429,45 @@ check('dui_duty_003', 'the errand page offers exactly one primary act per state,
   ok(hasText(r, 'far from the place') && hasText(r, 'nothing is blocked'), 'warning, never a block');
   ok(hasBtn(r, 'Add a parking photo') && hasBtn(r, 'Save this place'), 'both optional acts offered');
   click(btn(r, 'Add a parking photo'));
-  await settle(); await settle();
+  await settle();
   eq(tr.cmdLog('parking_photo').length, 1, 'parking_photo sent');
   ok(hasText(tr.root, 'Parking photo saved'), 'parking saved');
   click(btn(tr.root, 'Save this place'));
   eq(tr.cmdLog('place_add').length, 1, 'place_add sent');
   ok(hasText(tr.root, 'your owner reviews new places') && !hasBtn(tr.root, 'Save this place'), 'pending review');
   const nt = boot();
-  nt.open('duty'); click(btn(nt.root, 'Start duty')); nt.event('trip');
+  nt.startDuty(); nt.event('trip');
   click(btn(nt.open('trip', {}), 'Not a trip'));
   eq(nt.visited[nt.visited.length - 1], 'duty', 'Not a trip goes back to duty');
   ok(nt.dd().trip === null, 'trip dropped');
 
   // face check: pass, try again, locked (never blocks)
   const f = boot();
-  f.open('duty'); click(btn(f.root, 'Start duty')); f.event('face');
+  f.startDuty(); f.event('face');
   r = f.open('face-check', {});
   ok(hasBtn(r, 'Start') && /Turn your head|Blink|Look up/.test(textOf(r)), 'moves shown before the start');
   click(btn(r, 'Start'));
-  await settle(); await settle();
+  await settle();
   eq(f.acts.filter((x) => x.act === 'face_frames').length, 1, 'frames act');
   eq(f.cmdLog('face_check').length, 1, 'face_check sent');
   ok(hasText(f.root, 'Verified'), 'verified');
   const f2 = boot();
-  f2.open('duty'); click(btn(f2.root, 'Start duty')); f2.event('faceFail');
+  f2.startDuty(); f2.event('faceFail');
   click(btn(f2.open('face-check', {}), 'Start'));
-  await settle(); await settle();
+  await settle();
   ok(hasText(f2.root, 'Try again') && hasText(f2.root, '2 tries left'), 'try again with the tries left');
-  f2.event('faceFail');
-  for (let i = 0; i < 2; i++) { click(btn(f2.root, 'Try again')); await settle(); await settle(); f2.event('faceFail'); }
+  for (let i = 0; i < 2; i++) { f2.event('faceFail'); click(btn(f2.root, 'Try again')); await settle(); }
   ok(hasText(f2.root, 'Your owner has been told') && hasText(f2.root, 'keep working'), 'locked: owner told, never blocks');
+  ok(!hasBtn(f2.root, 'Try again') && hasBtn(f2.root, 'Back to duty'), 'no further tries; back to duty is offered');
 });
 
 /* ================================================================ dui_duty_004 */
 check('dui_duty_004', 'fuel Confirm is refused while a photo is missing and accepted with an empty figure (odometer the same); a duplicate asks Confirm anyway', async () => {
   const t = boot();
-  t.open('duty'); click(btn(t.root, 'Start duty'));
+  t.startDuty();
   let r = t.open('fuel', {});
   ok(hasText(r, 'Pump display') && hasText(r, 'Odometer') && hasText(r, 'Receipt'), 'three shots');
+  ok(find(r, (e) => /\bmd-d-tile\b/.test(e.className)).length === 3, 'three photo tiles');
   ok(hasText(r, 'Confirm · from the photos'), 'figures section');
   eq(primaries(r).length, 1, 'one primary: the next photo');
   ok(/Take photo · Pump display\s*\(1 of 3\)/.test(primaries(r)[0].textContent), 'next photo named: ' + primaries(r)[0].textContent);
@@ -457,18 +476,19 @@ check('dui_duty_004', 'fuel Confirm is refused while a photo is missing and acce
   eq(t.cmdLog('fuel_record').length, 0, 'refused: nothing sent');
   r = t.root;
   ok(hasText(r, 'Photo missing') && hasText(r, 'Pump display, Odometer, Receipt'), 'names the missing photos');
-  // pump photo reads the litres; still refused with two missing
+  // pump photo reads the litres and the price; still refused with two missing
   click(primaries(r)[0]);
-  await settle(); await settle();
+  await settle();
   r = t.root;
-  eq(input(r, 'dd-fig-litres').value, '28.4', 'litres read from the pump photo');
+  eq([input(r, 'dd-fig-litres').value, input(r, 'dd-fig-price').value], ['28.4', '290'], 'litres and price read from the pump photo');
   ok(hasText(r, 'Read from the Pump display photo'), 'says where the figure came from');
   click(btn(r, 'Confirm'));
   eq(t.cmdLog('fuel_record').length, 0, 'still refused with photos missing');
-  ok(hasText(t.root, 'Odometer, Receipt') && !/Photo missing[\s\S]*Pump display,/.test(textOf(t.root).slice(textOf(t.root).indexOf('Photo missing'))), 'only the missing ones named');
-  // take the other two by tapping their rows (retake path is the same act)
-  click(row(t.root, 'Odometer')); await settle(); await settle();
-  click(row(t.root, 'Receipt')); await settle(); await settle();
+  const alertText = textOf(find(t.root, (e) => e.attrs.role === 'alert')[0]);
+  ok(alertText.includes('Odometer, Receipt') && !alertText.includes('Pump display'), 'only the missing ones named: ' + alertText);
+  // take the other two by tapping their tiles (retake is the same act)
+  click(tile(t.root, 'Odometer')); await settle();
+  click(tile(t.root, 'Receipt')); await settle();
   r = t.root;
   eq(t.acts.filter((a) => a.act === 'photo').map((a) => a.kind), ['pump', 'odometer', 'receipt'], 'camera acts, in order');
   ok(t.acts.filter((a) => a.act === 'photo').every((a) => typeof a.guide === 'string' && a.guide.length > 3), 'each photo has a guide');
@@ -490,46 +510,56 @@ check('dui_duty_004', 'fuel Confirm is refused while a photo is missing and acce
   click(btn(r, 'Back to duty'));
   eq(t.visited[t.visited.length - 1], 'duty', 'back to duty');
 
-  // a second fill, all figures typed, same as before: duplicate warning, Confirm anyway
-  r = t.open('fuel', {});
-  for (const k of ['pump', 'odometer', 'receipt']) { click(row(t.root, { pump: 'Pump display', odometer: 'Odometer', receipt: 'Receipt' }[k])); await settle(); await settle(); }
-  click(btn(t.root, 'Confirm'));
-  eq(t.cmdLog('fuel_record').length, 2, 'second fill saved (first with figures)');
-  click(btn(t.root, 'Back to duty'));
+  // a second fill with every figure and the full tank turned off
   t.open('fuel', {});
-  for (const k of ['Pump display', 'Odometer', 'Receipt']) { click(row(t.root, k)); await settle(); await settle(); }
+  for (const k of ['Pump display', 'Odometer', 'Receipt']) { click(tile(t.root, k)); await settle(); }
+  click(find(t.root, (e) => e.tag === 'button' && e.attrs.role === 'switch')[0]);
+  ok(find(t.root, (e) => e.attrs.role === 'switch')[0].attrs['aria-checked'] === 'false', 'full tank switch turned off');
+  click(btn(t.root, 'Confirm'));
+  eq(t.cmdLog('fuel_record').length, 2, 'second fill saved');
+  eq(t.cmdLog('fuel_record')[1].full, false, 'full tank off sent');
+  click(btn(t.root, 'Back to duty'));
+  // the same figures again: duplicate warning, Confirm anyway
+  t.open('fuel', {});
+  for (const k of ['Pump display', 'Odometer', 'Receipt']) { click(tile(t.root, k)); await settle(); }
   click(btn(t.root, 'Confirm'));
   eq(t.cmdLog('fuel_record').length, 3, 'third attempt reached the backend');
   r = t.root;
   ok(hasText(r, 'looks like a fill you already recorded') && hasBtn(r, 'Confirm anyway'), 'duplicate asks');
-  ok(t.dd().fuelLast !== undefined, 'state kept');
   click(btn(r, 'Confirm anyway'));
-  const last = t.cmdLog('fuel_record').pop();
-  eq(last.confirmDuplicate, true, 'confirmed anyway');
+  eq(t.cmdLog('fuel_record').pop().confirmDuplicate, true, 'confirmed anyway');
   ok(hasText(t.root, 'Recorded'), 'recorded after Confirm anyway');
 
-  // a refused photo (camera cancelled) leaves the page as it was
+  // a cancelled camera leaves the page as it was
   const c = boot();
-  c.ctx.MD_DUTY_ACTS.answer = () => ({ ok: false, cancelled: true });
+  c.ffi.proto.actAnswers.photo = { ok: false, cancelled: true };
   c.open('fuel', {});
-  click(primaries(c.root)[0]); await settle(); await settle();
+  click(primaries(c.root)[0]); await settle();
   ok(hasText(c.root, 'Not taken yet') && c.toasts.length === 0, 'cancelled camera: nothing changes, no error');
+  // an unreadable photo: figure left to type, caption says so
+  const u = boot();
+  u.ffi.proto.actAnswers.photo = (a) => ({ ok: true, kind: a.kind, uri: 'sample://photo/' + a.kind, hash: 'h', read: null });
+  u.open('fuel', {});
+  click(primaries(u.root)[0]); await settle();
+  ok(hasText(u.root, 'Not read. Type it or leave it empty.') && input(u.root, 'dd-fig-litres').value === '', 'nothing read: caption and an empty field');
 
   // offline: saved and says so
   const o = boot({ offline: true });
   o.open('fuel', {});
-  for (const k of ['Pump display', 'Odometer', 'Receipt']) { click(row(o.root, k)); await settle(); await settle(); }
+  for (const k of ['Pump display', 'Odometer', 'Receipt']) { click(tile(o.root, k)); await settle(); }
   click(btn(o.root, 'Confirm'));
   ok(hasText(o.root, 'Saved · sends when online'), 'offline fill is saved and says so');
 
   // odometer reading: one shot, same rules
   const od = boot();
-  od.open('duty'); click(btn(od.root, 'Start duty'));
+  od.startDuty();
   r = od.open('fuel', { mode: 'odometer', when: 'start' });
-  ok(hasText(r, 'Odometer') && !hasText(r, 'Pump display') && !hasText(r, 'Full tank'), 'odometer mode has one shot and no tank');
+  ok(find(r, (e) => /\bmd-d-tile\b/.test(e.className)).length === 1 && !hasText(r, 'Pump display') && !hasText(r, 'Full tank'), 'odometer mode has one shot and no tank');
+  ok(hasText(r, 'Last reading: 48,617 km'), 'the last reading shown');
   click(btn(r, 'Confirm'));
   eq(od.cmdLog('odometer_record').length, 0, 'odometer refused without its photo');
-  click(primaries(od.root)[0]); await settle(); await settle();
+  click(primaries(od.root)[0]); await settle();
+  eq(input(od.root, 'dd-fig-odometerKm').value, '48617', 'the reading comes from the photo');
   typeInto(input(od.root, 'dd-fig-odometerKm'), '');
   click(btn(od.root, 'Confirm'));
   eq(od.cmdLog('odometer_record').map((c) => [c.when, c.km]), [['start', null]], 'odometer accepted with the figure empty');
@@ -540,7 +570,7 @@ check('dui_duty_004', 'fuel Confirm is refused while a photo is missing and acce
 /* ================================================================ dui_duty_005 */
 check('dui_duty_005', 'checklist Finish with a pending step sends checklist_finish and shows done with gaps; Emergency is absent off duty and works on duty', async () => {
   const t = boot();
-  t.open('duty'); click(btn(t.root, 'Start duty'));
+  t.startDuty();
   let r = t.open('checklist', {});
   ok(hasText(r, 'Step 1 of 4') && hasText(r, 'Tyres look fine'), 'first step');
   ok(hasBtn(r, 'Finish'), 'Finish is there from the first step');
@@ -557,12 +587,12 @@ check('dui_duty_005', 'checklist Finish with a pending step sends checklist_fini
   ok(hasText(r, 'Finished with gaps'), 'shows done with gaps');
   ok(hasText(r, 'Fuel is enough') && hasText(r, 'Odometer') && hasText(r, 'Dashboard photo') && !hasText(r, 'Tyres look fine'), 'the gaps are listed, the answered one is not');
   eq(t.dd().checklist.state, 'done_with_gaps', 'state in the record');
-  ok(hasText(t.open('duty'), 'Nothing to do now') || hasText(t.root, 'odometer'), 'duty still draws after the checklist is closed');
-  ok(!hasBtn(t.root, 'Finish'), 'no stale Finish on the duty page');
+  ok(!hasBtn(r, 'Finish'), 'no stale Finish');
+  ok(hasText(t.open('duty'), 'Take the odometer reading'), 'the duty card moves on to the next open item');
 
   // every step answered: plain done; each input type
   const u = boot();
-  u.open('duty'); click(btn(u.root, 'Start duty'));
+  u.startDuty();
   r = u.open('checklist', {});
   click(btn(r, 'Yes')); r = u.root;
   click(btn(r, 'Enough')); r = u.root;
@@ -573,18 +603,18 @@ check('dui_duty_005', 'checklist Finish with a pending step sends checklist_fini
   typeInto(input(u.root, 'dd-step-s3'), '48,617');
   click(btn(u.root, 'Save'));
   eq(u.cmdLog('checklist_answer')[2].answer, 48617, 'number answer parsed');
-  click(primaries(u.root)[0]); await settle(); await settle();
+  click(primaries(u.root)[0]); await settle();
   const a4 = u.cmdLog('checklist_answer')[3];
   eq([a4.stepId, typeof a4.photoId], ['s4', 'string'], 'photo answer carries the photo');
   r = u.root;
-  ok(hasText(r, 'Every step is answered') || hasText(r, 'Finished'), 'all answered');
+  ok(hasText(r, 'Every step is answered'), 'all answered');
   eq(primaries(r).length, 1, 'Finish is the primary once everything is answered');
   click(btn(r, 'Finish'));
   ok(hasText(u.root, 'Finished') && !hasText(u.root, 'with gaps'), 'plain done');
   eq(u.dd().checklist.state, 'done', 'done in the record');
   // skipping moves on and leaves the step open
   const k = boot();
-  k.open('duty'); click(btn(k.root, 'Start duty'));
+  k.startDuty();
   r = k.open('checklist', {});
   click(btn(r, 'Skip this step'));
   ok(hasText(k.root, 'Step 2 of 4'), 'skip moves on');
@@ -594,61 +624,61 @@ check('dui_duty_005', 'checklist Finish with a pending step sends checklist_fini
 
   // Emergency: absent off duty, in the top bar on duty
   const e = boot();
-  r = e.open('duty');
-  eq(e.topAct().children.length, 0, 'no Emergency in the top bar off duty');
+  e.open('duty');
+  eq(e.topAction().children.length, 0, 'no Emergency in the top bar off duty');
   r = e.open('emergency', {});
   ok(!hasBtn(r, 'Accident') && !hasBtn(r, 'Breakdown'), 'no emergency kinds off duty');
   ok(hasBtn(r, 'Call owner'), 'Call owner still works');
-  eq(e.ctx.MD_FFI.handle({ cmd: 'emergency', kind: 'other' }).error, 'not_on_duty', 'the backend refuses it off duty too');
+  eq(e.ffi.handle({ cmd: 'emergency', kind: 'other' }).error, 'not_on_duty', 'the backend refuses it off duty too');
   eq(e.cmdLog('emergency').length, 1, 'only that probe');
-  e.open('duty'); click(btn(e.root, 'Start duty'));
-  eq(e.topAct().children.length, 1, 'Emergency in the top bar on duty');
-  click(e.topAct().children[0].tag === 'button' ? e.topAct().children[0] : find(e.topAct(), (x) => x.tag === 'button')[0]);
+  e.startDuty();
+  eq(e.topAction().children.length, 1, 'Emergency in the top bar on duty');
+  click(btn(e.topAction(), 'Emergency'));
   eq(e.visited[e.visited.length - 1], 'emergency', 'the button opens the emergency page');
   r = e.root;
   ok(hasText(r, 'What happened?') && hasBtn(r, 'Accident') && hasBtn(r, 'Breakdown') && hasBtn(r, 'Other'), 'three kinds');
   eq(primaries(r).length, 0, 'the three are equal, none is a quiet primary');
-  eq(e.topAct().children.length, 0, 'no second Emergency button on the emergency page');
-  click(btn(r, 'Breakdown'));
+  eq(e.topAction().children.length, 0, 'no second Emergency button on the emergency page');
+  // the same button is on every other page of the Duty top bar, on duty
+  for (const id of ['trip', 'errand', 'fuel', 'checklist', 'face-check']) {
+    e.open(id, {});
+    eq(e.topAction().children.length, 1, 'Emergency in the top bar of ' + id);
+  }
+  e.open('emergency', {});
+  click(btn(e.root, 'Breakdown'));
   eq(e.cmdLog('emergency').pop(), { cmd: 'emergency', kind: 'breakdown' }, 'emergency sent with its kind');
   r = e.root;
-  ok(hasText(r, 'Your owner has been told') && hasText(r, 'Time and position were sent') && hasBtn(r, 'Call owner'), 'result and Call owner');
+  ok(hasText(r, 'Your owner has been told') && hasText(r, 'Time and position were sent') && hasText(r, 'Breakdown') && hasBtn(r, 'Call owner'), 'result and Call owner');
   click(btn(r, 'Call owner'));
   await settle();
   eq(e.acts.filter((x) => x.act === 'call_owner').length, 1, 'Call owner is the dialer act');
+  eq(e.ffi.calls.length, 1, 'the stub placed the call');
+  // back from the emergency page returns to duty
+  e.MD.back();
+  ok(hasBtn(e.root, 'End duty'), 'back leads to the duty page');
   // no internet: saved on the phone, the call still works
   const q = boot({ offline: true });
-  q.open('duty'); click(btn(q.root, 'Start duty'));
+  q.startDuty();
   q.open('emergency', {});
   click(btn(q.root, 'Accident'));
   r = q.root;
   ok(hasText(r, 'Saved on your phone') && hasText(r, 'Saved · sends when online') && hasBtn(r, 'Call owner'), 'offline emergency saved, call offered');
   ok(!hasText(r, 'Your owner has been told'), 'does not claim it was sent');
-  // banners for the phone's own events (shell MD.push)
-  const bn = boot();
-  bn.event('errand'); bn.event('trip'); bn.event('alert');
-  eq(bn.pushes.length, 3, 'three banners');
-  ok(bn.pushes[0].includes('New errand') && bn.pushes[1].includes('Start a trip?') && bn.pushes[2].includes('Closure near School'), 'banner texts: ' + bn.pushes.join(' | '));
-  // a shell without the top-bar slot: the button leads the page, on duty only
-  const ns = boot({ noSlot: true });
-  ok(!hasBtn(ns.open('duty'), 'Emergency'), 'no Emergency off duty (no slot)');
-  click(btn(ns.root, 'Start duty'));
-  ok(hasBtn(ns.root, 'Emergency'), 'Emergency leads the page when the shell has no top-bar slot');
-  ok(!hasBtn(ns.open('emergency', {}), 'Emergency'), 'not on the emergency page itself');
-  // the Emergency button is cleared when another page takes over (the shell clears it via the page marker)
-  ok(e.root.getAttribute('data-dd') === '1', 'every page of the piece carries the marker the top-bar watcher looks for');
 
-  // Urdu: every string has both languages, and every page draws right-to-left text without leftovers
+  // every page of the piece carries the page marker; strings have both languages
+  eq(e.root.getAttribute('data-dd'), '1', 'page marker');
   const S = e.MD.dutyStrings;
   const bad = Object.keys(S).filter((k) => !S[k] || !S[k].en || !S[k].ur || S[k].en === S[k].ur);
   eq(bad, [], 'strings with a missing or untranslated Urdu draft');
+  // Urdu: every page draws, in Urdu, with no English leftover in the acts
   e.MD.lang = 'ur';
   const ur = e.open('duty');
   ok(/[؀-ۿ]/.test(textOf(ur)) && !hasText(ur, 'Start duty') && !hasText(ur, 'End duty'), 'Urdu duty page');
   for (const id of ['trip', 'errand', 'fuel', 'checklist', 'face-check', 'emergency']) {
-    const root = e.open(id, id === 'fuel' ? {} : {});
+    const root = e.open(id, {});
     ok(root && /[؀-ۿ]/.test(textOf(root)), 'Urdu text on ' + id);
   }
+  e.MD.lang = 'en';
 });
 
 await Promise.all(pending);

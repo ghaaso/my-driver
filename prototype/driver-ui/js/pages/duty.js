@@ -1,15 +1,16 @@
 /* My Driver driver-UI prototype: Duty tab pages (piece "duty").
    Pages: duty, trip, errand, fuel, checklist, face-check, emergency.
-   Classic script, globals only; no styles of its own (owner tokens, base.css and components).
-   Reads the views of data/stand-in-duty.js (shapes in its header) through MD_FFI.query and sends
-   commands through MD_FFI.handle (K-D1, K-D2). Device acts (camera, maps, dialer, permission) go
-   through the K-D3 channel: MD.act(spec), MD_FFI.act(spec) or MDNative.act(json) with the answer in
-   MD_actDone(id, json); without any of them the stand-in sample answers after 300 ms.
-   Urdu text is a draft. */
+   Classic script, globals only. Builds against the shell's MD API (registerPage with an optional
+   action() for the top bar, go, rerender, toast, push, act, ui, fmt) and the md-d-* pieces of
+   css/driver.css; it owns no CSS. Reads the views of data/stand-in-duty.js (shapes in its header)
+   through MD_FFI.query and sends commands through MD_FFI.handle (K-D1, K-D2). Device acts (camera,
+   maps, dialer, permission) go through MD.act (K-D3) and answer {ok, ...}; a refused or cancelled
+   act changes nothing. Urdu text is a draft. */
 (function () {
   'use strict';
 
   var MD = window.MD;
+  if (!MD || !MD.registerPage) return;
   var h = MD.h;
 
   function T(en, ur) { return { en: en, ur: ur }; }
@@ -27,6 +28,7 @@
     shift: T('Shift', 'شفٹ'),
     off: T('Off duty', 'ڈیوٹی پر نہیں'),
     on: T('On duty', 'ڈیوٹی پر'),
+    notifTitle: T('My Driver · On duty', 'My Driver · ڈیوٹی پر'),
     restDay: T('Rest day', 'چھٹی کا دن'),
     leaveDay: T('Leave day', 'رخصت کا دن'),
     restNote: T('Today is your rest day. If you start duty, it is recorded as a rest day worked.', 'آج آپ کی چھٹی ہے۔ ڈیوٹی شروع کریں گے تو یہ چھٹی کے دن کام کے طور پر درج ہوگا۔'),
@@ -48,7 +50,6 @@
     neutralTitle: T('Duty', 'ڈیوٹی'),
     neutralBody: T('Your phone has not loaded your duty yet. Nothing is wrong; it shows here when it is ready.', 'آپ کے فون نے ابھی ڈیوٹی لوڈ نہیں کی۔ کوئی خرابی نہیں؛ تیار ہوتے ہی یہاں نظر آئے گی۔'),
     notKnown: T('Not known yet', 'ابھی معلوم نہیں'),
-    today: T('Today', 'آج'),
     hours: T('Hours', 'گھنٹے'),
     distance: T('Distance', 'فاصلہ'),
     hShort: T('h', 'گھ'),
@@ -73,7 +74,6 @@
     startTripBtn: T('Start trip', 'سفر شروع کریں'),
     notATrip: T('Not a trip', 'یہ سفر نہیں'),
     driving: T('Driving', 'گاڑی چل رہی ہے'),
-    tripRunning: T('Trip running', 'سفر جاری ہے'),
     directions: T('Directions', 'راستہ'),
     arrived: T('Arrived', 'پہنچ گئے'),
     parkPhoto: T('Add a parking photo', 'پارکنگ کی تصویر لگائیں'),
@@ -94,6 +94,7 @@
     errandAtPlace: T('At the place', 'جگہ پر'),
     errandWaiting: T('Waiting', 'انتظار'),
     errandDone: T('Done', 'مکمل'),
+    stepWord: T('Step', 'مرحلہ'),
     accept: T('Accept', 'قبول کریں'),
     onMyWay: T('On my way', 'میں راستے میں ہوں'),
     iArrived: T('I have arrived', 'میں پہنچ گیا'),
@@ -110,6 +111,7 @@
     closedDone: T('This errand is finished. Thank you.', 'یہ کام مکمل ہو گیا۔ شکریہ۔'),
     closedAbandoned: T('You told your owner you could not do this errand.', 'آپ نے مالک کو بتایا کہ آپ یہ کام نہیں کر سکتے۔'),
     closedCancelled: T('Your owner cancelled this errand. Nothing more to do.', 'آپ کے مالک نے یہ کام منسوخ کر دیا۔ مزید کچھ کرنا نہیں۔'),
+    cancelledTitle: T('Cancelled', 'منسوخ'),
     noErrand: T('No errand right now', 'ابھی کوئی کام نہیں'),
     noErrandBody: T('A new errand from your owner shows here.', 'مالک کا نیا کام یہاں نظر آئے گا۔'),
     /* fuel and odometer */
@@ -121,7 +123,6 @@
     guideOdo: T('Show all the digits of the odometer', 'اوڈومیٹر کے سارے ہندسے دکھائیں'),
     guideReceipt: T('Lay the receipt flat and fill the frame', 'رسید سیدھی رکھ کر فریم بھر لیں'),
     takePhoto: T('Take photo', 'تصویر لیں'),
-    takeNext: T('Take photo', 'تصویر لیں'),
     photoOf: T('of', 'از'),
     taken: T('Taken', 'لے لی'),
     notTaken: T('Not taken yet', 'ابھی نہیں لی'),
@@ -165,7 +166,6 @@
     allAnswered: T('Every step is answered.', 'ہر مرحلے کا جواب دیا گیا۔'),
     noChecklist: T('No checklist right now', 'ابھی کوئی چیک لسٹ نہیں'),
     noChecklistBody: T('A checklist your owner set shows here when it is due.', 'مالک کی مقرر کردہ چیک لسٹ وقت پر یہاں آئے گی۔'),
-    checklistGuide: T('Take the photo', 'تصویر لیں'),
     /* face check */
     faceIntro: T('Look at the camera and follow the moves.', 'کیمرے کی طرف دیکھیں اور حرکات کریں۔'),
     faceStart: T('Start', 'شروع کریں'),
@@ -219,7 +219,6 @@
     return res;
   }
   function fail(res) { MD.toast(S.couldNot); return res; }
-
   function rerender() { if (typeof MD.rerender === 'function') MD.rerender(); }
   function go(g) { if (g && g[0]) MD.go(g[0], g[1] || {}); }
 
@@ -234,10 +233,12 @@
     var n = parseFloat(t);
     return isNaN(n) || !isFinite(n) ? null : n;
   }
+  function lineOf(parts) {
+    return parts.filter(function (x) { return x != null && x !== ''; }).map(function (x) { return typeof x === 'object' ? txt(x) : String(x); }).join(' · ');
+  }
 
   function page(kids) {
     var root = h('div', { 'data-dd': '1' });
-    if (inlineEmergency) { root.appendChild(inlineEmergency); inlineEmergency = null; }
     MD.append(root, kids);
     return root;
   }
@@ -245,84 +246,47 @@
   function savedLine(v) { return v && v.queued ? ui().statusMark('neutral', S.savedOffline) : null; }
   function backBtn() { return ui().button({ label: S.backToDuty, kind: 'tertiary', full: true, onTap: function () { MD.go('duty'); } }); }
   function emptyPage(title, body, withBack) {
-    var box = ui().emptyState({ title: title, body: body });
-    var kids = [box];
+    var kids = [ui().emptyState({ title: title, body: body })];
     if (withBack) kids.push(backBtn());
     return page(kids);
   }
-
-  /* ---- device acts (K-D3) */
-  var PEND = window.MD_ACT_PENDING = window.MD_ACT_PENDING || {};
-  if (typeof window.MD_actDone !== 'function') {
-    window.MD_actDone = function (id, json) {
-      var f = PEND[id]; delete PEND[id];
-      var r = null;
-      try { r = typeof json === 'string' ? JSON.parse(json) : json; } catch (e) { r = null; }
-      if (f) f(r);
-    };
+  /* a finished screen: one big mark, a headline, one line (driver.css md-d-hero) */
+  function hero(title, body) {
+    return h('div', { class: 'md-d-hero' }, [
+      h('span', { class: 'md-tone-ok' }, [MD.icon('tick')]),
+      h('div', { class: 'md-d-hero__title' }, title),
+      body != null ? h('div', { class: 'md-d-hero__body' }, body) : null
+    ]);
   }
+  function kv(label, value) { return h('div', { class: 'md-d-kv__line' }, [h('span', null, label), h('span', null, [h('bdi', null, value)])]); }
+
+  /* device act (K-D3): resolves {ok, ...}; never rejects */
   function act(spec) {
     return new Promise(function (resolve) {
-      var done = false;
-      function fin(r) { if (done) return; done = true; resolve(r && typeof r === 'object' ? r : { ok: false, error: 'no_answer' }); }
-      function bad() { fin({ ok: false, error: 'act_failed' }); }
+      function fin(r) { resolve(r && typeof r === 'object' ? r : { ok: false, error: 'no_answer' }); }
       try {
-        if (typeof MD.act === 'function') { Promise.resolve(MD.act(spec)).then(fin, bad); return; }
-        var f = ffi();
-        if (f && typeof f.act === 'function') { Promise.resolve(f.act(spec)).then(fin, bad); return; }
-        var n = window.MDNative;
-        if (n && typeof n.act === 'function') {
-          var id = n.act(JSON.stringify(spec));
-          PEND[id] = fin;
-          return;
-        }
-        var sim = window.MD_DUTY_ACTS;
-        if (sim && typeof sim.answer === 'function') { setTimeout(function () { fin(sim.answer(spec)); }, 300); return; }
+        if (typeof MD.act === 'function') { Promise.resolve(MD.act(spec)).then(fin, function () { fin({ ok: false, error: 'act_failed' }); }); return; }
       } catch (e) { /* fall through */ }
       fin({ ok: false, error: 'no_device' });
     });
   }
-  function simNote(r) { if (r && r.simulated && MD.toast) MD.toast({ text: { en: 'Done (simulated on this prototype)', ur: 'ہو گیا (پروٹوٹائپ میں نقل)' } }); }
+  function photoIdOf(r) { return r && (r.photoId || r.uri || r.hash) || null; }
   function openAct(spec) {
     return act(spec).then(function (r) {
-      if (r && r.ok) simNote(r); else MD.toast(S.couldNotOpen);
+      if (!r || !r.ok) MD.toast(S.couldNotOpen);
       return r;
     });
   }
   function callOwner() { return openAct({ act: 'call_owner' }); }
 
-  /* ---- Emergency in the top bar, on duty only */
-  var watching = false;
-  var inlineEmergency = null;   // used only when the shell has no top-bar slot: the button then leads the page
-  function slot() { return document.getElementById ? document.getElementById('md-topbar-act') : null; }
-  function clearSlot() { var s = slot(); if (s) s.textContent = ''; }
-  function watchMain() {
-    if (watching || typeof MutationObserver === 'undefined') return;
-    var main = document.getElementById('md-main');
-    if (!main) return;
-    watching = true;
-    new MutationObserver(function () {
-      var r = main.children && main.children[0];
-      if (r && r.getAttribute && r.getAttribute('data-dd')) return;
-      clearSlot();
-    }).observe(main, { childList: true });
-  }
-  function topAct(on) {
-    var s = slot();
-    inlineEmergency = null;
-    if (s) s.textContent = '';
-    if (!on) return;
-    var b = ui().button({ label: S.emergency, destructive: true, onTap: function () { MD.go('emergency'); } });
-    if (s) { s.appendChild(b); watchMain(); } else inlineEmergency = b;
-  }
+  /* Emergency leads the Duty top bar on duty only (the shell's page action slot) */
   function onDuty() { var v = q('duty'); return !!v && !!ON[v.status]; }
+  function emergencyAction() {
+    return onDuty() ? ui().button({ label: S.emergency, destructive: true, onTap: function () { MD.go('emergency'); } }) : null;
+  }
 
   /* ================================================================ duty */
   var showAll = false;
-
-  function lineOf(parts) {
-    return parts.filter(function (x) { return x != null && x !== ''; }).map(function (x) { return typeof x === 'object' ? txt(x) : String(x); }).join(' · ');
-  }
 
   function neutralDuty() {
     return ui().card({ title: S.neutralTitle, tone: 'neutral', body: [ui().statusMark('neutral', S.notKnown), p(S.neutralBody, 'md-muted')] });
@@ -330,8 +294,7 @@
 
   function startDuty() {
     var r = run({ cmd: 'duty_start' });
-    if (r.ok) { rerender(); return; }
-    if (r.error === 'consent_needed' || r.error === 'location_off') { rerender(); return; }
+    if (r.ok || r.error === 'consent_needed') { rerender(); return; }
     fail(r);
   }
   function endDuty() {
@@ -340,7 +303,7 @@
   }
   function turnOnLocation() {
     act({ act: 'ask_permission', which: 'location' }).then(function (r) {
-      if (r && r.ok && r.allowed) { run({ cmd: 'permission_answer', which: 'location', allowed: true }); }
+      if (r && r.ok && (r.granted || r.allowed)) run({ cmd: 'permission_answer', which: 'location', allowed: true });
       else MD.toast(S.locationStill);
       rerender();
     });
@@ -350,27 +313,33 @@
     var st = v.status, body = [], tone = 'neutral', title = S.off, btn = null, extra = null;
     var who = lineOf([v.driver && v.driver.name, v.shift && v.shift.start ? txt(S.shift) + ' ' + v.shift.start : null]);
     if (who) body.push(p(who, 'md-muted'));
-    var startBtn = ui().button({ label: S.startDuty, kind: 'primary', full: true, onTap: startDuty });
+    var since = hhmm(v.since) ? txt(S.since) + ' ' + hhmm(v.since) : null;
+    var startBtn = h('div', { class: 'md-vstack' }, [h('button', { type: 'button', class: 'md-d-bigbtn', onclick: startDuty }, [MD.icon('duty'), h('span', null, S.startDuty)])]);
     var endBtn = function (kind) { return ui().button({ label: S.endDuty, kind: kind, full: true, onTap: endDuty }); };
-    if (st === 'off') { tone = 'neutral'; title = S.off; btn = startBtn; }
+    var notif = function () {
+      return h('div', { class: 'md-d-notif', role: 'status' }, [MD.icon('pin'), h('div', null, [h('div', { class: 'md-d-notif__title' }, S.notifTitle), h('div', null, S.locationRecorded)])]);
+    };
+    if (st === 'off') { btn = startBtn; }
     else if (st === 'offRest') {
-      tone = 'record'; title = S.off;
+      tone = 'record';
       body.push(ui().statusMark('record', v.dayKind === 'leave' ? S.leaveDay : S.restDay));
       body.push(p(v.dayKind === 'leave' ? S.leaveNote : S.restNote));
       btn = startBtn;
     } else if (st === 'on') {
       tone = 'ok'; title = S.on;
-      body.push(p(lineOf([hhmm(v.since) ? txt(S.since) + ' ' + hhmm(v.since) : null, S.locationRecorded])));
+      if (since) body.push(p(since));
+      body.push(notif());
       btn = endBtn('primary');
     } else if (st === 'onLocationOff') {
       tone = 'daily'; title = S.on;
+      if (since) body.push(p(since));
       body.push(ui().statusMark('daily', S.locationOff));
       body.push(p(S.locationOffBody));
       btn = ui().button({ label: S.turnOnLocation, kind: 'primary', full: true, onTap: turnOnLocation });
       extra = endBtn('tertiary');
     } else if (st === 'onPastCap') {
       tone = 'daily'; title = S.openTooLong;
-      body.push(p(lineOf([hhmm(v.since) ? txt(S.since) + ' ' + hhmm(v.since) : null, v.hoursOpen != null ? txt(S.openTooLongBody) + ' ' + v.hoursOpen + ' ' + txt(S.hShort) : null])));
+      body.push(p(lineOf([since, v.hoursOpen != null ? txt(S.openTooLongBody) + ' ' + v.hoursOpen + ' ' + txt(S.hShort) : null])));
       body.push(p(S.openTooLongEnd));
       btn = endBtn('primary');
     } else if (st === 'consentNeeded') {
@@ -406,12 +375,10 @@
     var n = tasks.length - 1;
     if (n > 0) {
       out.push(ui().button({
-        label: showAll ? S.showLess : [('+' + n + ' '), S.more], kind: 'tertiary', full: true,
+        label: showAll ? S.showLess : ['+' + n + ' ', S.more], kind: 'tertiary', full: true,
         onTap: function () { showAll = !showAll; rerender(); }
       }));
-      if (showAll) {
-        out.push(ui().rows(tasks.map(function (t) { return ui().listRow({ title: t.title, sub: t.sub, onTap: function () { go(t.go); } }); })));
-      }
+      if (showAll) out.push(ui().rows(tasks.map(function (t) { return ui().listRow({ title: t.title, sub: t.sub, onTap: function () { go(t.go); } }); })));
     } else { showAll = false; }
     return h('div', { class: 'md-vstack' }, out);
   }
@@ -433,9 +400,10 @@
       body: ui().button({ label: S.keepRunning, kind: 'secondary', full: true, onTap: function () { openAct({ act: 'open_vendor_battery' }); } })
     });
   }
+  /* stub only: a collapsed strip that makes each state of the piece appear (not part of the product) */
   function protoStrip() {
     var proto = window.MD_DUTY_PROTO, f = ffi();
-    if (!proto || (f && f.live)) return null;
+    if (!proto || !f || f.live || typeof f.setState !== 'function') return null;
     var btns = proto.kinds.map(function (k) {
       return h('button', { type: 'button', class: 'md-btn md-btn--tertiary', onclick: function () { proto.event(k); rerender(); } }, k);
     });
@@ -444,7 +412,6 @@
 
   function renderDuty() {
     var v = q('duty');
-    topAct(!!v && !!ON[v.status]);
     var kids = [];
     if (!v || v.status == null) kids.push(neutralDuty());
     else {
@@ -460,20 +427,19 @@
   }
 
   /* ================================================================ trip */
-  function routeMap(v) {
-    var box = h('div', { class: 'md-card', role: 'img', 'aria-label': txt(S.routeAria) });
-    box.innerHTML = '<svg viewBox="0 0 300 120" width="100%" height="120" aria-hidden="true" focusable="false">' +
-      '<path d="M30 92 C 90 92, 110 30, 170 44 S 240 28, 270 26" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 0"/>' +
-      '<circle cx="30" cy="92" r="8" fill="currentColor"/><circle cx="270" cy="26" r="8" fill="none" stroke="currentColor" stroke-width="4"/></svg>';
-    box.appendChild(p(S.mapSample, 'md-muted md-xs'));
-    return box;
+  function routeMap() {
+    var box = h('div', { class: 'md-d-map', role: 'img', 'aria-label': txt(S.routeAria) });
+    box.innerHTML = '<svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">' +
+      '<path class="md-d-map__route" d="M30 108 C 90 108, 110 40, 170 56 S 240 36, 270 30"/>' +
+      '<circle cx="30" cy="108" r="8" style="fill:var(--c-primary)"/>' +
+      '<circle cx="270" cy="30" r="8" style="fill:var(--c-surface);stroke:var(--c-primary);stroke-width:4"/></svg>';
+    return h('div', { class: 'md-vstack' }, [box, p(S.mapSample, 'md-muted md-xs')]);
   }
   function placeName(x) { return x && x.name != null ? x.name : null; }
   function routeLine(v) { return [placeName(v.from) || '–', MD.lang === 'ur' ? ' ← ' : ' → ', placeName(v.to) || '–']; }
 
   function renderTrip(params) {
     var v = q('trip', params);
-    topAct(onDuty());
     if (!v || !v.state) return emptyPage(S.noTrip, S.noTripBody, true);
     var kids = [];
     if (v.state === 'prompt') {
@@ -487,7 +453,7 @@
         if (r.ok) MD.go('duty'); else fail(r);
       } }));
     } else if (v.state === 'running') {
-      kids.push(routeMap(v));
+      kids.push(routeMap());
       kids.push(ui().card({ title: routeLine(v), body: ui().statusMark('record', S.driving) }));
       kids.push(ui().button({ label: S.directions, kind: 'secondary', full: true, onTap: function () {
         var f = v.fix || {};
@@ -504,14 +470,15 @@
       else {
         kids.push(ui().button({ label: S.parkPhoto, kind: 'primary', full: true, onTap: function () {
           act({ act: 'photo', kind: 'parking', guide: txt(S.parkGuide) }).then(function (r) {
-            if (!r || !r.ok || !r.photoId) { if (r && !r.cancelled) MD.toast(S.couldNotOpen); return; }
-            var c = run({ cmd: 'parking_photo', tripId: v.id, photoId: r.photoId });
+            var id = photoIdOf(r);
+            if (!r || !r.ok || !id) { if (r && !r.cancelled) MD.toast(S.couldNotOpen); return; }
+            var c = run({ cmd: 'parking_photo', tripId: v.id, photoId: id });
             if (c.ok) rerender(); else fail(c);
           });
         } }));
         kids.push(p(S.parkOptional, 'md-muted md-xs'));
       }
-      if (place.known === false || place.known == null) {
+      if (place.known !== true) {
         if (v.placeSaved === 'pending') kids.push(ui().statusMark('neutral', S.placeSaved));
         else {
           kids.push(ui().button({ label: S.savePlace, kind: 'secondary', full: true, onTap: function () {
@@ -529,7 +496,7 @@
   }
 
   /* ================================================================ errand */
-    var ERRAND_STEPS = [S.errandRequested, S.errandAccepted, S.errandEnRoute, S.errandAtPlace, S.errandDone];
+  var ERRAND_LABEL = { requested: S.errandRequested, accepted: S.errandAccepted, en_route: S.errandEnRoute, at_place: S.errandAtPlace, waiting: S.errandWaiting, done: S.errandDone };
   var ERRAND_IDX = { requested: 0, accepted: 1, en_route: 2, at_place: 3, waiting: 3, done: 5 };
   var ERRAND_ACT = {
     requested: { to: 'accepted', label: S.accept },
@@ -548,22 +515,27 @@
     reasonsOpen = false;
     if (r.ok || r.error === 'bad_transition') rerender(); else fail(r);
   }
+  function stepDots(state) {
+    var cur = ERRAND_IDX[state], items = [];
+    for (var i = 0; i < 5; i++) items.push(h('span', { class: 'md-d-dot' + (i < cur ? ' is-done' : '') + (i === cur ? ' is-current' : '') }));
+    return h('div', { class: 'md-d-dots', role: 'img', 'aria-label': txt(S.stepWord) + ' ' + Math.min(cur + 1, 5) + ' ' + txt(S.photoOf) + ' 5: ' + txt(ERRAND_LABEL[state] || '') }, items);
+  }
 
   function renderErrand(params) {
     var v = q('errand', params);
-    topAct(onDuty());
     if (!v || !v.state) return emptyPage(S.noErrand, S.noErrandBody, true);
     var kids = [];
-    var placeTitle = v.place && v.place.name != null ? v.place.name : S.errand;
     var closed = !ERRAND_ACT[v.state];
-    var head = [h('div', { class: 'md-big' }, [placeTitle])];
+    var head = [h('div', { class: 'md-big' }, [v.place && v.place.name != null ? v.place.name : S.errand])];
     if (v.at) head.push(p(hhmm(v.at) || v.at, 'md-muted'));
     kids.push(ui().card({ title: S.errand, body: head }));
-    if (!closed || v.state === 'done') kids.push(ui().stepper(ERRAND_STEPS, ERRAND_IDX[v.state]));
-    if (v.state === 'waiting') kids.push(ui().statusMark('neutral', S.waitingBtn));
+    if (!closed || v.state === 'done') {
+      kids.push(stepDots(v.state));
+      kids.push(h('div', { class: 'md-hstack' }, [ui().statusMark(v.state === 'waiting' ? 'neutral' : 'record', ERRAND_LABEL[v.state])]));
+    }
     if (closed) {
-      var msg = v.state === 'done' ? S.closedDone : (v.state === 'abandoned' ? S.closedAbandoned : S.closedCancelled);
-      kids.push(ui().card({ title: v.state === 'done' ? S.finishedMark : (v.state === 'abandoned' ? S.cantDo : S.errandRequested), tone: v.state === 'done' ? 'ok' : 'neutral', body: p(msg) }));
+      if (v.state === 'done') kids.push(hero(S.finishedMark, S.closedDone));
+      else kids.push(ui().card({ title: v.state === 'abandoned' ? S.cantDo : S.cancelledTitle, tone: 'neutral', body: p(v.state === 'abandoned' ? S.closedAbandoned : S.closedCancelled) }));
       kids.push(backBtn());
     } else {
       var a = ERRAND_ACT[v.state];
@@ -598,27 +570,30 @@
   };
   var FIGS = [
     { k: 'litres', label: S.litres, from: 'pump' },
-    { k: 'price', label: S.price, from: 'receipt' },
+    { k: 'price', label: S.price, from: 'pump' },
     { k: 'amount', label: S.amount, from: 'receipt' },
     { k: 'odometerKm', label: S.odoKm, from: 'odometer' }
   ];
+  var READ_KEY = { litres: 'litres', price: 'price', amount: 'amount', odometer: 'odometerKm', odometerKm: 'odometerKm' };
   var FS = null;
 
   function fuelState(mode, when) {
     var key = mode + '|' + (when || '');
-    if (!FS || FS.key !== key) FS = { key: key, mode: mode, shots: {}, figs: { litres: '', price: '', amount: '', odometerKm: '' }, touched: {}, full: true, miss: null, dup: false, done: null };
+    if (!FS || FS.key !== key) FS = { key: key, mode: mode, shots: {}, figs: { litres: '', price: '', amount: '', odometerKm: '' }, src: {}, touched: {}, full: true, miss: null, dup: false, done: null };
     return FS;
   }
   function missingShots(fs, need) { return need.filter(function (k) { return !fs.shots[k]; }); }
 
   function takeShot(fs, kind) {
     act({ act: 'photo', kind: kind, guide: txt(SHOT[kind].guide) }).then(function (r) {
-      if (!r || !r.ok || !r.photoId) { if (r && !r.cancelled) MD.toast(S.couldNotOpen); return; }
-      fs.shots[kind] = { photoId: r.photoId };
+      var id = photoIdOf(r);
+      if (!r || !r.ok || !id) { if (r && !r.cancelled) MD.toast(S.couldNotOpen); return; }
+      fs.shots[kind] = { photoId: id };
       fs.miss = null;
       var read = r.read || {};
-      FIGS.forEach(function (f) {
-        if (f.from === kind && read[f.k] != null && !fs.touched[f.k]) { fs.figs[f.k] = String(read[f.k]); fs.fromRead = fs.fromRead || {}; fs.fromRead[f.k] = true; }
+      Object.keys(read).forEach(function (key) {
+        var fig = READ_KEY[key];
+        if (fig && read[key] != null && !fs.touched[fig] && !(fs.mode === 'odometer' && fig !== 'odometerKm')) { fs.figs[fig] = String(read[key]); fs.src[fig] = kind; }
       });
       rerender();
     });
@@ -628,15 +603,20 @@
     var id = 'dd-fig-' + f.k;
     var input = h('input', {
       id: id, name: f.k, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', value: fs.figs[f.k] == null ? '' : String(fs.figs[f.k]),
-      oninput: function (ev) { fs.figs[f.k] = ev.target.value; fs.touched[f.k] = true; if (fs.fromRead) delete fs.fromRead[f.k]; }
+      oninput: function (ev) { fs.figs[f.k] = ev.target.value; fs.touched[f.k] = true; delete fs.src[f.k]; }
     });
     var cap = null;
-    if (fs.shots[f.from]) {
-      cap = (fs.fromRead && fs.fromRead[f.k] && !fs.touched[f.k])
-        ? p([S.fromPhoto, ' ', SHOT[f.from].label, ' ', S.fromPhotoEnd], 'md-muted md-xs')
-        : p(S.notRead, 'md-muted md-xs');
-    }
-    return h('div', { class: 'md-vstack' }, [h('label', { for: id }, f.label), input, cap]);
+    if (fs.src[f.k]) cap = p([S.fromPhoto, ' ', SHOT[fs.src[f.k]].label, ' ', S.fromPhotoEnd], 'md-d-hint');
+    else if (fs.shots[f.from]) cap = p(S.notRead, 'md-d-hint');
+    return h('div', { class: 'md-d-field' }, [h('label', { class: 'md-d-label', for: id }, f.label), input, cap]);
+  }
+  function shotTile(fs, k) {
+    var taken = !!fs.shots[k];
+    return h('button', { type: 'button', class: 'md-d-tile' + (taken ? ' is-done' : ''), onclick: function () { takeShot(fs, k); } }, [
+      MD.icon(taken ? 'tick' : 'camera'),
+      h('span', { class: 'md-d-tile__lbl' }, SHOT[k].label),
+      h('span', { class: 'md-d-tile__sub' }, taken ? [S.taken, ' · ', S.tapRetake] : S.notTaken)
+    ]);
   }
 
   function confirmFuel(fs, v) {
@@ -664,19 +644,18 @@
   function renderFuel(params) {
     var mode = params && params.mode === 'odometer' ? 'odometer' : 'fuel';
     var v = q('fuel', { mode: mode, when: params && params.when });
-    topAct(onDuty());
     if (!v) return emptyPage(S.notKnown, S.neutralBody, true);
     var fs = fuelState(mode, v.when);
     var kids = [];
     if (fs.done) {
-      var rows = [];
+      var lines = [];
       FIGS.forEach(function (f) {
         if (mode === 'odometer' && f.k !== 'odometerKm') return;
         var val = fs.done.figs[f.k];
-        rows.push(ui().listRow({ title: f.label, value: val == null ? txt(S.emptyFig) : num(val) }));
+        lines.push(kv(f.label, val == null ? txt(S.emptyFig) : num(val)));
       });
-      kids.push(ui().card({ title: mode === 'odometer' ? S.odoRecorded : S.recorded, tone: 'ok', body: mode === 'odometer' && v.when ? p(v.when === 'end' ? S.odoEnd : S.odoStart, 'md-muted') : null }));
-      kids.push(ui().rows(rows));
+      kids.push(hero(mode === 'odometer' ? S.odoRecorded : S.recorded, mode === 'odometer' && v.when ? (v.when === 'end' ? S.odoEnd : S.odoStart) : null));
+      kids.push(ui().card({ body: h('div', { class: 'md-d-kv' }, lines) }));
       if (fs.done.queued) kids.push(ui().statusMark('neutral', S.savedOffline));
       kids.push(ui().button({ label: S.backToDuty, kind: 'primary', full: true, onTap: function () { FS = null; MD.go('duty'); } }));
       return page(kids);
@@ -685,27 +664,19 @@
     var miss = missingShots(fs, need);
     var next = miss[0];
     if (next) {
-      var idx = need.indexOf(next) + 1;
       kids.push(ui().button({
-        label: [S.takePhoto, ' · ', SHOT[next].label, '  (', String(idx), ' ', S.photoOf, ' ', String(need.length), ')'],
+        label: [S.takePhoto, ' · ', SHOT[next].label, '  (', String(need.indexOf(next) + 1), ' ', S.photoOf, ' ', String(need.length), ')'],
         kind: 'primary', full: true, onTap: function () { takeShot(fs, next); }
       }));
     }
-    kids.push(ui().rows(need.map(function (k) {
-      var taken = !!fs.shots[k];
-      return ui().listRow({
-        title: SHOT[k].label, sub: taken ? S.tapRetake : S.notTaken,
-        mark: ui().statusMark(taken ? 'ok' : 'neutral', taken ? S.taken : S.notTaken),
-        onTap: function () { takeShot(fs, k); }
-      });
-    })));
+    kids.push(h('div', { class: 'md-d-tiles' }, need.map(function (k) { return shotTile(fs, k); })));
     var fields = [];
     FIGS.forEach(function (f) { if (mode === 'odometer' && f.k !== 'odometerKm') return; fields.push(figField(fs, f)); });
-    if (mode === 'odometer' && v.lastOdometerKm != null) fields.push(p([S.lastReading, ': ', num(v.lastOdometerKm), ' km'], 'md-muted md-xs'));
+    if (mode === 'odometer' && v.lastOdometerKm != null) fields.push(p([S.lastReading, ': ', num(v.lastOdometerKm), ' km'], 'md-d-hint'));
     if (mode === 'fuel') {
-      fields.push(h('label', { class: 'md-hstack', for: 'dd-full' }, [
-        h('input', { id: 'dd-full', type: 'checkbox', checked: fs.full ? true : null, onchange: function (ev) { fs.full = !!ev.target.checked; } }),
-        h('span', null, S.fullTank)
+      fields.push(h('div', { class: 'md-d-switchrow' }, [
+        h('span', { id: 'dd-full-l' }, S.fullTank),
+        h('button', { type: 'button', class: 'md-d-switch', role: 'switch', 'aria-checked': fs.full ? 'true' : 'false', 'aria-labelledby': 'dd-full-l', onclick: function () { fs.full = !fs.full; rerender(); } })
       ]));
     }
     kids.push(ui().section(S.fuelFrom, fields));
@@ -750,8 +721,8 @@
     } else if (t === 'number') {
       var id = 'dd-step-' + step.id;
       var input = h('input', { id: id, name: 'step-number', type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', value: '' });
-      out.push(h('div', { class: 'md-vstack' }, [h('label', { for: id }, [step.label, step.unit ? ' (' + step.unit + ')' : '']), input]));
-      if (CL.err) out.push(ui().statusMark('daily', S.typeNumber));
+      out.push(h('div', { class: 'md-d-field' }, [h('label', { class: 'md-d-label', for: id }, [step.label, step.unit ? ' (' + step.unit + ')' : '']), input]));
+      if (CL.err) out.push(h('div', { role: 'alert' }, [ui().statusMark('daily', S.typeNumber)]));
       out.push(ui().button({ label: S.saveNumber, kind: 'primary', full: true, onTap: function () {
         var n = parseNum(input.value);
         if (n == null) { CL.err = true; rerender(); return; }
@@ -760,8 +731,9 @@
     } else if (t === 'photo') {
       out.push(ui().button({ label: [S.takePhoto, ' · ', step.label], kind: 'primary', full: true, onTap: function () {
         act({ act: 'photo', kind: 'checklist', guide: txt(step.label) }).then(function (r) {
-          if (!r || !r.ok || !r.photoId) { if (r && !r.cancelled) MD.toast(S.couldNotOpen); return; }
-          answerStep(v, step, r.photoId, r.photoId);
+          var pid = photoIdOf(r);
+          if (!r || !r.ok || !pid) { if (r && !r.cancelled) MD.toast(S.couldNotOpen); return; }
+          answerStep(v, step, pid, pid);
         });
       } }));
     }
@@ -770,17 +742,16 @@
 
   function renderChecklist(params) {
     var v = q('checklist', params);
-    topAct(onDuty());
     if (!v || !v.state) return emptyPage(S.noChecklist, S.noChecklistBody, true);
     if (MD.setTitle && v.title) MD.setTitle(v.title);
     var steps = v.steps || [];
     var gaps = steps.filter(function (s) { return s.answer == null; });
     var kids = [];
     if (v.state === 'done' || v.state === 'done_with_gaps') {
-      var withGaps = v.state === 'done_with_gaps';
-      kids.push(ui().card({
-        title: withGaps ? S.finishedGaps : S.finishedAll, tone: withGaps ? 'daily' : 'ok',
-        body: withGaps ? [p(S.gapsBody), ui().rows(gaps.map(function (s) { return ui().listRow({ title: s.label, sub: STEP_TYPE[s.type], mark: ui().statusMark('neutral', S.open) }); }))] : p(S.allAnswered)
+      if (v.state === 'done') kids.push(hero(S.finishedAll, S.allAnswered));
+      else kids.push(ui().card({
+        title: S.finishedGaps, tone: 'daily',
+        body: [p(S.gapsBody), ui().rows(gaps.map(function (s) { return ui().listRow({ title: s.label, sub: STEP_TYPE[s.type], mark: ui().statusMark('neutral', S.open) }); }))]
       }));
       var sl0 = savedLine(v);
       if (sl0) kids.push(sl0);
@@ -830,11 +801,10 @@
 
   function renderFace() {
     var v = q('face-check');
-    topAct(onDuty());
     if (!v || !v.state) return emptyPage(S.noFace, S.noFaceBody, true);
     var kids = [];
     if (v.state === 'passed') {
-      kids.push(ui().card({ title: S.verified, tone: 'ok', body: p(S.faceCheck, 'md-muted') }));
+      kids.push(hero(S.verified, S.faceCheck));
       kids.push(backBtn());
     } else if (v.state === 'locked') {
       kids.push(ui().card({ title: S.faceLocked, tone: 'daily', body: p(S.faceLockedBody) }));
@@ -863,18 +833,23 @@
     var r = run({ cmd: 'emergency', kind: kind });
     if (r.ok) rerender(); else fail(r);
   }
+  function kindWord(kind) {
+    var k = KINDS.filter(function (x) { return x[0] === kind; })[0];
+    return k ? txt(k[1]) : txt(S.other);
+  }
 
   function renderEmergency() {
     var v = q('emergency');
-    topAct(false);
     var kids = [];
     if (v && v.last) {
       var queued = !!v.last.queued;
-      kids.push(ui().card({
-        title: queued ? S.savedPhone : S.told, tone: queued ? 'neutral' : 'ok',
-        body: [p(queued ? S.savedPhoneBody : S.toldBody), p(lineOf([txt(S.emergency) + ': ' + txt(KINDS.filter(function (k) { return k[0] === v.last.kind; }).map(function (k) { return k[1]; })[0] || S.other), v.last.at]), 'md-muted')]
-      }));
-      if (queued) kids.push(ui().statusMark('neutral', S.savedOffline));
+      if (queued) {
+        kids.push(ui().card({ title: S.savedPhone, tone: 'neutral', body: [p(S.savedPhoneBody), p(lineOf([kindWord(v.last.kind), v.last.at]), 'md-muted')] }));
+        kids.push(ui().statusMark('neutral', S.savedOffline));
+      } else {
+        kids.push(hero(S.told, S.toldBody));
+        kids.push(p(lineOf([kindWord(v.last.kind), v.last.at]), 'md-muted'));
+      }
       kids.push(ui().button({ label: S.callOwner, kind: 'primary', full: true, onTap: callOwner }));
       kids.push(backBtn());
       return page(kids);
@@ -894,11 +869,11 @@
   }
 
   /* ================================================================ register */
-  MD.registerPage('duty', { tab: 'duty', title: S.duty, render: renderDuty });
-  MD.registerPage('trip', { tab: 'duty', title: S.trip, render: renderTrip });
-  MD.registerPage('errand', { tab: 'duty', title: S.errand, render: renderErrand });
-  MD.registerPage('fuel', { tab: 'duty', title: function (params) { return params && params.mode === 'odometer' ? S.odometer : S.fuelFill; }, render: renderFuel });
-  MD.registerPage('checklist', { tab: 'duty', title: S.checklistT, render: renderChecklist });
-  MD.registerPage('face-check', { tab: 'duty', title: S.faceCheck, render: renderFace });
+  MD.registerPage('duty', { tab: 'duty', title: S.duty, render: renderDuty, action: emergencyAction });
+  MD.registerPage('trip', { tab: 'duty', title: S.trip, render: renderTrip, action: emergencyAction });
+  MD.registerPage('errand', { tab: 'duty', title: S.errand, render: renderErrand, action: emergencyAction });
+  MD.registerPage('fuel', { tab: 'duty', title: function (params) { return params && params.mode === 'odometer' ? S.odometer : S.fuelFill; }, render: renderFuel, action: emergencyAction });
+  MD.registerPage('checklist', { tab: 'duty', title: S.checklistT, render: renderChecklist, action: emergencyAction });
+  MD.registerPage('face-check', { tab: 'duty', title: S.faceCheck, render: renderFace, action: emergencyAction });
   MD.registerPage('emergency', { tab: 'duty', title: S.emergency, render: renderEmergency });
 })();
