@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Urdu text: DRAFT, to be reviewed by a native speaker before release. -->
+<resources>
+    <string name="app_name">مائی ڈرائیور</string>
+
+    <string name="role_title">اس فون کو کون استعمال کر رہا ہے؟</string>
+    <string name="role_owner">میں نے ڈرائیور رکھا ہے</string>
+    <string name="role_owner_sub">گھرانہ ترتیب دیں اور دن کی خبر رکھیں</string>
+    <string name="role_driver">میں ڈرائیور ہوں</string>
+    <string name="role_driver_sub">اپنے مالک کی دعوت پر گھرانے میں شامل ہوں</string>
+    <string name="role_note">یہ انتخاب ایک بار ہوتا ہے۔ بعد میں بدلنے کے لیے ایپ ہٹا کر دوبارہ انسٹال کریں۔</string>
+    <string name="role_other_app">یہ فون دوسری قسم کے صارف کے طور پر ترتیب دیا گیا ہے۔</string>
+
+    <string name="signup_title">اپنی پاس کی بنائیں</string>
+    <string name="signup_body">آپ کے فون کا اسکرین لاک ہی آپ کی چابی ہے۔ کوئی پاس ورڈ یاد رکھنے کی ضرورت نہیں۔</string>
+    <string name="signup_button">پاس کی بنائیں</string>
+    <string name="signup_working">بنا رہے ہیں…</string>
+    <string name="signup_offline">مائی ڈرائیور سے رابطہ نہیں ہو سکا۔ انٹرنیٹ دیکھیں اور دوبارہ کوشش کریں۔</string>
+    <string name="signup_cancelled">پاس کی نہیں بنی۔ تیار ہوں تو دوبارہ کوشش کریں۔</string>
+    <string name="signup_failed">پاس کی نہیں بن سکی۔ دوبارہ کوشش کریں۔</string>
+
+    <string name="codes_title">اپنے بحالی کوڈ محفوظ رکھیں</string>
+    <string name="codes_body">اگر فون کھو جائے تو یہ 8 کوڈ آپ کو واپس لے آئیں گے۔ یہ صرف ایک بار دکھائے جاتے ہیں۔ انہیں محفوظ جگہ بھیج دیں یا لکھ لیں۔</string>
+    <string name="codes_share">بھیجیں یا محفوظ کریں</string>
+    <string name="codes_done">میں نے محفوظ کر لیے</string>
+
+    <string name="join_title">گھرانے میں شامل ہوں</string>
+    <string name="join_hint">مالک کا کوڈ درج کریں</string>
+    <string name="join_note">مالک اسے آپ کو سامنے دکھاتا ہے</string>
+    <string name="join_button">شامل ہوں</string>
+    <string name="join_scan">کیو آر اسکین کریں</string>
+    <string name="join_working">شامل ہو رہے ہیں…</string>
+    <string name="join_wrong">یہ کوڈ کام نہیں کیا۔ مالک سے نیا کوڈ مانگیں۔</string>
+    <string name="join_offline">رابطہ نہیں ہے۔ انٹرنیٹ دیکھیں اور دوبارہ کوشش کریں۔</string>
+    <string name="join_pending_title">خوش آمدید</string>
+
+    <string name="invite_title">اپنے ڈرائیور کو دعوت دیں</string>
+    <string name="invite_code_label">کوڈ</string>
+    <string name="invite_valid">10 منٹ کے لیے درست۔ ڈرائیور کوڈ لکھے یا کیو آر اسکین کرے۔</string>
+    <string name="invite_share">لنک بھیجیں</string>
+    <string name="invite_close">ہو گیا</string>
+    <string name="invite_failed">کوڈ نہیں بن سکا۔ انٹرنیٹ دیکھیں اور دوبارہ کوشش کریں۔</string>
+    <string name="invite_share_text">مائی ڈرائیور پر میرے گھرانے میں شامل ہوں: %1$s (کوڈ %2$s)</string>
+
+    <string name="scan_title">مالک کا کیو آر کوڈ اسکین کریں</string>
+    <string name="scan_cancel">کوڈ خود لکھیں</string>
+    <string name="camera_denied">اسکین کے لیے کیمرے کی اجازت دیں، یا کوڈ خود لکھیں۔</string>
+    <string name="photo_shutter">تصویر لیں</string>
+    <string name="photo_cancel">منسوخ</string>
+
+    <string name="export_share">برآمد بھیجیں</string>
+    <string name="notice_leave">باہر نکلنے کے لیے دوبارہ پیچھے دبائیں</string>
+    <string name="confirm_money">اپنی انگلی یا اسکرین لاک سے تصدیق کریں</string>
+</resources>
