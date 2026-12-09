@@ -8,6 +8,17 @@ publish.workspace = true
 [lib]
 crate-type = ["lib", "cdylib", "staticlib"]
 
+[features]
+# `phone`: the feature set the Android library is built with (ops/android/build-lib.ps1); it adds no code and no dependency.
+phone = []
+# `bindgen`: the Kotlin bindings generator (src/bin/uniffi-bindgen.rs); a tool for the build host, never in the phone library.
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
 [dependencies]
 md-types.workspace = true
 md-core.workspace = true
