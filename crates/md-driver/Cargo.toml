@@ -10,6 +10,22 @@ md-types.workspace = true
 md-records.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+# md-x-int-drv-duty: the md-core record builders and the domain kinds the duty half reads and writes (workspace crates only)
+md-core.workspace = true
+md-attendance.workspace = true
+md-consent.workspace = true
+md-face.workspace = true
+md-fuel.workspace = true
+md-identity.workspace = true
+md-location.workspace = true
+md-workflow.workspace = true
+# md-x-int-drv-money
+md-ledger.workspace = true
+md-rewards.workspace = true
+
+[dev-dependencies]
+md-records = { workspace = true, features = ["testkit"] }
+p256.workspace = true
 
 [lints]
 workspace = true
