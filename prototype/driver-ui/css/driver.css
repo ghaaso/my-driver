@@ -1,0 +1,124 @@
+/* My Driver driver-UI prototype: driver-only additions to the owner UI's tokens.css and base.css
+   (loaded after them; nothing in those files is changed). Only token names of tokens.css are used,
+   logical properties only (RTL-safe), touch targets 48 px, body 16 px. The driver page rows own no
+   CSS: the shared pieces they need live here, all under the md-d- prefix.
+   Pieces: code boxes (join), photo tiles (profile, fuel), chips, switch rows, big duty button, hero
+   status (waiting, accepted, done), camera viewfinder, map block, persistent-notification banner,
+   progress bar, ring, key-value lines, step dots (errand). */
+
+/* ---------- Touch and scrolling defaults for the driver app ---------- */
+button, .md-pressable { -webkit-tap-highlight-color: transparent; }
+.md-main, .md-sheet { overscroll-behavior: contain; }
+
+/* ---------- Hero status: one large mark, a headline and one line (waiting, accepted, finished) ---------- */
+.md-d-hero { display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); text-align: center; padding: var(--sp-6) var(--sp-4); }
+.md-d-hero .md-ico { width: calc(var(--md-icon) * 3); height: calc(var(--md-icon) * 3); stroke-width: 1.75; }
+.md-d-hero__title { font-size: var(--fs-xl); font-weight: var(--fw-strong); line-height: var(--lh-tight); text-wrap: balance; }
+.md-d-hero__body { color: var(--c-text-muted); max-width: 28ch; }
+
+/* ---------- Invite code: CODE_LEN boxes in groups of four, digits always left to right ---------- */
+.md-d-code { display: flex; align-items: center; justify-content: center; gap: var(--sp-1); direction: ltr; position: relative; }
+.md-d-code__gap { flex: 0 0 var(--sp-3); }
+.md-d-code__box {
+  flex: 1 1 0; min-width: 0; max-width: calc(var(--tap-min) - var(--sp-2));
+  height: calc(var(--tap-min) + var(--sp-2));
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--c-surface); border: 2px solid var(--c-text-muted); border-radius: var(--radius-s);
+  font-size: var(--fs-l); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums;
+}
+.md-d-code__box.is-on { border-color: var(--c-primary); box-shadow: 0 0 0 2px var(--c-primary); }
+.md-d-code--error .md-d-code__box { border-color: var(--c-urgent); }
+/* the one real input sits over the boxes, transparent, so typing, paste and the numeric keypad work */
+.md-d-code__input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; border: 0; }
+.md-d-msg { min-height: var(--tap-min); display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-s); }
+.md-d-msg--error { color: var(--c-urgent); }
+.md-d-msg--neutral { color: var(--c-text-muted); }
+
+/* ---------- Photo tiles ---------- */
+.md-d-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--sp-2); }
+.md-d-tile {
+  min-height: calc(var(--tap-min) * 2); padding: var(--sp-2);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1);
+  background: var(--c-surface); color: var(--c-text);
+  border: 2px dashed var(--c-text-muted); border-radius: var(--radius-m);
+  font-size: var(--fs-s); text-align: center;
+}
+.md-d-tile .md-ico { width: var(--md-icon); height: var(--md-icon); }
+.md-d-tile.is-done { border-style: solid; border-color: var(--c-ok); color: var(--c-ok); }
+.md-d-tile.is-retake { border-style: solid; border-color: var(--c-warn); color: var(--c-warn); }
+.md-d-tile__lbl { color: var(--c-text); font-weight: var(--fw-strong); }
+.md-d-tile__sub { color: var(--c-text-muted); font-size: var(--fs-xs); }
+
+/* ---------- Form pieces ---------- */
+.md-d-field { display: flex; flex-direction: column; gap: var(--sp-1); }
+.md-d-label { font-size: var(--fs-s); font-weight: var(--fw-strong); }
+.md-d-hint { font-size: var(--fs-xs); color: var(--c-text-muted); }
+.md-d-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.md-d-chip {
+  min-height: var(--tap-min); padding: 0 var(--sp-4);
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--c-surface); color: var(--c-text);
+  border: 2px solid var(--c-text-muted); border-radius: var(--radius-l);
+  font-size: var(--fs-s);
+}
+.md-d-chip[aria-pressed="true"] { background: var(--c-primary); border-color: var(--c-primary); color: var(--c-on-primary); font-weight: var(--fw-strong); }
+.md-d-switchrow {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  min-height: calc(var(--tap-min) + var(--sp-2)); padding: var(--sp-2) var(--sp-4);
+  background: var(--c-surface); border-radius: var(--radius-m); box-shadow: var(--shadow-1);
+}
+.md-d-switch {
+  flex: 0 0 auto; position: relative; width: calc(var(--tap-min) + var(--sp-2)); height: calc(var(--sp-6) + var(--sp-1));
+  background: var(--c-surface-2); border: 2px solid var(--c-text-muted); border-radius: var(--radius-l); padding: 0;
+}
+.md-d-switch::after {
+  content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px;
+  width: var(--sp-5); height: var(--sp-5); border-radius: 50%; background: var(--c-text-muted);
+  transition: inset-inline-start var(--dur-base) var(--ease-out);
+}
+.md-d-switch[aria-checked="true"] { background: var(--c-primary); border-color: var(--c-primary); }
+.md-d-switch[aria-checked="true"]::after { inset-inline-start: calc(100% - var(--sp-5) - 2px); background: var(--c-on-primary); }
+
+/* ---------- The big duty button ---------- */
+.md-d-bigbtn {
+  align-self: center; width: calc(var(--tap-min) * 3 + var(--sp-4)); height: calc(var(--tap-min) * 3 + var(--sp-4));
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-1);
+  border: 0; border-radius: 50%;
+  background: var(--c-primary); color: var(--c-on-primary);
+  font-size: var(--fs-l); font-weight: var(--fw-strong); box-shadow: var(--shadow-2);
+}
+.md-d-bigbtn--on { background: var(--c-ok); }
+.md-d-bigbtn:active { transform: scale(0.97); }
+
+/* ---------- Persistent-notification banner ("My Driver · On duty / Location is being recorded") ---------- */
+.md-d-notif { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4); background: var(--c-text); color: var(--c-bg); border-radius: var(--radius-m); font-size: var(--fs-xs); }
+.md-d-notif__title { font-size: var(--fs-s); font-weight: var(--fw-strong); }
+
+/* ---------- Camera viewfinder (in-app capture sheet) ---------- */
+.md-d-camera { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: calc(var(--tap-min) * 6); padding: var(--sp-4); background: var(--c-text); color: var(--c-bg); border-radius: var(--radius-m); text-align: center; }
+.md-d-oval { width: calc(var(--tap-min) * 2); height: calc(var(--tap-min) * 2 + var(--sp-5)); border: 3px dashed var(--c-bg); border-radius: 50%; }
+.md-d-shutter { width: calc(var(--tap-min) + var(--sp-4)); height: calc(var(--tap-min) + var(--sp-4)); border-radius: 50%; border: 4px solid var(--c-bg); background: transparent; }
+.md-d-shutter:active { background: var(--c-bg); }
+
+/* ---------- Map block (a drawn route, no tiles) ---------- */
+.md-d-map { position: relative; min-height: calc(var(--tap-min) * 3); background: var(--c-surface-2); border: 1px solid var(--c-border); border-radius: var(--radius-m); overflow: hidden; }
+.md-d-map svg { display: block; width: 100%; height: 100%; min-height: inherit; }
+.md-d-map__route { fill: none; stroke: var(--c-primary); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- Progress, ring, key-value lines, step dots ---------- */
+.md-d-bar { height: var(--sp-2); background: var(--c-surface-2); border-radius: var(--radius-s); overflow: hidden; border: 1px solid var(--c-border); }
+.md-d-bar__fill { display: block; height: 100%; background: var(--c-primary); }
+.md-d-ring {
+  align-self: center; width: calc(var(--tap-min) * 2 + var(--sp-4)); height: calc(var(--tap-min) * 2 + var(--sp-4));
+  display: flex; align-items: center; justify-content: center;
+  border: var(--sp-2) solid var(--c-primary); border-radius: 50%;
+  font-size: var(--fs-num); font-weight: var(--fw-strong); font-variant-numeric: tabular-nums;
+}
+.md-d-kv { display: flex; flex-direction: column; gap: var(--sp-1); }
+.md-d-kv__line { display: flex; justify-content: space-between; gap: var(--sp-3); }
+.md-d-kv__line > :first-child { color: var(--c-text-muted); }
+.md-d-kv__line > :last-child { font-weight: var(--fw-strong); text-align: end; }
+.md-d-dots { display: flex; justify-content: center; gap: var(--sp-2); }
+.md-d-dot { width: var(--sp-3); height: var(--sp-3); border-radius: 50%; border: 2px solid var(--c-text-muted); }
+.md-d-dot.is-done { background: var(--c-ok); border-color: var(--c-ok); }
+.md-d-dot.is-current { background: var(--c-primary); border-color: var(--c-primary); }

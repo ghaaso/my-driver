@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FAF8F5">
+<title>My Driver: driver app prototype</title>
+<link rel="stylesheet" href="../owner-ui/css/tokens.css">
+<link rel="stylesheet" href="../owner-ui/css/base.css">
+<link rel="stylesheet" href="css/driver.css">
+</head>
+<body>
+<div class="md-switcher" id="md-switcher" role="toolbar" aria-label="Prototype controls"></div>
+<div class="md-stage">
+  <div class="md-frame" id="md-frame">
+    <div class="md-push-layer" id="md-push" aria-live="assertive"></div>
+    <header class="md-topbar" id="md-topbar"></header>
+    <div class="md-status" id="md-status" aria-live="polite" hidden></div>
+    <div class="md-draft" id="md-draft" hidden></div>
+    <main class="md-main" id="md-main" tabindex="-1"></main>
+    <nav class="md-tabbar" id="md-tabbar" aria-label="Main"></nav>
+    <div class="md-overlay" id="md-overlay"></div>
+  </div>
+</div>
+<noscript>This prototype needs JavaScript.</noscript>
+
+<script id="md-bridge-choice">
+/* Live bridge when the phone shell (MDNative) or http(s) serves this page; the stand-in stub when it is opened as a file or with ?standin. */
+(function () {
+  var live = !/(^|[?&])standin([=&]|$)/.test(location.search || '') &&
+    (typeof window.MDNative !== 'undefined' || /^https?:$/.test(location.protocol));
+  document.write('<script src="' + (live ? '../owner-ui/data/ffi-live.js' : 'data/ffi-stub.js') + '"><\/script>');
+})();
+</script>
+<script src="data/stand-in.js"></script>
+<script src="data/stand-in-join.js"></script>
+<script src="data/stand-in-duty.js"></script>
+<script src="data/stand-in-pay.js"></script>
+<script src="data/stand-in-me.js"></script>
+<script src="js/shell.js"></script>
+<script src="../owner-ui/js/components.js"></script>
+<script src="js/pages/join.js"></script>
+<script src="js/pages/duty.js"></script>
+<script src="js/pages/pay.js"></script>
+<script src="js/pages/me.js"></script>
+<script>MD.start();</script>
+</body>
+</html>
