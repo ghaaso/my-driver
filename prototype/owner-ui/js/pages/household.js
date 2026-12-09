@@ -647,6 +647,7 @@
         row({ icon: '👥', title: x('Delegates', 'نمائندے'), sub: delegates != null ? String(delegates) : null, onTap: function () { go('delegates'); } }),
         row({ icon: '📤', title: x('Export records', 'ریکارڈ برآمد کریں'), onTap: function () { go('export'); } }),
         row({ icon: '🔑', title: x('Recover my account', 'اکاؤنٹ بحال کریں'), onTap: function () { go('recovery'); } }),
+        row({ icon: '🛡️', title: x('Breach notices', 'ڈیٹا کی خلاف ورزی کے نوٹس'), sub: arr(v.breaches).length ? String(arr(v.breaches).length) : null, onTap: function () { go('breach'); } }),
         row({ icon: '🗺️', title: x('Map storage', 'نقشے کا ذخیرہ'), sub: v.mapStorageMb != null ? v.mapStorageMb + ' MB' : x('Not known yet', 'ابھی معلوم نہیں') })))
     ]);
   });
@@ -656,38 +657,72 @@
    * ===================================================================== */
   reg('edit-place', { en: 'Place', ur: 'مقام' }, function (params) {
     var cur = arr((Q('hh-places') || {}).places).filter(function (p) { return p.id === params.id; })[0];
-    var s = cur ? clone(cur) : { id: null, name: '', kind: 'home', radiusM: 100, fuelStation: false };
+    /* MOV-024, MOV-047, D-18: a new place is 150 m wide and no place is under 100 m. */
+    var MIN_R = 100, DEFAULT_R = 150;
+    var s = cur ? clone(cur) : { id: null, name: '', kind: 'home', radiusM: DEFAULT_R, fuelStation: false };
+    s.radiusM = Math.max(MIN_R, Number(s.radiusM) || DEFAULT_R);
+    /* The map is a sketch: its middle is the place's saved position (or the default), one unit is about 22 m. */
+    var centre = { lat: cur && cur.lat != null ? cur.lat : 31.4697, lng: cur && cur.lng != null ? cur.lng : 74.4078 }, STEP = 0.0002;
+    function toGeo(p) { return { lat: Math.round((centre.lat + (50 - p.y) * STEP) * 1e7) / 1e7, lng: Math.round((centre.lng + (p.x - 50) * STEP) * 1e7) / 1e7 }; }
+    function fromGeo(g) { return { x: 50 + (g.lng - centre.lng) / STEP, y: 50 - (g.lat - centre.lat) / STEP }; }
     var pin = { x: 50, y: 50 };
+    /* MOV-018: a place may be an area (a polygon, with cut-outs) instead of a circle. `ring` is the one being drawn: -1 the outside, else a cut-out. */
+    var poly = cur && cur.polygon ? { outer: arr(cur.polygon.outer).map(fromGeo), holes: arr(cur.polygon.holes).map(function (r) { return arr(r).map(fromGeo); }) } : { outer: [], holes: [] };
+    var shape = cur && cur.polygon ? 'area' : 'circle', ring = -1;
+    function drawn() { return ring < 0 ? poly.outer : poly.holes[ring]; }
     var wrap;
     var content = live(function (redraw) {
-      var r = 12 + (s.radiusM - 20) / 480 * 32;
+      var r = 12 + (s.radiusM - MIN_R) / 400 * 32;
+      function path(pts) { return pts.map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + (p.y * 0.7).toFixed(1); }).join(' ') + (pts.length > 2 ? ' Z' : ''); }
+      var area = shape === 'area' ? '<path fill-rule="evenodd" d="' + [poly.outer].concat(poly.holes).filter(function (q) { return q.length; }).map(path).join(' ') + '" style="fill:var(--c-info);fill-opacity:.2;stroke:var(--c-info);stroke-width:1"/>' : '';
       var svg = '<svg viewBox="0 0 100 70" aria-hidden="true">' +
         '<path d="M0 20 H100 M0 48 H100 M25 0 V70 M70 0 V70" stroke="var(--c-border)" stroke-width="3" fill="none"/>' +
         '<path d="M0 62 L100 8" stroke="var(--c-border)" stroke-width="2" fill="none"/>' +
-        '<circle cx="' + pin.x + '" cy="' + (pin.y * 0.7) + '" r="' + r.toFixed(1) + '" style="fill:var(--c-info);fill-opacity:.2;stroke:var(--c-info);stroke-width:1"/>' +
-        '<circle cx="' + pin.x + '" cy="' + (pin.y * 0.7) + '" r="2.4" style="fill:var(--c-primary)"/></svg>';
+        (shape === 'area' ? area : '<circle cx="' + pin.x + '" cy="' + (pin.y * 0.7) + '" r="' + r.toFixed(1) + '" style="fill:var(--c-info);fill-opacity:.2;stroke:var(--c-info);stroke-width:1"/>' +
+          '<circle cx="' + pin.x + '" cy="' + (pin.y * 0.7) + '" r="2.4" style="fill:var(--c-primary)"/>') + '</svg>';
       var map = h('div', { class: 'household-map', role: 'img', 'aria-label': x('Map with the place fence', 'نقشہ اور مقام کی حد'), onclick: function (e) {
         var b = map.getBoundingClientRect();
-        pin.x = Math.max(8, Math.min(92, ((e.clientX - b.left) / b.width) * 100));
-        pin.y = Math.max(8, Math.min(92, ((e.clientY - b.top) / b.height) * 100));
+        var at = { x: Math.max(8, Math.min(92, ((e.clientX - b.left) / b.width) * 100)), y: Math.max(8, Math.min(92, ((e.clientY - b.top) / b.height) * 100)) };
+        if (shape === 'area') { drawn().push(at); } else { pin = at; }
         redraw();
       } });
       map.innerHTML = svg;
       return h('div', { class: 'household-live' },
-        thing(x('Where', 'کہاں'), null, [map, h('p', { class: 'household-small', text: x('Tap the map to move the pin.', 'پن ہلانے کے لیے نقشے کو چھوئیں۔') })]),
+        thing(x('Where', 'کہاں'), null, [
+          seg([{ v: 'circle', label: x('Circle', 'دائرہ') }, { v: 'area', label: x('Area', 'علاقہ') }], shape, function (v) { shape = v; ring = -1; redraw(); }),
+          map,
+          h('p', { class: 'household-small', text: shape === 'area'
+            ? (ring < 0 ? x('Tap the map to draw the edge, one corner at a time.', 'کنارے بنانے کے لیے نقشے کو ایک ایک کونے پر چھوئیں۔') : x('Tap the map to draw the cut-out, one corner at a time.', 'کٹ آؤٹ بنانے کے لیے نقشے کو چھوئیں۔'))
+            : x('Tap the map to move the pin.', 'پن ہلانے کے لیے نقشے کو چھوئیں۔') }),
+          shape === 'area' ? h('div', { class: 'household-btns' },
+            btn(x('Undo corner', 'کونا واپس'), function () { if (drawn().length) { drawn().pop(); } redraw(); }, '2'),
+            btn(ring < 0 ? x('Add a cut-out', 'کٹ آؤٹ شامل کریں') : x('Back to the edge', 'کنارے پر واپس'), function () {
+              if (ring < 0) { poly.holes.push([]); ring = poly.holes.length - 1; } else { if (!poly.holes[ring].length) { poly.holes.pop(); } ring = -1; }
+              redraw();
+            }, '2'),
+            btn(x('Clear', 'صاف'), function () { poly = { outer: [], holes: [] }; ring = -1; redraw(); }, '2')) : null
+        ]),
         thing(x('Name and kind', 'نام اور قسم'), null, [
           field(x('Name', 'نام'), textIn(s.name, function (v) { s.name = v; }, x('For example, Home', 'مثلاً گھر'))),
           chips(KINDS.map(function (k) { return { v: k.v, label: k.icon + ' ' + t(k) }; }), s.kind, function (v) { s.kind = v; redraw(); }),
           sw('⛽ ' + x('Fuel station', 'پیٹرول پمپ'), x('Fills here are expected', 'یہاں بھرائی متوقع ہے'), s.fuelStation, function (v) { s.fuelStation = v; redraw(); })
         ]),
         thing(x('Radius', 'رداس'), null, [
-          stepper(s.radiusM, 20, 500, 10, 'm', function (v) { s.radiusM = v; redraw(); }),
-          h('p', { class: 'household-small', text: x('The driver counts as present inside this circle.', 'اس دائرے کے اندر ڈرائیور حاضر شمار ہوتا ہے۔') })
+          stepper(s.radiusM, MIN_R, 500, 10, 'm', function (v) { s.radiusM = Math.max(MIN_R, v); redraw(); }),
+          h('p', { class: 'household-small', text: x('The driver counts as present inside this circle. At least 100 m, so a weak GPS signal does not mark him absent.', 'اس دائرے کے اندر ڈرائیور حاضر شمار ہوتا ہے۔ کم از کم 100 میٹر۔') })
         ]));
     });
     return withBar(page(content), saveBar(x('Save place', 'مقام محفوظ کریں'), function () {
       if (!s.name.trim()) { toast(x('Give the place a name', 'مقام کا نام لکھیں')); return; }
-      cmd('save_place', { id: s.id, name: s.name.trim(), kind: s.kind, radiusM: s.radiusM, fuelStation: !!s.fuelStation, pin: { x: Math.round(pin.x), y: Math.round(pin.y) } }).then(function (r) {
+      var at = toGeo(pin), body = { id: s.id, name: s.name.trim(), kind: s.kind, radiusM: s.radiusM, fuelStation: !!s.fuelStation, lat: at.lat, lng: at.lng, pin: { x: Math.round(pin.x), y: Math.round(pin.y) } };
+      if (shape === 'area') {
+        poly.holes = poly.holes.filter(function (h2) { return h2.length; });
+        var rings = [poly.outer].concat(poly.holes);
+        if (rings.some(function (q) { return q.length < 3; })) { toast(x('Each shape needs at least 3 corners', 'ہر شکل کے کم از کم 3 کونے ہوں')); return; }
+        body.polygon = { outer: poly.outer.map(toGeo), holes: poly.holes.map(function (q) { return q.map(toGeo); }) };
+        if (!cur) { body.lat = body.polygon.outer[0].lat; body.lng = body.polygon.outer[0].lng; }
+      }
+      cmd('save_place', body).then(function (r) {
         if (r && r.ok === false) { toast(r.error || x('Could not save', 'محفوظ نہیں ہو سکا')); return; }
         toast(x('Place saved ✓', 'مقام محفوظ ✓'));
         finish(params);
@@ -1020,7 +1055,7 @@
             if (!invName.trim()) { toast(x('Write a name first', 'پہلے نام لکھیں')); return; }
             var np = { id: newId('dg'), name: invName.trim(), types: [] };
             people.push(np);
-            cmd('invite_delegate', { name: np.name }, true);
+            cmd('invite_delegate', { id: np.id, name: np.name }, true);
             toast(x('Invite sent. Choose what they may see.', 'دعوت بھیج دی۔ طے کریں وہ کیا دیکھ سکتے ہیں۔'));
             redraw();
           }, null, 'household-wide')
@@ -1090,6 +1125,29 @@
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
     } catch (e) { /* the toast still tells the story */ }
   }
+
+  /* =====================================================================
+   * breach: Breach notices (PRV-019). What happens if the household's data leaks, and the breach records the app holds.
+   * ===================================================================== */
+  reg('breach', { en: 'Breach notices', ur: 'خلاف ورزی کے نوٹس' }, function () {
+    var v = Q('hh-rules');
+    if (!v) { return loadingNeutral(); }
+    var list = arr(v.breaches);
+    var STATE = {
+      open: { tone: 'warn', en: 'Notices due', ur: 'نوٹس باقی' },
+      overdue: { tone: 'urgent', en: 'Overdue', ur: 'مقررہ وقت گزر گیا' },
+      notified: { tone: 'ok', en: 'Everyone told', ur: 'سب کو بتا دیا گیا' }
+    };
+    return page([
+      thing(x('If your data is ever exposed', 'اگر آپ کا ڈیٹا کبھی لیک ہو'), null, [
+        h('p', { class: 'household-lead', text: x('You and your driver are told within 72 hours of the day it is found, and the app keeps a record of it here.', 'پتا چلنے کے 72 گھنٹوں کے اندر آپ اور ڈرائیور کو بتایا جاتا ہے، اور ایپ یہاں اس کا ریکارڈ رکھتی ہے۔') })
+      ]),
+      thing(x('Breach records', 'خلاف ورزی کے ریکارڈ'), null, list.length ? h('div', { class: 'household-tiers' }, list.map(function (b) {
+        var st = STATE[b.state] || STATE.open;
+        return row({ icon: '🛡️', title: x('Found ', 'پتا چلا ') + fmtDateTime(b.detectedAt), sub: x('Tell everyone by ', 'سب کو بتانے کی حد ') + fmtDateTime(b.notifyBy) + (b.notifiedAt ? ' · ' + x('told ', 'بتایا ') + fmtDateTime(b.notifiedAt) : ''), mark: mark(st.tone, t(st)) });
+      })) : h('p', { class: 'household-lead', text: x('No breach has been found.', 'کوئی خلاف ورزی نہیں ملی۔') }))
+    ]);
+  });
 
   /* =====================================================================
    * recovery: 3 paths

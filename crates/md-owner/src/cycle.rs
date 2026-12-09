@@ -188,6 +188,9 @@ pub fn after_handle<D: CycleDevice, K: SecureKeyStore>(dev: &mut D, keys: &K, re
             }
             "errand_transition" => errand_transition(&mut run, replica, write, index)?,
             "template_published" => template_published(&mut run, replica, write, index)?,
+            // ---- md-x-int-own-household: begin ----
+            "household_fact" => household_fact(&mut run, write, index)?,
+            // ---- md-x-int-own-household: end ----
             other => return Err(fail(index, other, "write_unsupported")),
         }
     }
@@ -320,3 +323,32 @@ fn rule_set(write: &Value, now_ms: i64) -> Result<RuleSet, String> {
     }
     Ok(rules)
 }
+
+// ---- md-x-int-own-household: begin ----
+/// A household fact (place, car, rule, service, delegate, export, end of employment, odometer check) as a record of the owner's chain.
+/// md-core has no writer for the kind, so the envelope is built here the way md-core's own writers do: the next sequence, the previous
+/// hash and the Lamport clock of the chain, signed through the key store (no user authentication: none of these moves money).
+fn household_fact<D: CycleDevice, K: SecureKeyStore>(run: &mut Run<'_, D, K>, write: &Value, index: usize) -> Result<(), CycleError> {
+    use md_records::chain::GENESIS;
+    use md_records::envelope::Envelope;
+
+    let kind = "household_fact";
+    let fact = crate::commands::household::parse_fact_write(write).map_err(|e| fail(index, kind, e))?;
+    let raw = run.log.store();
+    let (seq, prev_hash, lamport) = match raw.last_seq(run.actor.device).map_err(|e| fail(index, kind, e))? {
+        None => (Seq::new(1), GENESIS, 1),
+        Some(last) => {
+            let id = RecordId::new(run.actor.device, last);
+            let bytes = raw.get(id).map_err(|e| fail(index, kind, e))?.ok_or_else(|| fail(index, kind, "the last record is missing from the log"))?;
+            let prev = Envelope::decode(&bytes).map_err(|e| fail(index, kind, e))?;
+            (Seq::new(last.get() + 1), prev.hash().map_err(|e| fail(index, kind, e))?, prev.lamport + 1)
+        }
+    };
+    let a = &run.actor;
+    let mut env = Envelope::new(RecordId::new(a.device, seq), lamport, prev_hash, a.household, a.author, a.key, a.rule_version, times_at(run.now_ms), None, None, &fact)
+        .map_err(|e| fail(index, kind, e))?;
+    env.signature = run.keys.sign(&env.signing_bytes().map_err(|e| fail(index, kind, e))?, false).map_err(|e| fail(index, kind, e))?;
+    let bytes = env.encode().map_err(|e| fail(index, kind, e))?;
+    run.apply_and_adopt(&bytes, index, kind)
+}
+// ---- md-x-int-own-household: end ----
