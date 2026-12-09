@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-int-w3-owner",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 3,
+  "limit_M": 6,
+  "skills": [],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-owner/src/lib.rs (the command-name lists), crates/md-owner/src/views/home.rs (the find view), crates/md-owner/src/replica.rs only if the points need a field; new test file crates/md-owner/tests/it/int_w3_owner.rs (one mod line in its main.rs); crates/md-owner/tests/it/int_skel.rs only if the pinned list of 29 must change",
+    "Item 2: md-owner COMMAND_NAMES lacks approve_reward, propose_goal, send_statement and send_thanks; make `handle` reach each by name (the smallest change: they may join EXTRA_COMMAND_NAMES like correct_day so int_skel_003's pin of 29 stays; if you instead change COMMAND_NAMES, update int_skel.rs's list and counts in the same landing - the ruling lets you)",
+    "Item 4: the find view (views/home.rs `find`) must also return ownPoint and driverPoint as {lat, lng} in degrees (null when the fix is missing), taken from the replica's find session fixes (lat/lon are stored in e7 or similar: convert); the owner page prototype/owner-ui/js/pages/home.js line ~772 already reads f.ownPoint and f.driverPoint",
+    "Do not edit md-driver, md-ffi, md-server, the android folder or any file another unit of this brief owns; the md-ffi test int_ffi_app_* must keep passing (run `cargo test -p md-ffi --test it` once at the end if you change a view shape)",
+    "no new external crate; workspace crates only"
+  ],
+  "tests": {
+    "crate": "md-owner",
+    "file": "crates/md-owner/tests/it/int_w3_owner.rs",
+    "ids": ["int_w3_owner_001", "int_w3_owner_002"],
+    "ids_source": "this brief. 001 = each of approve_reward, propose_goal, send_statement and send_thanks is accepted by `handle` by name (not bad_command); 002 = with a live find session holding both fixes the find view carries ownPoint and driverPoint as {lat,lng}, and null when a fix is missing"
+  },
+  "basis": "r57-0173"
+}

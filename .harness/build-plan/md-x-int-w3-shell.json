@@ -1,0 +1,26 @@
+{
+  "unit": "md-x-int-w3-shell",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 5,
+  "limit_M": 9,
+  "skills": [],
+  "lane": "android",
+  "owns": [
+    "android/app/src/main/java/cc/mydriver/app/ (the Kotlin files named below only), android/app/src/main/AndroidManifest.xml (one marked block), android/app/src/test/java/cc/mydriver/app/w3/W3Test.kt (new); docs/ops/HOME-HOSTING.md and the environment-file template in ops/host/rebuild.sh (item 6 only)",
+    "Item 3a: the shell attaches `fix` (the latest GNSS fix, the same JSON as GnssFix.toRecordJson) to the driver commands duty_start, duty_end, emergency and parking_photo before they reach DriverCore (md-ffi DriverApp reads it into WriteEnv.fix; drv-ffi HANDBACK 'Deviations and gaps'); while on duty the duty layer also sends the driver command `traffic_fix` {fix} at its fix cadence (md-x-int-w3-driver adds that command; until it lands the core answers not_built, which the shell ignores)",
+    "Item 3b: MDNative (the page bridge, MDNative.kt) exposes packTile, packSearch and packReverse over the uniffi MapPacks of md-ffi (android/app/src/main/java/uniffi/md_ffi/md_ffi.kt: read its method names and types; x_packs.rs in md-ffi is the Rust side, read only), and the shell calls MapPacks.fetch() once after sign-in (both roles) off the main thread; pages call them as in prototype/owner-ui/js/pages/home.js ~772 (md-x-int-maps-pack HANDBACK)",
+    "Item 3c: the shell asks ACCESS_BACKGROUND_LOCATION at the right step: in acts/DeviceActs.kt ask_permission (line ~142) after the foreground location permissions are granted, per the Android rule (a separate request), and declare it in the manifest",
+    "Item 6: hosting sets MD_PACK_DIR: docs/ops/HOME-HOSTING.md gets the variable in the md-server environment file with a one-time step that builds the pack with md-mapbuild into that folder (md-x-int-maps-pack HANDBACK says how), and the environment-file template written by ops/host/rebuild.sh names MD_PACK_DIR (names only, no values); if a test in crates/md-server/tests/it/x_ops_scripts.rs pins the template, run it once (`cargo test -p md-server --test it x_ops` through kit-queue); tests that need PostgreSQL are ignored here",
+    "Do not edit any crate except as item 6 says; do not edit the files of md-x-int-w3-driver or md-x-int-w3-owner; Gradle downloads nothing new; the Kotlin check runs in your copy with `android\\gradlew.bat --no-daemon testDebugUnitTest` after ops\\android\\build-lib.ps1 only if the lib changed (it does not)"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "android/app/src/test/java/cc/mydriver/app/w3/W3Test.kt",
+    "ids": ["int_w3_shell_001", "int_w3_shell_002", "int_w3_shell_003"],
+    "ids_source": "this brief. 001 = duty_start, duty_end, emergency and parking_photo reach the core with a fix attached; 002 = the bridge's packTile, packSearch and packReverse call the pack reader and MapPacks.fetch runs once after sign-in; 003 = ask_permission requests ACCESS_BACKGROUND_LOCATION only after the foreground permissions and the manifest declares it"
+  },
+  "basis": "r57-0173"
+}

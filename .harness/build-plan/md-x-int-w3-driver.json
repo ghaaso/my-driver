@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-int-w3-driver",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 4,
+  "limit_M": 8,
+  "skills": ["M"],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-driver/src/fold_duty.rs and its tests (new file crates/md-driver/tests/it/int_w3_driver.rs, one mod line in its main.rs); crates/md-ffi/src/x_driver_cycle.rs and the DriverApp block of crates/md-ffi/src/x_app.rs; new file crates/md-ffi/tests/it/int_w3_traffic.rs (one mod line in its main.rs); crates/md-driver/src/commands/ only if the traffic_fix command needs a name there",
+    "Item 1 (coordinator 2 open item): md-driver fold_duty reads the owner's profile decision only from Notify tags 0/1/2, but md-owner writes TermsAccepted (tag 100, own-home2 accept_profile); fold_duty must also treat an owner-authored tag 100 as the profile accepted, so an accepted profile reaches the driver (the feed already serves tag 100: drv-ffi HANDBACK)",
+    "Item 5: the traffic upload is not wired in DriverApp. Add the driver command `traffic_fix` ({fix: the same fix JSON as parked_fix}); DriverApp feeds the fixes into md-traffic's aggregation and sync uploads the summaries with POST /v1/households/{h}/traffic-speeds, body {city, summaries:[{edge_id, bucket 0..=95, at_ms, speed_kmh, usual_kmh}]} and an Idempotency-Key header (shape: md-server x_traffic.rs and the drv-ffi HANDBACK 'Deviations and gaps'). The shell unit md-x-int-w3-shell sends traffic_fix; you do not touch Kotlin",
+    "Do not edit md-owner, md-server (other than reading), the android folder or any file another unit of this brief owns",
+    "no new external crate; workspace crates only"
+  ],
+  "tests": {
+    "crate": "md-driver",
+    "file": "crates/md-driver/tests/it/int_w3_driver.rs",
+    "ids": ["int_w3_driver_001", "int_w3_driver_002"],
+    "ids_source": "this brief. 001 (md-driver) = after the owner's tag-100 record the driver's fold shows the profile accepted; 002 (md-ffi, crates/md-ffi/tests/it/int_w3_traffic.rs) = fixes sent as traffic_fix are summarised and a sync uploads the summaries to the server route with the idempotency key"
+  },
+  "basis": "r57-0173"
+}
