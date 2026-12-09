@@ -43,6 +43,7 @@ md-face-litert = { path = "crates/md-face-litert" }
 md-client = { path = "crates/md-client" }
 md-owner = { path = "crates/md-owner" }
 md-owner-host = { path = "crates/md-owner-host" }
+md-driver = { path = "crates/md-driver" }
 md-storage = { path = "crates/md-storage" }
 xtask = { path = "crates/xtask" }
 
