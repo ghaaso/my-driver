@@ -305,6 +305,33 @@ class DutyTest {
         assertEquals(0, retry.pendingCount())
     }
 
+    // md-x-int-w4-signup: the nonce request is a POST, so the server (ADR-004 D9) answers 400 without an Idempotency-Key header.
+    @Test
+    fun int_shell_duty_005_the_nonce_request_carries_an_idempotency_key() {
+        val nonce = ByteArray(32) { (it + 1).toByte() }
+        val seen = ArrayList<Map<String, Any?>>()
+        val net = object : NetTransportFfi {
+            override fun send(request: ByteArray): ByteArray {
+                val envelope = Json.parseObject(String(request, Charsets.UTF_8))
+                seen.add(envelope)
+                @Suppress("UNCHECKED_CAST")
+                val key = (envelope["headers"] as Map<String, Any?>)["Idempotency-Key"] as? String
+                if (key == null) return """{"status":400,"headers":{},"body":""}""".toByteArray()
+                val body = Base64.getEncoder().encodeToString("""{"nonce":"${Base64.getEncoder().encodeToString(nonce)}"}""".toByteArray())
+                return """{"status":200,"headers":{},"body":"$body"}""".toByteArray()
+            }
+        }
+        val got = ServerNonce(net).fetch()
+        assertTrue(nonce.contentEquals(got))
+        assertEquals("POST", seen[0]["method"])
+        assertEquals("/v1/auth/nonce", seen[0]["path"])
+        @Suppress("UNCHECKED_CAST")
+        val key = (seen[0]["headers"] as Map<String, Any?>)["Idempotency-Key"] as String
+        assertTrue("1..=128 printable ASCII: $key", key.length in 1..128 && key.all { it.code in 0x21..0x7e })
+        ServerNonce(net).fetch()
+        assertTrue("a fresh key per request", (seen[1]["headers"] as Map<*, *>)["Idempotency-Key"] != key)
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun decodeFields(envelope: Map<String, Any?>): Map<String, Any?> =
         Json.parseObject(String(Base64.getDecoder().decode(envelope["body"] as String)))
