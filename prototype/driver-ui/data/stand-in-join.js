@@ -18,7 +18,7 @@
    join     {triesLeft: n|null, pendingCode: string|null,    pendingCode = digits kept while the join waits for
              demo: [{code, what:{en,ur}}]}                      the network (a live app fills it); demo = sample codes
    profile  {tiles:{nic_front|nic_back|licence|selfie|photo: 'empty'|'taken'|'retake'},
-             fields:{nic, licence, expiry}, declined: bool}     tiles and fields are kept after a decline
+             fields:{nic, licence, expiry, dob}, declined: bool}     tiles and fields are kept after a decline
    status   {state:'waiting'|'new_phone'|'accepted'|'declined', queued: bool, owner: string, demo: true}
             null while no profile was sent (not known yet)
    consent  {purposes:[{id:'location'|'photos'|'pay', on: bool}], contractSigned: bool, needFace: bool,
@@ -28,7 +28,7 @@
    COMMANDS (K2 envelope, key `cmd`)
    join {code, invite?}              ok, effects ['shell','join'] | error 'wrong_code' | error 'code_dead' (expired, used,
                                      replaced and locked are ONE value) | error 'offline' (from the stub)
-   send_profile {photos, fields}     ok | error 'missing'
+   send_profile {photos, fields}     ok | error 'missing' | error 'under_age' (fields.dob, "14 Mar 1990", under 18: PRV-025, md-x-int-dui-dob)
    permission_answer {which, allowed}   which = notifications | location | battery; sets W.setup.permissions[which]
    consent_decide {purposes:[id...]}    only the switched-on purposes; sets W.setup.consent
    contract_sign {}                     sets W.setup.contract
@@ -170,9 +170,16 @@
     var j = J(W), s = setup(W), photos = (c && c.photos) || {};
     var missing = KINDS.filter(function (k) { return !photos[k]; });
     if (missing.length) return { ok: false, error: 'missing', effects: [] };
-    KINDS.forEach(function (k) { j.tiles[k] = 'taken'; });
     var f = (c && c.fields) || {};
-    j.fields = { nic: f.nic || '', licence: f.licence || '', expiry: f.expiry || '' };
+    /* md-x-int-dui-dob (PRV-025): a birth date under 18 is refused, nothing is kept */
+    var born = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/.exec(String(f.dob || '')), now = new Date();
+    if (born && MON.indexOf(born[2]) >= 0) {
+      var age = now.getUTCFullYear() - (+born[3]);
+      if (now.getUTCMonth() < MON.indexOf(born[2]) || (now.getUTCMonth() === MON.indexOf(born[2]) && now.getUTCDate() < +born[1])) age--;
+      if (age < 18) return { ok: false, error: 'under_age', effects: [] };
+    }
+    KINDS.forEach(function (k) { j.tiles[k] = 'taken'; });
+    j.fields = { nic: f.nic || '', licence: f.licence || '', expiry: f.expiry || '', dob: f.dob || '' };
     j.declined = false; j.phone = false; j.polls = 0;
     s.profile = 'sent';
     W.stage = 'status';
