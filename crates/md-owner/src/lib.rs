@@ -8,14 +8,16 @@ use serde_json::{Value, json};
 pub mod views {
     pub mod day;
     pub mod home;
-    pub mod household; // md-x-int-own-household
+    // md-x-int-own-household
+    pub mod household;
     pub mod money;
 }
 
 pub mod commands {
     pub mod day;
     pub mod home;
-    pub mod household; // md-x-int-own-household
+    // md-x-int-own-household
+    pub mod household;
     pub mod money;
 }
 
@@ -94,6 +96,9 @@ pub const COMMAND_NAMES: [&str; 29] = [
     "save_spot_check",
 ];
 
+/// Commands added after the 29 (md-x-int-own-home2: the owner's day correction, WF-04). `handle` answers them like the 29.
+pub const EXTRA_COMMAND_NAMES: [&str; 1] = ["correct_day"];
+
 /// The answer of a command (K2): `{"ok":bool,"error"?:string,"effects":[viewId...],"id"?:string}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CmdResult {
@@ -151,7 +156,7 @@ pub fn query(view: &str, params: &Value, replica: &Replica) -> Option<Value> {
 /// K2: the answer of the command `cmd` (`args` is the whole command object as the page sent it): `not_built` for a known command the
 /// slice does not build yet, and `None` for a name outside the 29.
 pub fn handle(cmd: &str, args: &Value, replica: &Replica, ctx: &mut CommandCtx) -> Option<CmdResult> {
-    if !COMMAND_NAMES.contains(&cmd) {
+    if !COMMAND_NAMES.contains(&cmd) && !EXTRA_COMMAND_NAMES.contains(&cmd) {
         return None;
     }
     commands::home::handle(cmd, args, replica, ctx)

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">My Driver</string>
+
+    <string name="role_title">Who is using this phone?</string>
+    <string name="role_owner">I employ a driver</string>
+    <string name="role_owner_sub">Set up the household and follow the day</string>
+    <string name="role_driver">I am a driver</string>
+    <string name="role_driver_sub">Join the household your employer invites you to</string>
+    <string name="role_note">You choose once. To change it later, remove the app and install it again.</string>
+    <string name="role_other_app">This phone is set up as the other kind of user.</string>
+
+    <string name="signup_title">Create your passkey</string>
+    <string name="signup_body">Your phone\'s screen lock is your key. There is no password to remember.</string>
+    <string name="signup_button">Create passkey</string>
+    <string name="signup_working">Creating…</string>
+    <string name="signup_offline">No connection to My Driver. Check the internet and try again.</string>
+    <string name="signup_cancelled">The passkey was not made. Try again when you are ready.</string>
+    <string name="signup_failed">The passkey could not be made. Try again.</string>
+
+    <string name="codes_title">Keep your recovery codes</string>
+    <string name="codes_body">If you lose this phone, these 8 codes get you back in. They are shown only once. Share them to a safe place or write them down.</string>
+    <string name="codes_share">Share or save</string>
+    <string name="codes_done">I have saved them</string>
+
+    <string name="join_title">Join a household</string>
+    <string name="join_hint">Enter the owner\'s code</string>
+    <string name="join_note">The owner shows it in person</string>
+    <string name="join_button">Join</string>
+    <string name="join_scan">Scan QR</string>
+    <string name="join_working">Joining…</string>
+    <string name="join_wrong">That code did not work. Ask your owner for a new code.</string>
+    <string name="join_offline">No connection. Check the internet and try again.</string>
+    <string name="join_pending_title">Welcome</string>
+
+    <string name="invite_title">Invite your driver</string>
+    <string name="invite_code_label">CODE</string>
+    <string name="invite_valid">Valid for 10 minutes. Your driver types the code or scans the QR.</string>
+    <string name="invite_share">Share link</string>
+    <string name="invite_close">Done</string>
+    <string name="invite_failed">The code could not be made. Check the internet and try again.</string>
+    <string name="invite_share_text">Join my household on My Driver: %1$s (code %2$s)</string>
+
+    <string name="scan_title">Scan the owner\'s QR code</string>
+    <string name="scan_cancel">Type the code instead</string>
+    <string name="camera_denied">Allow the camera to scan, or type the code instead.</string>
+    <string name="photo_shutter">Take photo</string>
+    <string name="photo_cancel">Cancel</string>
+
+    <string name="export_share">Share export</string>
+    <string name="notice_leave">Press back again to leave</string>
+    <string name="confirm_money">Confirm with your fingerprint or screen lock</string>
+</resources>
