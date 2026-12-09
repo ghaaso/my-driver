@@ -56,6 +56,10 @@
     fmtNic: { en: 'Format: 35202-1234567-1', ur: 'طریقہ: 35202-1234567-1' },
     fmtLicence: { en: 'Format: LHR-0425-8891', ur: 'طریقہ: LHR-0425-8891' },
     fmtExpiry: { en: 'Format: 14 Mar 2029', ur: 'طریقہ: 14 Mar 2029' },
+    /* md-x-int-dui-dob: birth date (PRV-025) */
+    fDob: { en: 'Date of birth', ur: 'تاریخ پیدائش' },
+    fmtDob: { en: 'Format: 14 Mar 1990', ur: 'طریقہ: 14 Mar 1990' },
+    dobUnder: { en: 'A driver must be 18 or older, so this cannot be sent.', ur: 'ڈرائیور کی عمر کم از کم 18 سال ہونی چاہیے، اس لیے یہ نہیں بھیجا جا سکتا۔' },
     fmtRefused: { en: 'Not understood, so it is left empty. {fmt}', ur: 'سمجھ نہیں آیا، اس لیے خالی چھوڑا گیا۔ {fmt}' },
     fromPhoto: { en: 'Read from your photo. Check it.', ur: 'تصویر سے پڑھا گیا۔ دیکھ لیں۔' },
     sendOwner: { en: 'Send to owner', ur: 'مالک کو بھیجیں' },
@@ -500,8 +504,19 @@
   var FIELDS = [
     { id: 'nic', label: S.fNic, help: S.fmtNic },
     { id: 'licence', label: S.fLicence, help: S.fmtLicence },
-    { id: 'expiry', label: S.fExpiry, help: S.fmtExpiry }
+    { id: 'expiry', label: S.fExpiry, help: S.fmtExpiry },
+    { id: 'dob', label: S.fDob, help: S.fmtDob }   /* md-x-int-dui-dob: PRV-025 */
   ];
+  /* whole years from a tidied "14 Mar 1990" to today (md-x-int-dui-dob); null when it is not a date */
+  function ageOf(norm) {
+    var m = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/.exec(String(norm || ''));
+    if (!m) return null;
+    var mo = MON.indexOf(m[2]), now = new Date();
+    if (mo < 0) return null;
+    var age = now.getUTCFullYear() - (+m[3]);
+    if (now.getUTCMonth() < mo || (now.getUTCMonth() === mo && now.getUTCDate() < +m[1])) age--;
+    return age;
+  }
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function normField(id, raw) {
@@ -612,8 +627,16 @@
       if (errs[id]) errs[id].textContent = '';
     }
 
+    function underAge() {
+      if (errs.dob) errs.dob.textContent = t(S.dobUnder);
+      missEl.textContent = '';
+      focusEl(inputs.dob);
+    }
     function onSend() {
       FIELDS.forEach(function (f) { commitField(f.id); });
+      /* md-x-int-dui-dob: a driver under 18 is refused with the reason and nothing is sent (PRV-025) */
+      var age = ageOf(d.fields.dob);
+      if (age !== null && age < 18) { underAge(); return; }
       var missing = KINDS.filter(function (k) { return !d.photos[k]; });
       if (missing.length) {
         missEl.textContent = fmt(S.stillToTake, { list: missing.map(function (k) { return t(LABEL[k]); }).join(', ') });
@@ -628,6 +651,7 @@
       KINDS.forEach(function (k) { photos[k] = d.photos[k]; });
       settle(function () { return cmd('send_profile', { photos: photos, fields: fields }); }, function (res) {
         if (res && res.ok) { d.retake = {}; MD.go('status'); return; }
+        if (res && res.error === 'under_age') { underAge(); return; }
         missEl.textContent = t(S.notSent);
       });
     }
