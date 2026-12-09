@@ -195,6 +195,14 @@ impl CycleDevice for Link<'_> {
     fn upload(&mut self) -> Result<usize, CycleError> {
         self.0.upload().map_err(|e| dev_err(&e))
     }
+
+    /// md-x-int-own-home2: FIND-001, the server opens the find session and tells the driver's phone. The household's one car is
+    /// named by the household id (R1 has one car per household).
+    fn open_find(&mut self, _session: md_types::ids::EventId) -> Result<(), CycleError> {
+        let household = self.0.household().ok_or_else(|| CycleError::Device("this device is not enrolled".to_owned()))?;
+        let id = format!("{:032x}", household.as_u128());
+        self.0.post_json(&format!("/v1/households/{id}/cars/{id}/find"), &serde_json::json!({})).map(drop).map_err(|e| dev_err(&e))
+    }
 }
 
 /// Registers the owner's own key in the log the cycle builds, so md-core can check the records it writes.
