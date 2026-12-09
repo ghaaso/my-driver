@@ -4,3 +4,4 @@ mod int_owner_core;
 mod int_skel;
 mod int_views_day;
 mod int_views_money;
+mod int_own_money2;

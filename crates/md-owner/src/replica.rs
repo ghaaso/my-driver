@@ -133,6 +133,9 @@ pub struct Replica {
     /// A deduction amount the owner's rules propose for a kind of flag, in whole rupees. Empty by default: no document
     /// defines one, so a flag has no proposed amount (`amount: null`) and the owner types the figure in.
     pub proposals: BTreeMap<FlagKind, i64>,
+
+    // ---- md-x-int-own-money2: pay runs, payment marks, notices to the driver, expense claims, goals and the reward budget -------
+    pub money2: crate::views::money::Money2,
 }
 
 /// What a command may use besides the replica: the time and the record writes it asks the host to apply.
@@ -324,6 +327,8 @@ impl Replica {
                 pay_store.append(env.id, &bytes).map_err(ReplicaError::Store)?;
                 any_pay = true;
             }
+            // md-x-int-own-money2
+            crate::views::money::fold_money2(&mut out.money2, env, from_owner).map_err(payload_err)?;
             seen.push(Seen { id: env.id, wall: env.times.wall.unix_millis(), place });
         }
         out.shift_plan_published = !plans.is_empty();
