@@ -19,6 +19,9 @@ md-fuel.workspace = true
 md-identity.workspace = true
 md-location.workspace = true
 md-workflow.workspace = true
+# md-x-int-drv-money
+md-ledger.workspace = true
+md-rewards.workspace = true
 
 [dev-dependencies]
 md-records = { workspace = true, features = ["testkit"] }

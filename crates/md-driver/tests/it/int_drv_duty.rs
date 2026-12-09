@@ -446,8 +446,7 @@ fn int_drv_duty_004_trip_errand_fuel_odometer_and_checklist_are_written_and_show
     assert!(phone.ok(json!({ "cmd": "checklist_finish", "id": list_id })).is_empty(), "finishing twice writes nothing");
 }
 
-/// int_drv_duty_005: emergency and face_check write their records; an unknown command still errors; a command of the money half
-/// still answers not_built; an unbuilt replica answers notBuilt.
+/// int_drv_duty_005: emergency and face_check write their records; an unknown command still errors; `join` (the host's) still answers not_built; an unbuilt replica answers notBuilt.
 #[test]
 fn int_drv_duty_005_emergency_and_face_check_are_written_and_unknown_commands_error() {
     let owner = Owner::new();
@@ -479,12 +478,13 @@ fn int_drv_duty_005_emergency_and_face_check_are_written_and_unknown_commands_er
     phone.ok(json!({ "cmd": "face_enrol", "code": "4821", "frames": ["a", "b", "c"] }));
     assert_eq!(phone.own.len(), before);
 
-    // unknown names still answer None (the host says unknown command); the money half's names still say not_built
+    // unknown names still answer None (the host says unknown command); `join` still says not_built
     let replica = phone.replica();
     let mut ctx = CommandCtx { now_ms: phone.now, writes: Vec::new() };
     assert_eq!(handle("sign_up", &json!({}), &replica, &mut ctx), None);
     assert_eq!(handle("duty_stop", &json!({}), &replica, &mut ctx), None);
-    assert_eq!(handle("notice_seen", &json!({}), &replica, &mut ctx).map(|a| a.error), Some(Some("not_built".to_owned())));
+    assert_eq!(handle("join", &json!({}), &replica, &mut ctx).map(|a| a.error), Some(Some("not_built".to_owned())), "join is the host's");
+    assert!(handle("notice_seen", &json!({}), &replica, &mut ctx).is_some(), "the money half answers its own names");
     assert_eq!(query("nope", &json!({}), &replica), None);
     let unbuilt = DriverReplica::default();
     assert_eq!(query("duty", &json!({}), &unbuilt), Some(json!({ "notBuilt": true })));

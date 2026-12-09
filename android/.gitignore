@@ -1,0 +1,7 @@
+# Build outputs only (the Gradle project, the wrapper jar, the sources, the tests and the README are committed).
+**/build
+.gradle
+local.properties
+# Made by ops/android/build-lib.ps1 (cargo ndk and uniffi-bindgen); not committed.
+app/src/main/jniLibs
+app/src/main/java/uniffi
