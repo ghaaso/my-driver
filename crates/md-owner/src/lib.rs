@@ -96,8 +96,9 @@ pub const COMMAND_NAMES: [&str; 29] = [
     "save_spot_check",
 ];
 
-/// Commands added after the 29 (md-x-int-own-home2: the owner's day correction, WF-04). `handle` answers them like the 29.
-pub const EXTRA_COMMAND_NAMES: [&str; 1] = ["correct_day"];
+/// Commands added after the 29 (md-x-int-own-home2: the owner's day correction, WF-04; md-x-int-w3-owner: the four money commands
+/// that commands::money already answers). `handle` answers them like the 29.
+pub const EXTRA_COMMAND_NAMES: [&str; 5] = ["correct_day", "approve_reward", "propose_goal", "send_statement", "send_thanks"];
 
 /// The answer of a command (K2): `{"ok":bool,"error"?:string,"effects":[viewId...],"id"?:string}`.
 #[derive(Clone, Debug, PartialEq, Eq)]
