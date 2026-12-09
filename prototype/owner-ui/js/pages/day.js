@@ -646,12 +646,15 @@
       svg.setAttribute('viewBox', '0 0 200 140'); svg.setAttribute('class', 'day-map-svg');
       svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', st('live'));
       var i, ln;
-      for (i = 1; i < 6; i++) {
+      /* md-x-int-maps-pack: tile layer (MOV-038): the roads round the point from the phone's own disk; without them the sketch grid stays. */
+      var tileLayer = window.MDTiles ? MDTiles.layer({ lat: v.point.lat, lng: v.point.lng, spanLat: 0.012, width: 200, height: 140 }) : null;
+      if (tileLayer) svg.appendChild(tileLayer);
+      for (i = 1; i < 6 && !tileLayer; i++) {
         ln = document.createElementNS(ns, 'line');
         ln.setAttribute('x1', String(i * 33)); ln.setAttribute('x2', String(i * 33)); ln.setAttribute('y1', '0'); ln.setAttribute('y2', '140'); ln.setAttribute('class', 'day-map-grid');
         svg.appendChild(ln);
       }
-      for (i = 1; i < 4; i++) {
+      for (i = 1; i < 4 && !tileLayer; i++) {
         ln = document.createElementNS(ns, 'line');
         ln.setAttribute('y1', String(i * 35)); ln.setAttribute('y2', String(i * 35)); ln.setAttribute('x1', '0'); ln.setAttribute('x2', '200'); ln.setAttribute('class', 'day-map-grid');
         svg.appendChild(ln);
@@ -679,6 +682,9 @@
       info.push(kv(st('ageLabel'), v.ageSec != null ? (v.ageSec >= 120 ? Math.round(v.ageSec / 60) + ' ' + st('min') + ' ' + st('minAgo') : v.ageSec + ' ' + st('sAgo')) : st('notSaid')));
       info.push(kv(st('accuracy'), v.accM != null ? '± ' + num(v.accM) + ' m' : st('notSaid')));
       if (stale) info.push(el('div', 'day-note', st('liveStaleNote')));
+      /* md-x-int-maps-pack: "Near X, on Y road" from the phone's own place index (MOV-048); nothing when the phone has none. */
+      var near = window.MDTiles && v.point ? MDTiles.describe(v.point.lat, v.point.lng) : '';
+      if (near) info.push(el('div', 'day-note', near));
     }
     p.appendChild(card(info));
 

@@ -675,9 +675,12 @@
       var r = 12 + (s.radiusM - MIN_R) / 400 * 32;
       function path(pts) { return pts.map(function (p, i) { return (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + (p.y * 0.7).toFixed(1); }).join(' ') + (pts.length > 2 ? ' Z' : ''); }
       var area = shape === 'area' ? '<path fill-rule="evenodd" d="' + [poly.outer].concat(poly.holes).filter(function (q) { return q.length; }).map(path).join(' ') + '" style="fill:var(--c-info);fill-opacity:.2;stroke:var(--c-info);stroke-width:1"/>' : '';
+      /* md-x-int-maps-pack: tile layer (MOV-038): the roads round the place's middle from the phone's own disk, at the same scale as the pin
+         (100 units = 100 * STEP degrees); without them the sketch roads below stay. */
+      var roads = window.MDTiles ? MDTiles.layerMarkup({ lat: centre.lat, lng: centre.lng, spanLat: 100 * STEP, spanLng: 100 * STEP, width: 100, height: 70 }) : '';
       var svg = '<svg viewBox="0 0 100 70" aria-hidden="true">' +
-        '<path d="M0 20 H100 M0 48 H100 M25 0 V70 M70 0 V70" stroke="var(--c-border)" stroke-width="3" fill="none"/>' +
-        '<path d="M0 62 L100 8" stroke="var(--c-border)" stroke-width="2" fill="none"/>' +
+        (roads || '<path d="M0 20 H100 M0 48 H100 M25 0 V70 M70 0 V70" stroke="var(--c-border)" stroke-width="3" fill="none"/>' +
+        '<path d="M0 62 L100 8" stroke="var(--c-border)" stroke-width="2" fill="none"/>') +
         (shape === 'area' ? area : '<circle cx="' + pin.x + '" cy="' + (pin.y * 0.7) + '" r="' + r.toFixed(1) + '" style="fill:var(--c-info);fill-opacity:.2;stroke:var(--c-info);stroke-width:1"/>' +
           '<circle cx="' + pin.x + '" cy="' + (pin.y * 0.7) + '" r="2.4" style="fill:var(--c-primary)"/>') + '</svg>';
       var map = h('div', { class: 'household-map', role: 'img', 'aria-label': x('Map with the place fence', 'نقشہ اور مقام کی حد'), onclick: function (e) {
@@ -690,7 +693,10 @@
       return h('div', { class: 'household-live' },
         thing(x('Where', 'کہاں'), null, [
           seg([{ v: 'circle', label: x('Circle', 'دائرہ') }, { v: 'area', label: x('Area', 'علاقہ') }], shape, function (v) { shape = v; ring = -1; redraw(); }),
+          /* md-x-int-maps-pack: place search from the phone's own index (MOV-048); picking a match moves the map's middle and the pin there. */
+          window.MDTiles ? MDTiles.searchBox({ onPick: function (p) { centre = { lat: p.lat, lng: p.lng }; pin = { x: 50, y: 50 }; if (shape === 'area') { poly = { outer: [], holes: [] }; ring = -1; } redraw(); } }) : null,
           map,
+          window.MDTiles && MDTiles.describe(toGeo(pin).lat, toGeo(pin).lng) ? h('p', { class: 'household-small', text: MDTiles.describe(toGeo(pin).lat, toGeo(pin).lng) }) : null,
           h('p', { class: 'household-small', text: shape === 'area'
             ? (ring < 0 ? x('Tap the map to draw the edge, one corner at a time.', 'کنارے بنانے کے لیے نقشے کو ایک ایک کونے پر چھوئیں۔') : x('Tap the map to draw the cut-out, one corner at a time.', 'کٹ آؤٹ بنانے کے لیے نقشے کو چھوئیں۔'))
             : x('Tap the map to move the pin.', 'پن ہلانے کے لیے نقشے کو چھوئیں۔') }),

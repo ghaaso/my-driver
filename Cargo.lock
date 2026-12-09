@@ -1553,17 +1553,22 @@ dependencies = [
 name = "md-client"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "base64 0.23.1",
  "hex",
  "md-core",
  "md-identity",
+ "md-maps",
  "md-records",
+ "md-server",
  "md-store-sqlite",
  "md-types",
  "md-wire",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
+ "tower",
 ]
 
 [[package]]
