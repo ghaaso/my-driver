@@ -1,0 +1,35 @@
+{
+  "unit": "md-x-int-srv-traffic",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 4,
+  "limit_M": 7,
+  "skills": [
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-server/src/x_traffic.rs (new), its one .route line and module line, crates/md-server/tests/it/int_srv_traffic.rs (new)",
+    "Builds the edge speed summary upload (TRAF-003), ingest through md-traffic detect_jams (TRAF-005), and a traffic notice in the outbox of the affected households; the phone side is md-x-int-drv-ffi sync, which uploads the summaries md-traffic computes from the driver trips once this row has landed",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-server/src/routes.rs is edited only in the named block of this row, the md-server module list gets one line; land one at a time (order among md-server rows: srv-404, srv-invite, drv-feed, srv-traffic, maps-pack) and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else; the S skill sections 3, 4, 6 apply (untrusted input)",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/int_srv_traffic.rs",
+    "ids": [
+      "int_srv_traffic_001",
+      "int_srv_traffic_002",
+      "int_srv_traffic_003",
+      "int_srv_traffic_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-srv-traffic. 001 = an uploaded edge speed summary is accepted and stored; a malformed one is refused 400; 002 = summaries that make a jam raise it through detect_jams and a traffic notice reaches the outbox of an affected household; 003 = a household not on the affected road gets no notice; 004 = a caller of another household or a wrong role is refused (404 across households, 403 for a wrong role)"
+  },
+  "basis": "r57-0173"
+}

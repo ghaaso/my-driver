@@ -1,0 +1,35 @@
+{
+  "unit": "md-x-int-archive-client",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 4,
+  "limit_M": 7,
+  "skills": [
+    "M",
+    "S",
+    "W"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-client/src/archive_move.rs (new), crates/md-ffi/src/x_archive.rs (new), crates/md-client/tests/it/int_archive_client.rs (new)",
+    "Builds the move of records older than 90 days to the household archive and their read-back by the household roles (RWD-18, PRV-027)",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): the md-client and md-ffi module lists get one line each; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else; the S skill sections 3, 4, 6 apply (untrusted input and authorization)",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-client",
+    "file": "crates/md-client/tests/it/int_archive_client.rs",
+    "ids": [
+      "int_archive_client_001",
+      "int_archive_client_002",
+      "int_archive_client_003",
+      "int_archive_client_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-archive-client. 001 = records older than 90 days are moved to the archive and records of 90 days or less stay; 002 = a moved record is readable by the owner and by the driver of the same household; 003 = a caller of another household cannot read the archive; 004 = a failed upload leaves the record in place and the next run retries"
+  },
+  "basis": "r57-0173"
+}

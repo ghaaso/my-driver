@@ -40,3 +40,6 @@ None. Plan DONE 23:01 (sections 8-15 written; 6 new rows, 6 re-scoped; kit-unit 
 
 ## Amendment task 2026-12-09 (orchestrator message after wave B)
 Done 04:07: plan section 16; rows storage-fix (new), ffi-app (limit kept 8 M), host (15 M, needs ffi-app + storage-fix), android-lib, android-shell; kit-unit scratch start 5/5; row reader 92 rows 0 bad. U-1 deduction-amount question for the user.
+
+## Hand-over 2026-12-09 21:42 (orchestrator task of 2026-12-09 ~21:40: driver-half rows + requirement map)
+Window 292 K, past the checkpoint (289 K) at the task start: nothing of the task done. Successor brief: .harness/briefs/P45c-successor.md (Opus high, limit 12 M). P45b ends with BLOCKED asking for a successor.

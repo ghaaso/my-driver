@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-int-drv-skel",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 2,
+  "limit_M": 4,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "contract",
+  "owns": [
+    "crates/md-driver/ (new crate): src/lib.rs with the 23 view ids and the K-D2 command names, query and handle chaining to src/views/duty.rs, src/views/money.rs, src/commands/duty.rs, src/commands/money.rs, src/replica.rs with every DriverReplica field and Feeds, src/fold_duty.rs and src/fold_money.rs stubs, tests/it/main.rs with all mod lines, tests/it/int_drv_skel.rs; crates/xtask/src/workspace.rs (md-driver in ADAPTERS); crates/xtask/tests/it/invariants.rs (34 to 35 crates, 14 to 15 adapters, FB section F); root Cargo.toml workspace dependency; Cargo.lock",
+    "Builds the K-D6 stubs of md-driver: md_driver::{DriverReplica, Feeds, query, handle, CommandCtx, CmdResult, VIEW_IDS, COMMAND_NAMES} with the K1/K2 shapes of crates/md-owner/src/lib.rs:95-163 and the view and command names of DRIVER-UI K-D1/K-D2; the view and command bodies answer not-built until drv-duty and drv-money fill them; Feeds carries the five projections plus the K-D5 driver feed",
+    "Contracts K-D4, K-D5, K-D6 of INTEGRATION-PLAN section 17.2: this row produces K-D6; drv-duty, drv-money and drv-ffi consume it",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-driver/Cargo.toml and Cargo.lock only as one dependency block of workspace crates; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-driver",
+    "file": "crates/md-driver/tests/it/int_drv_skel.rs",
+    "ids": [
+      "int_drv_skel_001",
+      "int_drv_skel_002",
+      "int_drv_skel_003"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-drv-skel. 001 = the crate md-driver builds and exports VIEW_IDS holding exactly the 23 view ids and COMMAND_NAMES holding the K-D2 command names; 002 = query on a known view id returns the K1 envelope shape and an unknown id returns the unknown-view error; handle on an unknown command returns the unknown-command error; 003 = xtask invariants count 35 crates and 15 adapters with md-driver listed in ADAPTERS; clippy and test of -p md-driver -p xtask pass"
+  },
+  "basis": "r58-0104"
+}

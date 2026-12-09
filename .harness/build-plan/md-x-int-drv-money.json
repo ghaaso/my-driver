@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-int-drv-money",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-drv-skel"
+  ],
+  "expected_M": 7,
+  "limit_M": 11,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "crates/md-driver/src/views/money.rs, crates/md-driver/src/commands/money.rs, crates/md-driver/src/fold_money.rs, crates/md-driver/tests/it/int_drv_money.rs",
+    "Builds the driver money half: views pay, pay-notice, payment, statement, advance, pay-book, me, progress, rewards, leave, driving, records, details; commands notice_seen, payment_answer, statement_answer, advance_request, expense_record, goal_answer, leave_request, payout_set, consent_withdraw, export",
+    "Entry condition (code): lands after md-x-int-drv-skel; it builds on the skel tip.",
+    "Contracts K-D4, K-D5, K-D6 of INTEGRATION-PLAN section 17.2: produces K-D4 (expense_record writes record kind expense_claim {amount_pkr, note, receipt_media_id?} built in md-driver, no writer exists today) and consumes K-D5 owner-written records from Feeds and K-D6",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-driver/Cargo.toml and Cargo.lock only as one dependency block of workspace crates; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-driver",
+    "file": "crates/md-driver/tests/it/int_drv_money.rs",
+    "ids": [
+      "int_drv_money_001",
+      "int_drv_money_002",
+      "int_drv_money_003",
+      "int_drv_money_004",
+      "int_drv_money_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-drv-money. 001 = pay and pay-notice views fold from the pay-book projection; notice_seen writes the seen record; 002 = expense_record writes an expense_claim record of the K-D4 shape, with and without a receipt_media_id; 003 = payment_answer, statement_answer and goal_answer write their answer records addressed to the owner; 004 = advance_request, leave_request and payout_set write their records; the leave view shows a decision folded from the driver feed; 005 = consent_withdraw writes the withdrawal and export builds the driver export"
+  },
+  "basis": "r57-0173"
+}

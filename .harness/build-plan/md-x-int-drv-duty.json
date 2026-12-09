@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-int-drv-duty",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-drv-skel"
+  ],
+  "expected_M": 7,
+  "limit_M": 11,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "domain",
+  "owns": [
+    "crates/md-driver/src/views/duty.rs, crates/md-driver/src/commands/duty.rs, crates/md-driver/src/fold_duty.rs, crates/md-driver/tests/it/int_drv_duty.rs",
+    "Builds the driver duty half: views join, profile, status, consent, duty, trip, errand, fuel, checklist, face-check; commands send_profile (with birth date, refused under 18, PRV-025), permission_answer, consent_decide, contract_sign, face_enrol, duty_start, duty_end, trip_answer, place_add, parking_photo, errand_step, fuel_record, odometer_record, checklist_answer, checklist_finish, face_check, emergency, each writing through the md-core builders FB section A names",
+    "Entry condition (code): lands after md-x-int-drv-skel; it builds on the skel tip.",
+    "Contracts K-D4, K-D5, K-D6 of INTEGRATION-PLAN section 17.2: consumes K-D6 (shapes of the stand-in headers in prototype/driver-ui/data/stand-in*.js)",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-driver/Cargo.toml and Cargo.lock only as one dependency block of workspace crates; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-driver",
+    "file": "crates/md-driver/tests/it/int_drv_duty.rs",
+    "ids": [
+      "int_drv_duty_001",
+      "int_drv_duty_002",
+      "int_drv_duty_003",
+      "int_drv_duty_004",
+      "int_drv_duty_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-drv-duty. 001 = join and profile: send_profile with a birth date makes the profile record and the status view shows waiting; 002 = send_profile with a driver under 18 is refused with the reason (PRV-025) and writes nothing; 003 = consent_decide with a subset of purposes writes only those; duty_start then duty_end write the duty records and the duty view follows; 004 = trip_answer, errand_step, fuel_record, odometer_record and checklist_finish each write their record through the md-core builder and the matching view shows it; 005 = emergency and face_check write their records; an unknown command still errors"
+  },
+  "basis": "r57-0173"
+}

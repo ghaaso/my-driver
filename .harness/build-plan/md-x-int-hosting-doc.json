@@ -1,0 +1,28 @@
+{
+  "unit": "md-x-int-hosting-doc",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1,
+  "limit_M": 2,
+  "skills": [],
+  "lane": "docs",
+  "owns": [
+    "docs/ops/HOME-HOSTING.md",
+    "Adds ingress for mydriver.cc (root) to md-server for /.well-known/, /app/ and /join/ beside api.mydriver.cc, with its DNS route; md-storage as a systemd service on 127.0.0.1:9000 with MD_ARCHIVE_URL (closes O1); extends the reboot proof R36-R38 to md-storage and the root routes",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): edit only this one document; no Rust, no code",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "docs/ops/HOME-HOSTING.md",
+    "ids": [
+      "int_hosting_doc_001",
+      "int_hosting_doc_002",
+      "int_hosting_doc_003"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-hosting-doc. 001 = the document has an ingress entry for the root mydriver.cc routing /.well-known/, /app/ and /join/ to md-server; 002 = the document has an md-storage.service unit on 127.0.0.1:9000 with MD_ARCHIVE_URL set; 003 = the reboot proof R36-R38 lists md-storage and the root routes"
+  },
+  "basis": "r58-0104"
+}

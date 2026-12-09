@@ -1,0 +1,37 @@
+{
+  "unit": "md-x-int-shell-duty",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-android-shell",
+    "md-x-int-drv-ffi"
+  ],
+  "expected_M": 7,
+  "limit_M": 11,
+  "skills": [
+    "W"
+  ],
+  "lane": "android",
+  "owns": [
+    "android/app/src/main/java/cc/mydriver/app/duty/ (new package) and its unit tests (android/app/src/test/java/cc/mydriver/app/duty/DutyTest.kt); its marked blocks of android/app/src/main/AndroidManifest.xml and android/app/build.gradle.kts (play-services-location, INTEGRATION-PLAN section 17.4); crates/md-ffi/src/x_location.rs only if a port lacks an export",
+    "Entry condition (code): lands after md-x-int-android-shell and after md-x-int-drv-ffi. The W skill is for crates/md-ffi/src/x_location.rs only, if a port lacks an export.",
+    "Builds the duty foreground service of type location started from the Start-duty tap with the persistent notification (MOV-005, PRV-008); Kotlin location (raw GNSS fixes, UR-9), activity, geofence, clock and motion-sensor ports into md-core through md-ffi; find sessions (5 s, 15 minutes, off duty only, the driver told) and the parked fix; Keystore key attestation sent at enrolment (INT-01); root, hook and emulator checks (INT-15); a pull every 60 s while the app is in front",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): one marked block per Kotlin row in AndroidManifest.xml and build.gradle.kts; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Gradle downloads only the packages of INTEGRATION-PLAN section 12 wave D and section 17.4 (the one new package is com.google.android.gms:play-services-location from google())",
+    "no new external crate; workspace crates only (applies to x_location.rs)",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "android/app/src/test/java/cc/mydriver/app/duty/DutyTest.kt",
+    "ids": [
+      "int_shell_duty_001",
+      "int_shell_duty_002",
+      "int_shell_duty_003",
+      "int_shell_duty_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-shell-duty. 001 = the duty service starts on the Start-duty tap with the persistent notification and stops on duty end; 002 = a find session runs 5 s per fix for 15 minutes, only while off duty, and tells the driver; 003 = the Keystore attestation is attached at enrolment and a rooted, hooked or emulated device is flagged; 004 = while the app is in front a pull runs every 60 s and stops when it leaves the front"
+  },
+  "basis": "r57-0173"
+}

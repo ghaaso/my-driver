@@ -1,0 +1,31 @@
+{
+  "unit": "md-x-int-dui-dob",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-dui-join"
+  ],
+  "expected_M": 1,
+  "limit_M": 2,
+  "skills": [],
+  "lane": "ui",
+  "owns": [
+    "prototype/driver-ui/js/pages/join.js (the profile block only), prototype/driver-ui/data/stand-in-join.js (the send_profile shape only), prototype/driver-ui/test/join.test.mjs (one new case)",
+    "Entry condition (code): lands after md-x-dui-join; it edits the join page of that row.",
+    "Builds the birth date on the profile page; a driver under 18 is refused with the reason (PRV-025); send_profile carries the birth date (contract K-D2)",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): edit only your own block in these three files; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict; no Rust",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "prototype/driver-ui/test/join.test.mjs",
+    "ids": [
+      "int_dui_dob_001",
+      "int_dui_dob_002",
+      "int_dui_dob_003"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-dui-dob. 001 = the profile page asks a birth date and send_profile carries it; 002 = a birth date under 18 shows the refusal reason and sends nothing; 003 = an adult birth date lets Send continue to the status page as before"
+  },
+  "basis": "r58-0104"
+}

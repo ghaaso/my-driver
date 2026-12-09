@@ -1,0 +1,33 @@
+{
+  "unit": "md-x-int-srv-404",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 2,
+  "limit_M": 4,
+  "skills": [
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-server/src/routes.rs lines 742-796 (own_household and the household checks), crates/md-server/src/x_consent.rs lines 30-37, crates/md-server/src/x_fuel.rs line 121, crates/md-server/src/x_pay.rs line 110, crates/md-server/src/x_workflow.rs line 177, the 403 assertion lines FB section E names in seven md-server test files, crates/md-server/tests/it/int_srv_404.rs (new)",
+    "A path naming another household answers 404 with the unknown-household body (ADR-007 D6) instead of 403; a wrong role in the caller own household stays 403",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-server/src/routes.rs is edited only in lines 742-796, the md-server module list gets one line; land one at a time (order among md-server rows: srv-404, srv-invite, drv-feed, srv-traffic, maps-pack) and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else; the S skill sections 3, 4, 6 apply (authorization)",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/int_srv_404.rs",
+    "ids": [
+      "int_srv_404_001",
+      "int_srv_404_002",
+      "int_srv_404_003"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-srv-404. 001 = a request on a path of another household answers 404 with the unknown-household body on each of the touched routes; 002 = a wrong role in the caller own household still answers 403; 003 = the seven edited test files pass with 404 in their former 403 assertions"
+  },
+  "basis": "r58-0104"
+}

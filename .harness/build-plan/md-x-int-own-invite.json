@@ -1,0 +1,28 @@
+{
+  "unit": "md-x-int-own-invite",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1,
+  "limit_M": 2,
+  "skills": [],
+  "lane": "ui",
+  "owns": [
+    "prototype/owner-ui/js/pages/setup.js (the invite block only: newCode for the invite goes, the face code stays), prototype/owner-ui/data/ffi-stub.js (the invite_driver block only), prototype/owner-ui/test/invite.test.mjs (new)",
+    "Builds the invite page: the invite_driver stub answers id = mdinv1.<32 hex>.<8 digits>; the page shows the code part of the answer id as 4+4 (Q1), draws the QR from the whole id, counts down 10:00, and New code asks again; no code is made up in the page (video step 2)",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): in prototype/owner-ui/data/ffi-stub.js edit only the invite_driver block; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict; no Rust",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "prototype/owner-ui/test/invite.test.mjs",
+    "ids": [
+      "int_own_invite_001",
+      "int_own_invite_002",
+      "int_own_invite_003"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-own-invite. 001 = the page shows the code part of the invite_driver answer id as two groups of four digits; 002 = the QR is drawn from the whole id string; 003 = the countdown starts at 10:00 and New code calls invite_driver again and shows the new code"
+  },
+  "basis": "r58-0104"
+}

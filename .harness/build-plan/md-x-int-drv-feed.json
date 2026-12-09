@@ -1,0 +1,35 @@
+{
+  "unit": "md-x-int-drv-feed",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 4,
+  "limit_M": 7,
+  "skills": [
+    "M",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-server/src/x_driver_feed.rs (new), its one .route line in the router of crates/md-server/src/routes.rs (lines 1110-1133) and one module line in the md-server module list, crates/md-server/tests/it/int_drv_feed.rs",
+    "Builds GET /v1/households/{h}/driver-feed?cursor= (driver caller only), answering {records: [base64 signed records], cursor} with the owner-written records addressed to the driver that no other projection serves (profile accepted, leave decided, goal proposed, reward approved, statement sent, thank-you)",
+    "Contracts K-D4, K-D5, K-D6 of INTEGRATION-PLAN section 17.2: produces K-D5; md-driver Feeds and md-x-int-drv-ffi consume it. A caller of another household gets 404 (ADR-007 D6), a wrong role in its own household 403",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-server/src/routes.rs is edited only in the named block of this row, the md-server module list gets one line; land one at a time (order among md-server rows: srv-404, srv-invite, drv-feed, srv-traffic, maps-pack) and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else; the S skill sections 3, 4, 6 apply (untrusted input and authorization)",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/int_drv_feed.rs",
+    "ids": [
+      "int_drv_feed_001",
+      "int_drv_feed_002",
+      "int_drv_feed_003",
+      "int_drv_feed_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-drv-feed. 001 = a driver of the household reads the owner-written records addressed to drivers and the cursor advances so a second call returns only newer ones; 002 = records not addressed to drivers and records of other households are absent from the answer; 003 = the owner calling the route is refused 403 and a caller of another household gets 404 with the unknown-household body; 004 = a malformed cursor is refused 400 and nothing is returned"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-int-maps-pack",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-own-home2",
+    "md-x-int-own-household"
+  ],
+  "expected_M": 6,
+  "limit_M": 9,
+  "skills": [
+    "M",
+    "P",
+    "W"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-server/src/x_packs.rs (new) and its one .route line, crates/md-client/src/packs.rs (new), crates/md-ffi/src/x_packs.rs (new), prototype/owner-ui/js/tiles.js (new) and the tile layer and place search blocks of the owner live, find and edit-place pages, crates/md-client/tests/it/int_maps_pack.rs (new)",
+    "Entry condition (code): lands after md-x-int-own-home2 and md-x-int-own-household.",
+    "Builds the road and tile pack serving from a folder (md-server), the phone fetch of the pack (FUEL-019), offline tiles on the owner pages (MOV-038, FIND-004), and offline place search and reverse lookup (MOV-048)",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-server/src/routes.rs is edited only in the named block of this row, the md-server module list gets one line; land one at a time (order among md-server rows: srv-404, srv-invite, drv-feed, srv-traffic, maps-pack) and merge the current build into the copy before landing, keeping both sides of any conflict; the md-client and md-ffi module lists get one line each; the owner pages are edited only in the tile layer and place search blocks",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-client",
+    "file": "crates/md-client/tests/it/int_maps_pack.rs",
+    "ids": [
+      "int_maps_pack_001",
+      "int_maps_pack_002",
+      "int_maps_pack_003",
+      "int_maps_pack_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-maps-pack. 001 = the server serves a pack from a folder and a missing pack answers 404; 002 = the md-client fetch stores the pack and a second fetch with the same version downloads nothing; 003 = place search and reverse lookup answer from the stored pack with no network; 004 = the md-ffi export returns the tile bytes for a tile key from the stored pack"
+  },
+  "basis": "r57-0173"
+}

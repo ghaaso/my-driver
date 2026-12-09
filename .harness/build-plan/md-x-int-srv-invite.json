@@ -1,0 +1,36 @@
+{
+  "unit": "md-x-int-srv-invite",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 5,
+  "limit_M": 8,
+  "skills": [
+    "M",
+    "P",
+    "S"
+  ],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-identity/src/invite.rs, the signin module block of crates/md-server/src/routes.rs (lines 1403-1900: random_code, create_invite, enrol_driver, a /join/{code} page), crates/md-store-pg invite functions and one new migration, crates/md-client enrol_driver, crates/md-server/tests/it/int_srv_invite.rs (new); the existing tests that assume 10 characters change their own lines",
+    "Builds typed-code pairing: 8-digit codes (shown and typed 4+4, Q1) and a bare-code parse; a typed code finds its household through a lookup of a live invite by a keyed hash of the bare code across households, unique among live invites (md_invites is keyed by household today); a /join/{code} page links to /app/ for phones without the app; md-client enrol_driver accepts the bare code; single use, 10 minutes; 5 wrong bare codes per device id and per client address in 10 minutes lock that sender out for 10 minutes",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): crates/md-server/src/routes.rs is edited only in the signin module block 1403-1900, the md-server module list gets one line; land one at a time (order among md-server rows: srv-404, srv-invite, drv-feed, srv-traffic, maps-pack) and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Every Rust unit rule (INTEGRATION-PLAN sections 0.2 and 10): kind build, Sonnet, lean-build, cargo through kit-queue, --offline --locked, clippy -D warnings, HANDBACK.md with a DONE line last, never addresses the user; a new test file appends its one mod line to its tests/it/main.rs and nothing else; the S skill sections 3, 4, 6 apply (untrusted input and authorization)",
+    "no new external crate; workspace crates only",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/int_srv_invite.rs",
+    "ids": [
+      "int_srv_invite_001",
+      "int_srv_invite_002",
+      "int_srv_invite_003",
+      "int_srv_invite_004",
+      "int_srv_invite_005"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-srv-invite. 001 = a typed 8-digit code finds its household and enrols the driver; the code works once; 002 = a code older than 10 minutes is refused with the one no-longer-works answer; 003 = 5 wrong bare codes from one device id lock that sender out for 10 minutes and a sixth with the right code is refused; likewise per client address; 004 = the keyed hash is unique among live invites: a created invite whose code collides draws another code; 005 = GET /join/{code} answers a page linking to /app/"
+  },
+  "basis": "r57-0173"
+}

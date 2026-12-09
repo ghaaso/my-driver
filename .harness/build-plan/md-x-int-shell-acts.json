@@ -1,0 +1,34 @@
+{
+  "unit": "md-x-int-shell-acts",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-x-int-android-shell"
+  ],
+  "expected_M": 6,
+  "limit_M": 9,
+  "skills": [],
+  "lane": "android",
+  "owns": [
+    "android/app/src/main/java/cc/mydriver/app/acts/ (new package) and its unit tests (android/app/src/test/java/cc/mydriver/app/acts/ActsTest.kt); the act body of the shell BridgeHost implementation (one call into acts); the WebView link handling for tel:, https://wa.me/, geo: and maps links; its marked blocks of android/app/src/main/AndroidManifest.xml and android/app/build.gradle.kts",
+    "Entry condition (code): lands after md-x-int-android-shell; it builds on the shell tip.",
+    "Builds every K-D3 act (photo, face_frames, ask_permission, open_maps, call_owner, whatsapp_owner, share_file, open_vendor_battery, scan_qr), the App Link https://mydriver.cc/join/<code> that fills the join page, runtime permission asks, and local notifications for driver notices (RWD-09) and the owner urgent and daily tiers (WATCH-001, WATCH-002) after each sync",
+    "Shared-file rule (INTEGRATION-PLAN section 17.2): one marked block per Kotlin row in AndroidManifest.xml and build.gradle.kts; land one at a time and merge the current build into the copy before landing, keeping both sides of any conflict",
+    "Gradle downloads only the packages of INTEGRATION-PLAN section 12 wave D and section 17.4",
+    "no Rust",
+    "INTEGRATION-PLAN section 17 (P45c, 2026-12-09)"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "android/app/src/test/java/cc/mydriver/app/acts/ActsTest.kt",
+    "ids": [
+      "int_shell_acts_001",
+      "int_shell_acts_002",
+      "int_shell_acts_003",
+      "int_shell_acts_004"
+    ],
+    "ids_source": "docs/plan/INTEGRATION-PLAN.md section 17.2 (P45c, 2026-12-09), row md-x-int-shell-acts. 001 = each K-D3 act name routes to its handler and an unknown act answers an error; 002 = the join App Link https://mydriver.cc/join/<code> yields the code for the join page; 003 = link handling sends tel:, wa.me, geo: and maps links to the matching intent; 004 = a driver notice and an owner urgent notice each produce a local notification after a sync"
+  },
+  "basis": "r57-0173"
+}
