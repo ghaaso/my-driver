@@ -199,6 +199,11 @@ pub fn after_handle<D: CycleDevice, K: SecureKeyStore>(dev: &mut D, keys: &K, re
             }
             "errand_transition" => errand_transition(&mut run, replica, write, index)?,
             "template_published" => template_published(&mut run, replica, write, index)?,
+            // md-x-int-own-money2: pay-run events, payment marks, notices to the driver and goal proposals
+            k if crate::commands::money::OWNER_RECORD_WRITES.contains(&k) => {
+                let bytes = crate::commands::money::build_owner_record(&run.actor, &run.log, run.keys, times_at(run.now_ms), write).map_err(|why| fail(index, k, why))?;
+                run.apply_and_adopt(&bytes, index, k)?;
+            }
             // ---- md-x-int-own-household: begin ----
             "household_fact" => household_fact(&mut run, write, index)?,
             // ---- md-x-int-own-household: end ----
