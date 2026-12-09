@@ -354,7 +354,7 @@ async fn core_pay_inv_001() {
     assert_eq!(PayReplica::from_store(&owner.store, OWNER_A).expect("rebuild").transactions(), replica.transactions());
     // The route serves only the caller's own household: another household's driver is refused, and sees nothing of A's book.
     let (st, _) = s.call(Method::GET, &uri("pay-book"), T_DRIVER_B, "").await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(st, StatusCode::NOT_FOUND);
     let (st, b) = s.call(Method::GET, &format!("/v1/households/{}/pay-book", codec::id_to_hex(B.as_u128())), T_DRIVER_B, "").await;
     assert_eq!(st, StatusCode::OK);
     assert!(!String::from_utf8_lossy(&b).contains("\"records\":[\""), "household B has no pay-book records of A");

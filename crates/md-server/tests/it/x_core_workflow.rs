@@ -531,5 +531,5 @@ async fn core_workflow_pg() {
 async fn core_workflow_other_household_refused() {
     let s = Server::new();
     let (st, _) = s.call(Method::GET, "workflow", T_OTHER_B, "").await;
-    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(st, StatusCode::NOT_FOUND);
 }
