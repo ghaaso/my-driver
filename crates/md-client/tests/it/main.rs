@@ -2,3 +2,4 @@
 
 mod int_archive_client;
 mod int_client;
+mod int_maps_pack;

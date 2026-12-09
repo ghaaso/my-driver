@@ -13,6 +13,7 @@ pub mod x_consent;
 pub mod x_driver_cycle;
 pub mod x_fuel;
 pub mod x_location;
+pub mod x_packs;
 pub mod x_pay;
 pub mod x_workflow;
 
