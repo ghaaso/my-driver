@@ -12,7 +12,7 @@ How to read the evidence marks. **[src]** a published source read by P39 or by t
 |---|---|
 | 1. Learn | done 21:11; READ DONE sent |
 | 2. Gap collect (two Sonnet `collect:` helpers, after a meter reading of 5-hour 62 %, weekly 81 %) | H1 and H2 done |
-| 3. Design (§1-§8) | written in this file |
+| 3. Design (§1-§8, §10-§12) | written; reworked for the user's correction (AI in R1, §8.2) |
 
 ## 0. The problem and the limits
 
@@ -299,27 +299,66 @@ Each run notes the model and build hash, device, OS, battery temperature at star
 | M-7 | Calibration | ECE (15 bins) before and after temperature scaling per field, per model version (P39 H7 41) | ECE reported; threshold set from M-6's held-out data |
 | M-8 | Urdu (later item 10) | Arabic-script recognizer on M-5's Urdu and handwritten slips; character and field exact-match (P39 gap 5) | decides whether item 10 is worth building |
 
-Order: M-1 and M-5 first, in parallel. M-2 needs M-5. M-3 and M-4 need M-1 and M-2. M-6 and M-7 come last. Device rows wait on the user's install OK like the other Android rows (BUILD-PLAN held rows).
+Order: these are **early R1 build tasks**, not a gate for a later update. The user's correction of §8.2 puts the AI in R1.
+- **Start in build wave 0:** M-1 and M-5, beside the skeleton; no code needs them (§12).
+- **Next:** M-2 and M-7 follow M-5.
+- **On the Android lane:** M-3 and M-4 run as soon as that lane builds `md-litert`. They wait for the user's install OK, like the other Android rows.
+- **Before release:** M-6 runs on held-out data, and again in the field test.
+- **What a result does:** no result stops R1. Each result sets the reader's mode per field kind and phone class (§7.1).
 
-## 7. Releases and the rows each solution would change (proposals; the user decides through the orchestrator)
+## 7. Releases, and what R1 does where a model fails
 
-Today's rows stand: receipt and display reading is later (FUEL-020, PAY-045, PAY-032, OA-7, ADR-006 X3-3).
+### 7.1 Reader modes (my design call; the core rule R-1 to R-3 is unchanged in every mode)
 
-| Id | Solution | Fits | Rows and rulings it would change |
+| Mode | What the person sees | What is recorded | Flags |
 |---|---|---|---|
-| P-1 | Seams only. Declare the `TextReader`, `DigitReader`, `PdfText` and `CodeReader` ports with no adapter (like `SignInChannel`); define the `ExtractionEvidence` record kind; keep photos and accepted values as today | **R1** (no behaviour change; cheap; it makes the training data exist from day one) | none in DEFINITION. MODULE-MAP gains `md-extract` (contracts only), a decision row per AD-3, and BUILD-PLAN's contract wave |
-| P-2 | Photo quality gate (item 5): blur, dark, glare, in-frame, and the re-shot-photo hash | **R1** (classical code, no model) | adds one R1 row under WF or FUEL (new id); FUEL-001 and WF-26 unchanged in substance |
-| P-3 | Payout pre-fill from text-layer PDFs, QR codes and templates on screenshots (item 1; text layer and QR need no model; screenshots need A1 or the iPhone reader) | text-layer and QR part: **R1 possible**; screenshot part: **R2** | PAY-032 ("the employer types amount and date") becomes "types, or confirms a pre-fill"; PAY-045 moves (part) to R1; OA-7's X3-3 "later" amended; non-goals line 703 amended; D-41 extended to the reference |
-| P-4 | Fuel and odometer reading with A2, and receipts with A1 (items 2-4) | **R2**, after M-1 to M-6 pass | FUEL-020 to R2; FUEL-001 and FUEL-003 gain "pre-filled from the photo, confirmed by the driver"; PAY-045 the rest; the non-goals line |
-| P-5 | New rule flag "typed figure differs from the photo reading" | with P-4 | FUEL-009 gains a ninth condition (or a new FUEL row); evidence bundle FUEL-012 gains the reading and crop |
-| P-6 | The employer's phone re-reads a flagged photo | with P-4, if M-3's cross-phone determinism passes | new FUEL row; consistent with OR-1 (the verdict stays off the driver's phone) |
-| P-7 | Warning when the receipt's masked destination account does not match the driver's stored payout details | with P-3 | PAY-043 gains the warning |
-| P-8 | Notice line: receipt, display and odometer photos improve the readers; face photos and identity documents are never used | R1 (text only) | PRV-004 notice text |
-| P-9 | Onboarding pre-fill: NIC, licence number and expiry (item 6) | R2, with A1 | PROF-001 gains "pre-filled, confirmed"; PROF-003 unchanged (expiry still confirmed by the employer) |
-| P-10 | Owner analytics on accepted values (item 8) | R1 or R2 (no model) | new owner-report rows; PAY-044 unchanged |
-| P-11 | Urdu and handwriting (item 10); parking-sign text (item 7); learned watchdog ranking (WATCH-007) | later | none now |
+| **pre-fill** | proposed fields that passed the checks and the threshold, each beside its crop, each money field confirmed by a tap | accepted values in the record; proposals and outcome in `ExtractionEvidence` | FUEL-039 may be raised from these readings |
+| **shadow** | the typed form, as if there were no model | the reading is made and kept in `ExtractionEvidence` (training data, accuracy watch) | none |
+| **off** | the typed form | photos and accepted values as always | none |
 
-Also for the later architecture: ADR-001 OR-14 (LiteRT as a second native library) becomes "one LiteRT adapter for face and readers" (§3.6), and P9-5's `md-face-litert` becomes `md-litert`.
+How the mode is set, per field kind (pump amount, litres, price, odometer, payout amount, date, reference, NIC, licence) and per phone:
+1. **By the field's accuracy:**
+   - M-6 and M-7 on held-out data, per model version and per platform.
+   - Pre-fill when at most 0.5 % of pre-filled fields are wrong at the threshold and coverage is at least 50 % [targets, revisable with evidence]; otherwise shadow.
+   - A shadow field moves to pre-fill when a newer model version passes. No app release is needed: the models download after install.
+2. **By the phone (self-test):**
+   - At first model download the phone reads about 10 reference crops shipped with the model. It checks the exact strings and measures latency and peak memory.
+   - Pass: the measured modes apply. Wrong strings, a read over 5 s, or extra peak memory over 120 MB: **off** on that phone [fail lines are hyp, set from M-3].
+   - A Go-class phone that fails is a phone where R1 works as it is written today: typed, with all no-model parts on.
+3. **At run time:**
+   - A single read over 5 s, or a reader error, gives no proposal and the form saves typed.
+   - Three failures in a row turn the reader off on that phone until the next model version.
+4. **Process isolation (Android):**
+   - The reader (LiteRT and the model) runs in a separate app process.
+   - So an out-of-memory kill or a native crash in the reader cannot end the driver's duty foreground service.
+   - The text lines come back to the main process, where the Rust field logic runs [hyp: the extra memory of a second process is measured by M-3; if it does not fit 1 GB phones, those phones are off by rule 2].
+5. **Remote switch:**
+   - The signed model manifest (§12.3) carries the mode per field kind and phone class.
+   - So we can move a field to shadow or off at once if field data (edit rate, §4.5 drift) shows a problem.
+6. **Always on, no model:**
+   - PDF text layer and QR codes (PAY-047), with the photo quality check (WF-40).
+   - FUEL-040 (re-read on the employer's phone) is on only if M-3's cross-phone agreement passes.
+7. **iPhone:** Apple's on-device text recognition, with the same modes per field kind, measured separately for iOS.
+
+No mode is worse than today's typed form, and in every mode a person confirms every money field.
+
+### 7.2 Releases (the user's ruling, §8.2)
+
+| Id | Solution | Release | Rows and rulings it changes (exact text in §11) |
+|---|---|---|---|
+| P-1 | Ports `TextReader`, `DigitReader`, `PdfText`, `CodeReader`; crate `md-extract`; record `ExtractionEvidence` | R1 | architecture: MODULE-MAP, BUILD-PLAN (§12) |
+| P-2 | Photo quality check | R1 | WF-40 new |
+| P-3 | Payout pre-fill: text layer and QR codes (no model), screenshots and photos (reader) | R1 | PAY-032, PAY-045, PAY-047 new, OA-7, ADR-006 lines 96 and 263, non-goals |
+| P-4 | Pump display, odometer and fuel receipt reading | R1 | FUEL-020, non-goals |
+| P-5 | Flag "typed figure differs from the photo reading" | R1 | FUEL-039 new |
+| P-6 | The employer's phone re-reads a flagged photo | R1 (on only if M-3 passes) | FUEL-040 new |
+| P-7 | Destination-account warning | R1 | PAY-043 |
+| P-8 | Notice line and training-data filter | R1 | PRV-004, PRV-032 new |
+| P-9 | Onboarding pre-fill (NIC, licence) | R1 | PROF-012 new |
+| P-10 | Owner analytics on accepted values (no model) | not ruled; a proposal for a later planner | none now |
+| P-11 | Urdu and handwriting, parking-sign text, learned watchdog ranking | later | none now |
+
+Also for the later architecture: ADR-001 OR-14 (LiteRT as a second native library) becomes "one LiteRT adapter for face and readers" (§3.6). P9-5's `md-face-litert` becomes `md-litert` (§12).
 
 ## 8. Questions for the user (through the orchestrator)
 
@@ -339,6 +378,206 @@ The user's words: "Yes, we can do that. However, one thing we have to take into 
 
 - **How I read it:** "yes" to Q1-Q3 as recommended. The orchestrator should confirm this reading with the user before the rows of §7 change.
 - **The second sentence is a new design constraint.** Import ready-made, already distilled models first; train only where none fits. It is applied in §10.
+
+### 8.2 The user's ruling (binding)
+
+The user's first answer came about 21:24 +05:00 on 2026-12-05, to the orchestrator's question "Did your 'yes' cover all three: the teacher model, the release split and training on photos?". The user answered: "Yes, all three". A few minutes later the user sent a correction, which replaces answer 2: "no wait the ai will be part of the first release". Both were relayed by the orchestrator. So:
+1. **Teacher (stands).**
+   - A large open teacher model may run on our own computer, never on the phone and never as a cloud service.
+   - People check the money labels.
+   - This is answer A of §4.2: Qwen2.5-VL-7B or Qwen3-VL-8B, Apache-2.0.
+2. **Release (replaced).**
+   - Model-based reading is in R1, together with the no-model parts.
+   - The measurements M-1 to M-7 are early R1 build tasks (§6).
+   - A model that fails its measurement falls back per field kind and per phone (§7.1).
+   - The core rule is unchanged: the model only proposes, the app's checks run, and a person confirms every money field.
+3. **Training on photos (stands).**
+   - Receipt, pump-display, odometer and payout-receipt photos train the readers.
+   - Selfies, face-check photos and identity documents never do.
+   - The notice line says so.
+
+Below this ruling is called "UR-29": the next free UR number, unless the hand-off session has already taken it.
+
+## 11. Amendments for the definition writer
+
+**When and how to apply.**
+- A writer session applies these after the hand-off session finishes its edits to `docs\product\DEFINITION.md`.
+- Locations are row ids, with line numbers as read at 2026-12-05 21:24; they may shift.
+- "Replace" gives the exact old fragment and the exact new fragment.
+- Every new or changed row is R1 and has an acceptance criterion.
+- After applying, the writer updates §3's "Counts" per domain and adds the new rows to the R1 summary in §2.
+
+**Architecture side, not the definition writer's:** §12. The ADR-006 text is A-12, for the ADR writer.
+
+| Id | Where (current) | Change (exact) | Release |
+|---|---|---|---|
+| A-1 | §1.2 table, new row after UR-28 (line 88) | Add: `\| UR-29 \| On-device AI is part of R1 (the user, 2026-12-05: "Yes, all three", then "no wait the ai will be part of the first release", relayed by the orchestrator): (1) a large open model may run on our own computer, never on the phone and never as a cloud service, to label training photos, with people checking the money labels; (2) reading receipts, screenshots, pump displays, odometers and onboarding documents on the phone is R1, together with the parts that need no model (photo quality check, payout pre-fill from a PDF's text layer or a QR code); a model only proposes, the app's checks run and a person confirms every money field; where a model fails its measurement it runs in shadow or off for that field and phone, and the form is typed as before; (3) receipt, pump-display, odometer and payout-receipt photos train the readers; selfies, face-check photos and identity documents never do. \| FUEL-020, PAY-045 to R1; PAY-047, WF-40, PRV-032, FUEL-039, FUEL-040, PROF-012 added R1; PAY-032, PAY-043, PRV-004, OA-7, non-goals amended; design in docs\architecture\EDGE-AI-SOLUTIONS.md. \|` | — |
+| A-2 | §1.5 OA-7 (line 105), "Applied" cell | Replace `X3-3 (receipt reading) and X3-4 (gateway as a push payout, decided after the State Bank texts are read) later` with `X3-4 (gateway as a push payout, decided after the State Bank texts are read) later; X3-3 (receipt reading) is R1 by UR-29 (PAY-045, PAY-047, FUEL-020)` | — |
+| A-3 | PAY-032 (line 455), Requirement cell | Replace `the employer types amount and date (no receipt reading in R1, PAY-045).` with `the employer types amount and date, or confirms each of them pre-filled from the receipt (PAY-045, PAY-047).` Changed-by cell: append `; UR-29` | R1 |
+| A-4 | PAY-045 (line 468), whole row | Replace the row with: `\| PAY-045 \| Receipt reading from photos and screenshots: the phone's on-device reader (FUEL-020's reader on Android, the iPhone's own on-device text recognition) proposes amount, paid date and time, reference, method and bank or app; a proposed field is shown only if it passes the field checks and its calibrated confidence threshold, otherwise it stays empty; the employer confirms each money field; the reading is kept as an extraction evidence record (model version, each proposal, accepted, edited or ignored); each field runs in the mode of FUEL-020 (pre-fill, shadow or off). \| R1 \| OA-7 (ADR-006 X3-3); UR-29 \| On the labelled held-out set a field in pre-fill mode has at most 0.5 % of pre-filled values wrong at the shipped threshold, with coverage reported; a field failing that runs in shadow mode; a field below threshold is empty; no money field is saved without the employer's confirmation; the evidence record holds model version, proposals and outcome; a network capture during reading shows no outgoing call. \| ADR-006 §8 (X3-3); EDGE-AI-SOLUTIONS §3.4, §7.1 \|` | R1 |
+| A-5 | after PAY-046 (line 469), new row | Add: `\| PAY-047 \| Payout pre-fill with no model: from a receipt PDF's text layer or a QR code on the receipt, the shared core proposes amount, paid date, reference and bank or app by templates and field rules; the employer confirms each money field; a field the rules cannot read stays empty; a reference already on another live record of the household is refused like a reused receipt and accepted once that record is voided (D-41). \| R1 \| UR-29 \| For a fixture PDF of each supported template the proposed fields equal the fixture's values; a fixture PDF of an unknown layout proposes no wrong field (unread fields empty); each money field needs its own confirmation; a second record with the same reference is refused until the first is voided. \| EDGE-AI-SOLUTIONS §3.1, §3.4 \|` | R1 |
+| A-6 | PAY-043 (line 466), Requirement cell | Append before the closing `\|`: ` When a receipt's text shows a masked destination account that does not match the stored payout details, the app warns the employer before saving (UR-29).` Criterion cell: append ` A fixture receipt whose masked account differs from the stored details shows the warning; a matching one shows none.` | R1 |
+| A-7 | FUEL-020 (line 327), whole row | Replace the row with: `\| FUEL-020 \| The phone reads the pump display (amount, litres, price per litre), the odometer and the fuel receipt from the driver's in-app photos with an imported, already distilled on-device reader (an own digit reader only where the imported one misses its target); a proposed figure is shown only if it passes the checks (litres times price equals amount within the pump's rounding, price equal to the notified price FUEL-018, odometer not below the previous reading FUEL-003 and within the GPS band FUEL-006) and its calibrated threshold; the driver confirms or types; the driver's phone records the confirmed values and the reading in an extraction evidence record; a reading never blocks saving. Each field kind runs in one of three modes, set per model version and phone and changeable by the signed model manifest: pre-fill (shown for confirmation), shadow (read and recorded, not shown) or off; a field whose held-out accuracy misses its target runs in shadow; a phone whose self-test on reference crops gives a wrong string, a read over 5 s or extra memory over 120 MB runs off; three failed reads in a row turn the reader off on that phone until the next model version; on Android the reader runs in its own process so that its failure cannot stop the duty service. \| R1 \| UR-29 \| On the labelled held-out set (at least 300 images per kind) a field in pre-fill mode has at most 0.5 % of pre-filled values wrong at the shipped threshold, with coverage reported; a proposal failing a check is not shown; with no model, a busy reader, a self-test failure or out of memory the typed form saves as without a reader; a fixture manifest switching a field to shadow stops its proposals without an app update; killing the reader process leaves the duty service running; latency (p95) and peak memory on the reference low-cost phone are measured and reported against 1.5 s per display photo and 60 MB (targets, like FACE-14). \| FUEL-MILEAGE.md:304; EDGE-AI-SOLUTIONS §3.3, §7.1 \|` | R1 |
+| A-8 | after FUEL-038 (line 345), new row | Add: `\| FUEL-039 \| When a fuel event's confirmed litres, amount or odometer reading differs from a pre-fill-mode reading of its photo made at capture above the threshold, the employer's phone and the server raise the rule flag "typed figure differs from the photo reading", with both values and the photo crop in the evidence bundle (FUEL-012); the driver's phone raises no flag (OA-12); shadow-mode readings raise none. \| R1 \| UR-29; UR-10 \| A fixture whose confirmed amount differs from an above-threshold pre-fill-mode reading raises exactly this flag on the employer's phone and the server; equal values raise none; a below-threshold or shadow-mode reading raises none; the bundle holds both values and the crop. \| EDGE-AI-SOLUTIONS §3.3 (P-5) \|` | R1 |
+| A-9 | after FUEL-039, new row | Add: `\| FUEL-040 \| When the employer opens a fuel flag's bundle, the employer's phone re-reads the display and odometer photos with the same reader version and shows its reading beside the one made on the driver's phone; a difference is shown, never posted; the feature is on only where the cross-phone agreement measurement passed. \| R1 \| UR-29; OR-1 \| For the reference crops the employer phone's reading equals the driver phone's reading for the same reader version on at least 99 % of crops; a fixture difference is shown in the bundle and changes no record; with the measurement failed, the bundle shows no re-read. \| EDGE-AI-SOLUTIONS §3.3 (P-6) \|` | R1 |
+| A-10 | after WF-39 (line 418), new row | Add: `\| WF-40 \| Every in-app evidence photo (fuel, odometer, checklist photo steps, receipts, parking sign) gets a capture quality check on the phone with no model: blurred, too dark, glare over the guide box, or the document or display outside the guide box asks for a retake; a photo near-identical to one of the household's recent photos (perceptual hash) is marked on its event as a likely re-shot photo; the person may save anyway, and the event records that the warning was overridden. \| R1 \| UR-29 \| Fixture images that are blurred, dark, glared or out of frame each give their retake prompt and a clean one gives none; a near-duplicate fixture is marked on the event; saving is never refused; an override is recorded on the event. \| EDGE-AI-SOLUTIONS §2 item 5 (P-2) \|` | R1 |
+| A-11 | PRV-004 (line 507), Requirement cell | Append before the closing `\|`: ` The notice also states that receipt, pump-display, odometer and payout-receipt photos are used to improve the app's on-device readers, and that selfies, face-check photos and identity documents never are (UR-29).` Criterion cell: append ` The notice text holds that statement in English and Urdu.` | R1 |
+| A-12 | ADR-006 line 96 and line 263 (for the ADR writer, not DEFINITION) | Line 96: replace `No OCR of the receipt in R1; amount and date are typed (FUEL-020's OCR is later, \`DEFINITION.md:257\`).` with `Receipt reading is R1 (UR-29): amount and date are pre-filled from a PDF's text layer or a QR code (PAY-047) or by the on-device reader (PAY-045, FUEL-020), and the employer confirms each money field; where the reader is off they are typed.` Line 263: replace `**X3-3. On-device receipt reading (later),**` with `**X3-3. On-device receipt reading (R1 by UR-29; PAY-045, PAY-047),**` | — |
+| A-13 | after PRV-031 (line 534), new row | Add: `\| PRV-032 \| Photos used to train the readers are only receipt, pump-display, odometer and payout-receipt images with their confirmed fields; selfies, face-check photos and NIC and licence images are never put in a training set. \| R1 \| UR-29 \| The training export's filter accepts only the four named kinds; a fixture export run over a household with every image kind contains no selfie, face-check, NIC or licence image. \| EDGE-AI-SOLUTIONS §4.3 \|` | R1 |
+| A-14 | after PROF-011 (line 593), new row | Add: `\| PROF-012 \| The NIC number, the licence number and the licence expiry date are pre-filled from the onboarding photos by the on-device reader, in the modes of FUEL-020, and confirmed by the driver; a proposal that fails its format check (NIC 13 digits, a valid date) stays empty; the employer still accepts the profile (PROF-002). \| R1 \| UR-29 \| A fixture NIC photo pre-fills its 13 digits; a misread failing the format stays empty; nothing is submitted without the driver's confirmation; with the reader off the fields are typed as before. \| EDGE-AI-SOLUTIONS §2 item 6 (P-9) \|` | R1 |
+| A-15 | §5 non-goals (line 704) | Replace `- No on-device OCR of pumps or receipts, accelerometer cross-check,` with `- No accelerometer cross-check,`. Replace `face-model certification or screen-light challenge (FUEL-020, PAY-045, INT-30, INT-20, INT-19, FACE-19, FACE-18: later)` with `face-model certification or screen-light challenge (INT-30, INT-20, INT-19, FACE-19, FACE-18: later)`. Replace ` The app does not read receipts either (PAY-032).` with ` On-device reading of receipts, pump displays and odometers is R1 (UR-29: FUEL-020, PAY-045, PAY-047); no model runs on our server or in a cloud service.` | — |
+
+**Not amended now, left as proposals for a later planner:** P-10 (owner analytics rows) and P-11 (Urdu and handwriting, parking-sign text; WATCH-007 stays as it is).
+
+FUEL-001 and FUEL-003 stay unchanged: the typed entry remains, and FUEL-020 adds the pre-fill on top.
+
+## 12. Build-plan impact (proposals for the plan writer; form of `.harness\build-plan\md-*.json`)
+
+### 12.1 Crates
+
+The count goes from 30 to 32: two new crates, and one renamed. Each needs a MODULE-MAP decision row (AD-3).
+
+| Crate | Layer | Holds | Note |
+|---|---|---|---|
+| `md-extract` (new) | 1, pure | document classes, templates, field grammars and grammar-constrained CTC decoding, the checks not owned elsewhere (it calls `md-fuel` and `md-ledger` for theirs), confidence policy and modes (§7.1), `FieldProposal`, `ExtractionEvidence`, the photo quality check (blur, dark, glare and in-frame maths on a greyscale buffer) and the perceptual hash; ports `TextReader`, `DigitReader`, `PdfText`, `CodeReader` | untrusted input (text from images and PDFs) |
+| `md-docread` (new) | 3, adapter | `PdfText` through `lopdf` (MIT) and `CodeReader` through `rxing` (pure-Rust ZXing port; licence to confirm at the dependency OK), pure Rust, host-buildable | malformed PDFs are refused without panic |
+| `md-litert` (rename of `md-face-litert`) | 3, adapter, `unsafe` FFI | the LiteRT C API binding serving `FaceMatcher`, `TextReader` and `DigitReader` on Android; model hash and manifest signature checked before load; reader process entry point | gated Android lane, as `md-face-litert` was. Fallback ONNX Runtime behind the same ports (AS-6) if M-1 shows the PP-OCR models do not convert to LiteRT; then `md-ort` replaces it |
+
+The iPhone needs no Rust reader crate. The Swift shell supplies `TextReader` and `DigitReader` from Apple's on-device text recognition, as a thirteenth foreign trait of `md-ffi` (`PlatformTextReader`; ADR-001 D3 lists twelve). `PdfText` and `CodeReader` come from `md-docread` on both platforms.
+
+### 12.2 Rows (new and changed), in the JSON form of `.harness\build-plan\`
+
+The `expected_M` and `limit_M` figures follow the plan's basis for a Sonnet unit (r57-0173: expected 4 M, limit 10 M). `md-litert` is raised for its three adapters.
+
+New `md-extract.json`:
+```json
+{ "unit": "md-extract", "phase": "B", "kind": "build", "model": "sonnet",
+  "needs": ["md-c-ports"], "expected_M": 4, "limit_M": 10, "skills": ["C", "M", "S"],
+  "lane": "domain", "owns": ["md-extract crate modules"],
+  "tests": { "crate": "md-extract", "file": "crates/md-extract/tests/it/extract.rs",
+    "ids": ["PAY-045", "PAY-047", "FUEL-020", "WF-40", "PROF-012"],
+    "ids_source": "R1 id table of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_<nnn>)" },
+  "basis": "r57-0173" }
+```
+
+New `md-docread.json`:
+```json
+{ "unit": "md-docread", "phase": "B", "kind": "build", "model": "sonnet",
+  "needs": ["md-c-ports"], "expected_M": 4, "limit_M": 10, "skills": ["M", "S"],
+  "lane": "adapter", "owns": ["PdfText and CodeReader adapters"],
+  "tests": { "crate": "md-docread", "file": "crates/md-docread/tests/it/docread.rs",
+    "ids": ["docread_inv_001", "docread_inv_002", "docread_inv_003", "docread_inv_004"],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md" },
+  "basis": "r57-0173" }
+```
+
+The docread invariants:
+1. Each fixture bank PDF gives its exact text.
+2. A malformed or encrypted PDF gives an error, not a panic.
+3. A QR fixture decodes exactly.
+4. A PDF over the size cap is refused.
+
+`md-litert.json` replaces `md-face-litert.json`:
+```json
+{ "unit": "md-litert", "phase": "B", "kind": "build", "model": "sonnet",
+  "needs": ["md-face", "md-c-ports"], "expected_M": 6, "limit_M": 14, "skills": ["W", "M"],
+  "lane": "android", "owns": ["LiteRT FFI adapter: FaceMatcher, TextReader, DigitReader; reader process entry"],
+  "tests": { "crate": "md-litert", "file": "crates/md-litert/tests/it/litert.rs",
+    "ids": ["litert_inv_001", "litert_inv_002", "litert_inv_003", "litert_inv_004",
+            "litert_inv_005", "litert_inv_006", "litert_inv_007", "litert_inv_008"],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md" },
+  "basis": "r57-0173", "gated": true }
+```
+
+The new invariants 005-008:
+- 005: the text reader on fixture crops gives the reference strings.
+- 006: the digit reader on fixture crops gives the reference strings.
+- 007: a model whose hash or manifest signature fails is refused before load.
+- 008: the self-test of §7.1 rule 2 gives the mode its fixture expects.
+
+New `md-x-readers.json` (Android lane, gated):
+```json
+{ "unit": "md-x-readers", "phase": "B", "kind": "build", "model": "sonnet",
+  "needs": ["md-x-android-lib", "md-litert"], "expected_M": 4, "limit_M": 10, "skills": [],
+  "lane": "android", "owns": ["on-device reader bench: 200 reference crops, latency, peak PSS, OOM count, cross-phone output log (M-3, M-4)"],
+  "tests": { "crate": "xtask", "file": "crates/xtask/tests/it/x_readers.rs",
+    "ids": ["readers_inv_001", "readers_inv_002", "readers_inv_003"],
+    "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md" },
+  "basis": "r57-0173", "gated": true }
+```
+
+The bench's own checks:
+1. Its log has every field M-3 names.
+2. Its crops match the manifest hashes.
+3. A run on the emulator completes.
+
+The device figures themselves are evidence rows (P9-6), run on the phones of §6.
+
+**Changed rows**, each adding the R1 ids named to its `tests.ids`:
+
+| Row | Change |
+|---|---|
+| `md-skeleton` | members `md-extract`, `md-docread`, `md-litert` (rename); `[workspace.dependencies]` adds `lopdf`, `rxing`; the `unsafe_code` override moves from `md-face-litert` to `md-litert` |
+| `md-c-ports` | the four reader ports with error enums in `md-extract`'s `ports.rs`, one fake each in `testkit`; `PlatformTextReader` mirrored in `md-core::ports` |
+| `md-c-wire` | CBOR schema of `ExtractionEvidence`; the model manifest schema (model id, version, SHA-256, size, licence, minimum app version, modes per field kind and phone class) |
+| `md-fuel` | ids `FUEL-039` |
+| `md-ledger-book` (owner of PAY-032 and PAY-043) | the reference-uniqueness refusal; ids add the `PAY-043` warning |
+| `md-consent` | `PRV-004`'s new notice sentence |
+| `md-archive` | model files under a `models/` prefix, content-addressed; the training export with `PRV-032`'s filter |
+| `md-server-api` | `GET /v1/models/manifest` (signed) and model download by hash |
+| `md-core-driver` | fuel capture with reader and modes; onboarding pre-fill (PROF-012) |
+| `md-core-employer` | payout pre-fill (PAY-045, PAY-047 use cases); `FUEL-040` re-read |
+| `md-ffi` | reader calls exported; foreign trait `PlatformTextReader` for iOS |
+| `md-x-size` | `owns`: "measures base install, LiteRT runtime with the face and reader operator set, each model; fails above 40 MB base" |
+
+### 12.3 Model files and where they are hosted
+
+| File | Source, licence | Size | Shipped in R1 |
+|---|---|---|---|
+| text detector | PP-OCRv5 mobile det, Apache-2.0 (H1 Q1, H3) | 4.7 MB (Paddle format; converted size measured by M-1) | yes |
+| text recognizer (Latin and digits) | PP-OCRv5 mobile rec, Apache-2.0 | 16.5 MB (Paddle format) | yes |
+| digit reader | our own, trained only if M-2 shows the imported recognizer misses displays | under 2 MB target | only if needed |
+| reader modes and thresholds | ours, from M-6 and M-7 | small | yes |
+| self-test reference crops | ours, from M-5 | about 10 crops | yes |
+| Arabic-script recognizer | arabic_PP-OCRv5_mobile_rec, Apache-2.0 | 7.9 MB | no (M-8 and later) |
+| face models | as FACE-04 and FACE-05 | about 15 MB | yes (existing) |
+
+Hosting and delivery:
+- **Where:** our storage host (`md-archive`), content-addressed by SHA-256.
+- **Manifest:** listed in a manifest signed with the server key (F11).
+- **When:** downloaded after install on first use, like the face model (ADR-001 D10). This works for Play and direct-download installs alike.
+- **Check:** the phone verifies the hash and the signature before loading.
+- **Version:** every proposal records the model version.
+- **Licences:** the Apache-2.0 notices go into the app's licence screen.
+
+### 12.4 Models lane
+
+This lane is outside the cargo workspace and is not a kit unit. Its work is Python, in a `models\` folder with its own lock file. These rows are planned like evidence rows: each has its own check and none is landed by `kit-unit`.
+
+| Row | Does | Needs | Kind, model |
+|---|---|---|---|
+| `md-m-convert` (M-1) | download PP-OCRv5 mobile det and rec; Paddle2ONNX, then onnx2tf to LiteRT; strings on 200 crops equal the source model's; write the manifest entries | the user's OK for download item D5 | build, Sonnet |
+| `md-m-seed` (M-5) | the seed set: our testers photograph at least 300 per kind on low-cost phones; the teacher pre-labels; people check money labels | phones and people; D6 for the teacher | operations (people), with a Sonnet `run` for the labelling script |
+| `md-m-teacher` | run Qwen2.5-VL-7B (or Qwen3-VL-8B) locally on a 24 GB GPU to pre-label | D6 (weights about 16 GB) and the GPU machine | run, Haiku for the script run; Sonnet where judged |
+| `md-m-calibrate` (M-2, M-6, M-7) | exact-match per field, float against int8, temperature scaling, thresholds, modes file | `md-m-convert`, `md-m-seed` | run (judged), Sonnet |
+| `md-m-digits` (conditional) | train the own digit reader on synthetic plus seed crops, int8, re-run `md-m-calibrate` | `md-m-calibrate` showing displays fail | build, Sonnet |
+
+New download-list items for BUILD-PLAN §8 (the user's OK is needed, as D1-D4):
+- **D5:** PP-OCRv5 mobile det and rec weights, Paddle2ONNX, onnx2tf, and a Python toolchain with a lock file.
+- **D6:** the teacher's weights and a GPU machine (own or rented).
+- **The D1 cargo fetch adds `lopdf` and `rxing`.**
+
+### 12.5 Place in the parallel split (BUILD-PLAN §2)
+
+| Wave | Change |
+|---|---|
+| 0 | the models lane starts beside `md-skeleton` (no code needs): `md-m-convert` and `md-m-seed` at once, once D5 and D6 are OK |
+| 2 | `md-c-ports` and `md-c-wire` carry the new ports and schemas (still two parallel units) |
+| 3 | `md-extract` joins the domain units, and `md-docread` joins the adapter units. Wave 3 becomes 26 domain and 9 adapter units, all parallel; no file is shared with another unit |
+| 4 | `md-core-driver` and `md-core-employer` take the reader use cases |
+| 5 | `md-ffi` takes the new exports and the foreign trait |
+| held (Android) | `md-litert` (renamed), `md-x-size` (changed), `md-x-readers` (new); they still wait for the user's install OK (D3, D4) |
+| before release | `md-m-calibrate` sets the modes file from M-6 and M-7 on held-out data, and the field test repeats M-6. R1 ships whatever the modes are (§7.1) |
 
 ## 10. Import first: ready-made distilled models (the user's constraint, §8.1)
 
@@ -375,4 +614,4 @@ Meter read 2026-12-05 21:15 (5-hour 62 %, weekly all models 81 %) in its own mes
 
 Files read for this step beyond step 1: the three helper files' headline answers (as returned). Nothing installed, downloaded or run apart from shell reads and the clock.
 
-DONE 2026-12-05 21:20:55 +0500 (design complete; §10 import-first added; user's reply §8.1 to be confirmed)
+DONE 2026-12-05 21:29:22 +0500 (AI in R1 per the user's correction; §7 modes and fallback, §11 amendments all R1, §12 build-plan impact)

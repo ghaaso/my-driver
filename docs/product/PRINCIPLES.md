@@ -1,13 +1,13 @@
 # My Driver: principles and red lines
 
-Owner: P08 (product definition). Part of the product definition set; the index is `docs\product\DEFINITION.md` §0. Final, 2026-12-05. Amended 2026-12-05 by P37 (`docs\product\work\P37\amendment.md`): PR-13 (owner first, UR-21), PR-5 and RL-20 extended, RL-27 added, the PRV-020 row of §3 updated. Pass 2 (P37's successor; OA-7 to OA-9): RL-01, RL-13, RL-23 and RL-27 amended; then PR-5, RL-10 and RL-17 for the orchestrator's rulings OA-10 and OA-12.
+Owner: P08 (product definition). Part of the product definition set; the index is `docs\product\DEFINITION.md` §0. Final, 2026-12-05. Amended 2026-12-05 by P37 (`archive\docs\product\work\P37\amendment.md`): PR-13 (owner first, UR-21), PR-5 and RL-20 extended, RL-27 added, the PRV-020 row of §3 updated. Pass 2 (P37's successor; OA-7 to OA-9): RL-01, RL-13, RL-23 and RL-27 amended; then PR-5, RL-10 and RL-17 for the orchestrator's rulings OA-10 and OA-12.
 
 How to use this file. The principles (§1) say how every design and build choice is made. The red lines (§2) are rules the build must never break; each is written so that one test or inspection shows whether it holds. §3 lists the rules the user removed, so that nobody puts them back. §4 records the one parked rule.
 
 Precedence. The user's rulings (DEFINITION §1) outrank this file. The two that shaped it most:
 - **UR-9 (the user, 2026-12-05):** "No privacy limits: the product is fully transparent and everyone consents." The one exception: face-check photos are deleted 30 days after the flag closes (UR-4).
 - **UR-10 (the user, 2026-12-05):** "Every flag goes to the employer, and pay is cut only when the employer confirms. Nothing is deducted automatically."
-- **UR-21 (the orchestrator's ruling from the stakeholder's words, 2026-12-05):** "Have to stay obsessed with what an owner wants from driver, gari uska asset hai" (the car is his asset); "features should be very simple specific and unavailable convenience" (`docs\product\work\P37\amendment.md` §1).
+- **UR-21 (the orchestrator's ruling from the stakeholder's words, 2026-12-05):** "Have to stay obsessed with what an owner wants from driver, gari uska asset hai" (the car is his asset); "features should be very simple specific and unavailable convenience" (`archive\docs\product\work\P37\amendment.md` §1).
 
 Sources are cited as `path:line`; the requirement ids are the ones in DEFINITION §3. Where a rule is a P08 decision, it says so.
 
@@ -27,7 +27,7 @@ Sources are cited as `path:line`; the requirement ids are the ones in DEFINITION
 | PR-10 | **Efficient, fast, smooth, cheap to run.** Every choice is weighed for battery, data, storage and server cost at 10,000-30,000 users. | X2; A7 |
 | PR-11 | **Machinery only in this phase.** Screens are named as consumers of the machinery, never designed. | X1; DOC decision 8 |
 | PR-12 | **English first, Urdu available.** Every driver-facing notice, explanation and evidence bundle exists in both. | A1 |
-| PR-13 | **Owner first.** The car is the owner's asset. Every feature is designed from what the owner wants from the driver, not from the driver's side, and is simple, specific, and a convenience the owner cannot get elsewhere. Where a choice must be made, the owner's side wins (alerts are phrased as their effect on the owner's trips; the owner is told what matters and not flooded), within the red lines below and the rest of PR-1 to PR-12. | UR-21; `docs\product\work\P37\amendment.md` §1; DEFINITION §3.10-§3.14 |
+| PR-13 | **Owner first.** The car is the owner's asset. Every feature is designed from what the owner wants from the driver, not from the driver's side, and is simple, specific, and a convenience the owner cannot get elsewhere. Where a choice must be made, the owner's side wins (alerts are phrased as their effect on the owner's trips; the owner is told what matters and not flooded), within the red lines below and the rest of PR-1 to PR-12. | UR-21; `archive\docs\product\work\P37\amendment.md` §1; DEFINITION §3.10-§3.14 |
 
 ## 2. Red lines (testable)
 

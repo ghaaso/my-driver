@@ -1,10 +1,10 @@
 # INSTALL-RECORD
 
-Session 03 harness-install. Status: complete, placed and live. The orchestrator placed the staged files at 2026-12-05 00:07 UTC (hook files and `tier-routes.json` first, `settings.json` last, every copy matching its staged hash). This session never wrote `.claude\settings.json` and made no write under `.claude\` other than the first `Copy-Item` copies (below). The independent audit (`docs\harness\reviews\install-audit.md`, verdict REPAIR) found one record-only breaking finding (B1, missing hashes), repaired in this file on 2026-12-05 (see "Audit repair" at the end). Placement manifest: `docs\plan\staged\harness\PLACEMENT.md`.
+Session 03 harness-install. Status: complete, placed and live. The orchestrator placed the staged files at 2026-12-05 00:07 UTC (hook files and `tier-routes.json` first, `settings.json` last, every copy matching its staged hash). This session never wrote `.claude\settings.json` and made no write under `.claude\` other than the first `Copy-Item` copies (below). The independent audit (`archive\docs\harness\reviews\install-audit.md`, verdict REPAIR) found one record-only breaking finding (B1, missing hashes), repaired in this file on 2026-12-05 (see "Audit repair" at the end). Placement manifest: `archive\docs\plan\staged\harness\PLACEMENT.md`.
 
 ## The refusal (final, not retried)
 
-Refused: the `Edit` tool on `...\My Driver\.claude\hooks\window-ceiling.mjs` and `...\count-gate.mjs`. Hook message, verbatim: "`<path>` is in this folder's .claude folder, which can hold settings, instructions, or hooks for the session whose folder this is. This session only shares the folder, so it can't edit them. Tell the user what you wanted to change instead." What worked: PowerShell `Copy-Item` into `.claude\hooks\` and `.claude\agents\`. Resolution (orchestrator, then planner): edits are made on copies under `docs\plan\staged\harness\` and placed by the orchestrator.
+Refused: the `Edit` tool on `...\My Driver\.claude\hooks\window-ceiling.mjs` and `...\count-gate.mjs`. Hook message, verbatim: "`<path>` is in this folder's .claude folder, which can hold settings, instructions, or hooks for the session whose folder this is. This session only shares the folder, so it can't edit them. Tell the user what you wanted to change instead." What worked: PowerShell `Copy-Item` into `.claude\hooks\` and `.claude\agents\`. Resolution (orchestrator, then planner): edits are made on copies under `archive\docs\plan\staged\harness\` and placed by the orchestrator.
 
 ## Items
 
@@ -81,7 +81,7 @@ First round (before the rulings): window-ceiling 125 passed / 6 failed, count-ga
 
 ## Settings
 
-File I started from (live before placement; byte-identical to `docs\plan\staged\harness\settings.rollback.json`): SHA-256 `4E88180080D85DD9707FB55F1CEFC9A66F15D4461B07118C02765297F044DE7E`; keys `enabledPlugins`, `disableClaudeAiConnectors`, `deniedMcpServers`, `skillListingMaxDescChars`, `permissions.deny`. Staged and, after placement, live: `docs\plan\staged\settings.proposed.json` = `.claude\settings.json`, SHA-256 `79DC73B5D29DBD6192AA94B63368DB2E70596EB2A926AA0EC0D6F19D58C3FFDF` (checked again at the audit repair); deep-equal to the pre-install file once `hooks` is removed; added only `hooks.PreToolUse`: window-ceiling `*`, tier-hook `*`, count-gate `Agent|Task|SendMessage`, creep-gate `Agent|Task`, each `node "$CLAUDE_PROJECT_DIR/.claude/hooks/<file>.mjs"` (verbatim in `docs\plan\staged\settings-merge-note.md`). All four hook paths exist. C9 (history, original PC): that user's own user-level settings already had `modelSettings.claude-opus-5-5.autoCompactWindow = 400000`, so none was added to the project settings. A teammate's PC does not have it: the project settings staged for the hand-off (`docs\plan\staged\handoff\settings.proposed.json`) are meant to carry it; if the placed `.claude\settings.json` has no `modelSettings`, the teammate must set `modelSettings.claude-opus-5-5.autoCompactWindow = 400000` in their own user settings.
+File I started from (live before placement; byte-identical to `archive\docs\plan\staged\harness\settings.rollback.json`): SHA-256 `4E88180080D85DD9707FB55F1CEFC9A66F15D4461B07118C02765297F044DE7E`; keys `enabledPlugins`, `disableClaudeAiConnectors`, `deniedMcpServers`, `skillListingMaxDescChars`, `permissions.deny`. Staged and, after placement, live: `archive\docs\plan\staged\settings.proposed.json` = `.claude\settings.json`, SHA-256 `79DC73B5D29DBD6192AA94B63368DB2E70596EB2A926AA0EC0D6F19D58C3FFDF` (checked again at the audit repair); deep-equal to the pre-install file once `hooks` is removed; added only `hooks.PreToolUse`: window-ceiling `*`, tier-hook `*`, count-gate `Agent|Task|SendMessage`, creep-gate `Agent|Task`, each `node "$CLAUDE_PROJECT_DIR/.claude/hooks/<file>.mjs"` (verbatim in `archive\docs\plan\staged\settings-merge-note.md`). All four hook paths exist. C9 (history, original PC): that user's own user-level settings already had `modelSettings.claude-opus-5-5.autoCompactWindow = 400000`, so none was added to the project settings. A teammate's PC does not have it in its user settings: the project settings staged for the hand-off (`docs\plan\staged\handoff\settings.proposed.json`) carry it, so a clone has it once placed.
 
 ## `.claude\` now (excluding skills)
 
@@ -118,7 +118,7 @@ Hashes taken before the first copy (this session's own list) and again at the au
 
 ## git status
 
-No commit and no index change by this session. Untracked from this session: `.claude/agents/`, `.claude/hooks/`, `docs/plan/staged/harness/`, `docs/plan/staged/settings.proposed.json`, `docs/plan/staged/settings-merge-note.md`, `docs/harness/INSTALL-RECORD.md`.
+No commit and no index change by this session. Untracked from this session: `.claude/agents/`, `.claude/hooks/`, `archive/docs/plan/staged/harness/`, `archive/docs/plan/staged/settings.proposed.json`, `archive/docs/plan/staged/settings-merge-note.md`, `docs/harness/INSTALL-RECORD.md`.
 
 ## Open for the planner
 
@@ -126,7 +126,7 @@ No commit and no index change by this session. Untracked from this session: `.cl
 2. (closed) see 3.
 3. (closed) Briefs path: RULES.md K7 `.harness/briefs/` stands; applied, brief 03 corrected by the planner. Tier-hook test failure confirmed by the planner as the recorded routing departure (timeline A3): neither route nor test changed.
 
-## Audit repair (2026-12-05, after `docs\harness\reviews\install-audit.md`, verdict REPAIR)
+## Audit repair (2026-12-05, after `archive\docs\harness\reviews\install-audit.md`, verdict REPAIR)
 
 - B1 (breaking, record-only): fixed. The "Rust skills" section now carries the table of the 18 skill files with SHA-256 before and after, and every staged/placed hash in the items table and the edit headings is the full 64-character value (all five equal their staged hashes and the placed files).
 - N6 (stale sections): fixed. "Status", "Settings" and "`.claude\ now`" now describe the state after placement.
@@ -144,12 +144,12 @@ No commit and no index change by this session. Untracked from this session: `.cl
 
 | Item | Inventory | File | Source = copy hash | Staged hash / state |
 |---|---|---|---|---|
-| I-RG | none (new code; inventory L401-410, L328-336, L359-366 checked, none PROVEN for this job) | `hooks\read-gate.mjs`, `hooks\read-gate-docs.json`, `hooks\read-gate.test.mjs` | n/a (new, user's word 2026-12-05 "Yes, build it") | staged `D7832957...EEDB` / `7540B21B...6BCD` / `9DA9C9DF...5551`; not in HE; live check passed, `docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 |
-| I-RG-s | settings | `settings.json` PreToolUse entry for `read-gate.mjs` (matcher `*`, first entry) | live `D7FF20D7...5E1` | staged `14892231...CC89`; live check passed, `docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 |
+| I-RG | none (new code; inventory L401-410, L328-336, L359-366 checked, none PROVEN for this job) | `hooks\read-gate.mjs`, `hooks\read-gate-docs.json`, `hooks\read-gate.test.mjs` | n/a (new, user's word 2026-12-05 "Yes, build it") | staged `D7832957...EEDB` / `7540B21B...6BCD` / `9DA9C9DF...5551`; not in HE; live check passed, `archive\docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 |
+| I-RG-s | settings | `settings.json` PreToolUse entry for `read-gate.mjs` (matcher `*`, first entry) | live `D7FF20D7...5E1` | staged `14892231...CC89`; live check passed, `archive\docs\harness\reviews\read-gate-live-check.md`, 2026-12-05 13:53 |
 
 ## Batch B, the build kit
 
-Placed by the orchestrator on 2026-12-05 at about 17:25 +05:00: all 19 files of `docs\plan\staged\build-kit\merge-note.md` §2, `settings.json` last (C3). Every placed file's SHA-256 was re-read on 2026-12-05 and equals the merge note §2 table. `.claude\settings.json` is now `E9F4D42668E72BE79FDFAC9A6A9109735C11ADB462D21E46E37EA4C895ACBD12` (5650 bytes); the pre-placement settings (`14892231D746A5AC9948578726AB0AC8169EC636B8C3F98ED73CBFC232C3CC89`) are kept at `docs\plan\staged\build-kit\settings.before-placement.json`. Settings lines added (nothing removed): PreToolUse `fanout-gate.mjs` (`Agent|Task`) and `unit-gate.mjs` (`Agent|Task|SendMessage|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell`), PostToolUse `unit-gate.mjs` (`Agent|Task`), `Stop` `floor-gate.mjs` (merge note §4). Basis: `docs\harness\PARALLEL-AUDIT.md` §5 batch B; audit rows: §1a (fanout-gate, unit-gate, floor-gate), §1b (kit-unit, kit-queue), §1c (lean-build, lean-run). Staged at the same paths under `docs\plan\staged\build-kit\`.
+Placed by the orchestrator on 2026-12-05 at about 17:25 +05:00: all 19 files of `docs\plan\staged\build-kit\merge-note.md` §2, `settings.json` last (C3). Every placed file's SHA-256 was re-read on 2026-12-05 and equals the merge note §2 table. `.claude\settings.json` is now `E9F4D42668E72BE79FDFAC9A6A9109735C11ADB462D21E46E37EA4C895ACBD12` (5650 bytes); the pre-placement settings (`14892231D746A5AC9948578726AB0AC8169EC636B8C3F98ED73CBFC232C3CC89`) are kept at `archive\docs\plan\staged\build-kit\settings.before-placement.json`. Settings lines added (nothing removed): PreToolUse `fanout-gate.mjs` (`Agent|Task`) and `unit-gate.mjs` (`Agent|Task|SendMessage|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell`), PostToolUse `unit-gate.mjs` (`Agent|Task`), `Stop` `floor-gate.mjs` (merge note §4). Basis: `archive\docs\harness\PARALLEL-AUDIT.md` §5 batch B; audit rows: §1a (fanout-gate, unit-gate, floor-gate), §1b (kit-unit, kit-queue), §1c (lean-build, lean-run). Staged at the same paths under `docs\plan\staged\build-kit\`.
 
 Source: `unit-gate` and `floor-gate`: HE working copy, **untracked in HE** (no committed version); `fanout-gate`: HE HEAD (commit `131a78c6`), **not** the working copy. Not run live yet: the live checks (merge note §9) are for a fresh session after placement; the landing check has never run on cargo.
 

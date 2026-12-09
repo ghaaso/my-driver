@@ -2,7 +2,7 @@ Deliverable: docs\architecture\ARCHITECTURE.md
 
 # My Driver: architecture overview
 
-Written 2026-12-05 by a build helper (Sonnet) from P36's decision record `.harness\P36-STATE.md` (AD-1 to AD-12), the ADRs under `docs\architecture\adr\` (ADR-001 to ADR-007) and the orchestrator's settled points of 2026-12-05 20:30. It changes no decision. Where two sources differ it lists the difference in section 10 and rules on none. Form: matklad's ARCHITECTURE.md (AD-12): bird's-eye view, codemap, invariants, boundaries, cross-cutting concerns, with data flows added.
+Written 2026-12-05 by a build helper (Sonnet) from P36's decision record `archive\.harness\P36-STATE.md` (AD-1 to AD-12), the ADRs under `docs\architecture\adr\` (ADR-001 to ADR-007) and the orchestrator's settled points of 2026-12-05 20:30. It changes no decision. Where two sources differ it lists the difference in section 10 and rules on none. Form: matklad's ARCHITECTURE.md (AD-12): bird's-eye view, codemap, invariants, boundaries, cross-cutting concerns, with data flows added.
 
 Cite style: `AD-n` is a P36 decision; `ADR-00n Dn` is an ADR decision; `UR-n` a user ruling; `X3` P36's accepted proposal. Nothing here was run or measured; device behaviour is an open risk, never a conclusion (ORCHESTRATION section 6).
 
@@ -226,7 +226,7 @@ Checked as `#[test]` in `xtask` (AD-10) where marked [test].
 
 ## 11. Files read for this document
 
-`docs\orchestration\ORCHESTRATION.md` (whole); `.harness\P36-STATE.md` (whole); ADR-001, ADR-002, ADR-004, ADR-007 (whole); ADR-003 lines 76-140 and ADR-005 lines 50-110 and ADR-006 lines 138-162 (decision text only); a grep of ADR-003, 005 and 006 decision headings; ADR-008 lines 68-157 and 205-216 (decisions and conflicts; it ended with a DONE line); directory listing of `docs\architecture\adr\`. Not read: ADR-003, 005, 006 outside the lines named; the learning records; DEFINITION.md; the design papers; `docs\architecture\work\P36\source-lines.md`.
+`docs\orchestration\ORCHESTRATION.md` (whole); `archive\.harness\P36-STATE.md` (whole); ADR-001, ADR-002, ADR-004, ADR-007 (whole); ADR-003 lines 76-140 and ADR-005 lines 50-110 and ADR-006 lines 138-162 (decision text only); a grep of ADR-003, 005 and 006 decision headings; ADR-008 lines 68-157 and 205-216 (decisions and conflicts; it ended with a DONE line); directory listing of `docs\architecture\adr\`. Not read: ADR-003, 005, 006 outside the lines named; the learning records; DEFINITION.md; the design papers; `docs\architecture\work\P36\source-lines.md`.
 - 20:35 (clock): rulings OR-1 to OR-9 and OR-11 applied to section 10, the `md-sensing` row, the shell trait list and a UR number (UR-3 corrected to UR-4). Open for P09, not decided: LiteRT, arc42 scenarios. Details in `docs\architecture\work\ADR-RULINGS-2026-12-05.md`.
 
 DONE 2026-12-05 20:31:50 +0500

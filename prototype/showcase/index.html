@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Driver: the driver and the owner, in parallel</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/showcase.css">
+</head>
+<body>
+<!--
+  Showcase animation (no audio, no network). Plays by itself; the scenes are in js/scenes.js.
+  Keys: Space play/pause · R restart · ← → previous/next scene · ↑ ↓ speed · H hide/show the controls · F full screen.
+  URL options (after the #): clean (controls hidden) · scene=N (start at scene N) · t=SECONDS · paused · speed=1.5
+  Example for recording: index.html#clean
+-->
+<div id="stage">
+  <div class="sc-chip-scene"><span class="n" id="chip-n">01 / 12</span><b id="chip-t"></b></div>
+  <div class="sc-brand">My Driver</div>
+
+  <div class="sc-who sc-who--d">Driver <small>sketch</small></div>
+  <div class="sc-who sc-who--o">Owner</div>
+
+  <div class="sc-phonebox sc-phonebox--d"><div class="sc-phone" id="phone-d"></div></div>
+  <div class="sc-phonebox sc-phonebox--o"><div class="sc-phone" id="phone-o"></div></div>
+
+  <div class="sc-mid" id="mid">
+    <div class="sc-clock"><div class="day" id="clk-day"></div><div class="time" id="clk-time">08:00</div></div>
+    <div class="sc-track"></div>
+    <div class="sc-beamlabel" id="beamlabel"></div>
+  </div>
+
+  <div class="sc-caption" id="caption"></div>
+  <div class="sc-foot">Driver screens are an illustrative sketch (the driver side is not designed yet). Names and amounts are stand-ins.</div>
+</div>
+
+<div id="controls">
+  <button id="btn-restart" title="Restart (R)">Restart</button>
+  <button id="btn-prev" title="Previous scene (←)">‹</button>
+  <button id="btn-play" class="main" title="Play / pause (Space)">Pause</button>
+  <button id="btn-next" title="Next scene (→)">›</button>
+  <select id="sel-scene" title="Jump to scene"></select>
+  <div id="bar" title="Click to jump"><div class="track"></div><div class="fill" id="fill"></div></div>
+  <span id="time">0:00 / 0:00</span>
+  <select id="sel-speed" title="Speed (↑ ↓)">
+    <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
+    <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+  </select>
+  <button id="btn-fs" title="Full screen (F)">Full screen</button>
+  <button id="btn-hide" title="Hide controls (H shows them again)">Hide (H)</button>
+</div>
+
+<script src="js/screens.js"></script>
+<script src="js/scenes.js"></script>
+<script src="js/player.js"></script>
+</body>
+</html>

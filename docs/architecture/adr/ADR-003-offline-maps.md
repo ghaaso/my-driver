@@ -1,6 +1,6 @@
 # ADR-003: Offline maps, tiles, road data, map matching, distance and geofences
 
-Deliverable of the successor write-up session for P31. Every decision below (D1-D12) was made by session P31 (`analyse: P31 learn-offline-maps`, session 18b6d3bb, Opus high) and handed over in `.harness\P31-STATE.md`. This write-up changes none of them. Where a decision contradicts a source read for the write-up, the decision stands and the contradiction is listed under "Conflicts found". The orchestrator's rulings on P31's three proposals are recorded under "Proposals". Evidence marks: `[Pn]` = a row of P31's learning record `docs\learning\P31-learning-record.md` as cited in the decision record (resource `#n`, "What I now hold" item `Hn`); this write-up did not re-read that record, so those marks are carried, not re-verified. `PS` = `.harness\P31-STATE.md`. `LP` = `docs\product\design\LOCATION-PRESENCE.md`; `FM` = `docs\product\design\FUEL-MILEAGE.md`; `INT` = `INTEGRITY.md`; `PRV` = `PRIVACY.md`; `PT` = `docs\plan\product-timeline.md`. Verified = read in this write-up at the cited line.
+Deliverable of the successor write-up session for P31. Every decision below (D1-D12) was made by session P31 (`analyse: P31 learn-offline-maps`, session 18b6d3bb, Opus high) and handed over in `archive\.harness\P31-STATE.md`. This write-up changes none of them. Where a decision contradicts a source read for the write-up, the decision stands and the contradiction is listed under "Conflicts found". The orchestrator's rulings on P31's three proposals are recorded under "Proposals". Evidence marks: `[Pn]` = a row of P31's learning record `docs\learning\P31-learning-record.md` as cited in the decision record (resource `#n`, "What I now hold" item `Hn`); this write-up did not re-read that record, so those marks are carried, not re-verified. `PS` = `archive\.harness\P31-STATE.md`. `LP` = `docs\product\design\LOCATION-PRESENCE.md`; `FM` = `docs\product\design\FUEL-MILEAGE.md`; `INT` = `INTEGRITY.md`; `PRV` = `PRIVACY.md`; `PT` = `docs\plan\product-timeline.md`. Verified = read in this write-up at the cited line.
 
 ## 1. Status
 
@@ -20,7 +20,7 @@ What the design papers already hold on this subject (verified):
 - LP:227 MOV-038 "Map tiles come from a self-hosted or bundled offline source."; LP:235 MOV-046 forbids every Google Maps cloud API.
 - LP:264-265 (Appendix C): reverse geocoding "Named places in R1; no third-party geocoder"; map matching "None in R1 (OBJ-1)".
 - FM:303 FUEL-019 map matching is "later", dependent on the "offline-maps design"; FM:307-308 FUEL-023 and FUEL-024 set the R1 haversine path-sum.
-- This ADR replaces plan item P05 (maps and tiles) of the earlier plan (`docs\plan\briefs\P31-step2.md:28`).
+- This ADR replaces plan item P05 (maps and tiles) of the earlier plan (`archive\docs\plan\briefs\P31-step2.md:28`).
 
 X1: no map screen is designed here; screens are named only as consumers of the machinery.
 
@@ -274,10 +274,10 @@ Not conflicts but noted: MOV-006 (5 s HIGH sampling, LP:195) rests on map matchi
 
 ## 11. Journal (decisions / ruled out / corrections)
 
-- Decisions: all of D1-D12 and MAP-01 to MAP-19 are P31's, from `.harness\P31-STATE.md`; none changed here.
+- Decisions: all of D1-D12 and MAP-01 to MAP-19 are P31's, from `archive\.harness\P31-STATE.md`; none changed here.
 - Ruled out: the options in section 3, as P31 recorded them.
 - Orchestrator's rulings recorded: P-1, P-2, P-3 ACCEPTED (section 9).
 - Corrections: the write-up mapped MAP- ids to appendix A ids (6.2) and found 7 conflicts (section 10). It added two items P31 did not write: the note on the phone's maps app in section 5, and the carried-not-reverified remark on `[#n, Hn]` marks.
-- Not read in this write-up: the design papers' appendices B-D beyond the ranges named; the reviews `docs\product\reviews\P12-*` and `P13-*`; the learning record.
+- Not read in this write-up: the design papers' appendices B-D beyond the ranges named; the reviews `archive\docs\product\reviews\P12-*` and `P13-*`; the learning record.
 
 DONE 2026-12-05 20:15:06 PST
