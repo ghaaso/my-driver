@@ -27,8 +27,10 @@ class ShellRuntime(private val context: Context) {
     val roles = RoleStore(PrefsKeyValue(prefs))
     val keyValue: KeyValue = PrefsKeyValue(prefs)
 
-    private val keys by lazy { AndroidKeyStoreKeys(context) }
-    private val net by lazy { HttpNetTransport(Endpoints.baseUrl, BuildConfig.DEBUG, BuildConfig.VERSION_NAME) }
+    // md-x-int-shell-duty: the device key is made against a server nonce and its attestation goes out with the enrolment request.
+    private val attestation = cc.mydriver.app.duty.AttestationHolder()
+    private val keys by lazy { cc.mydriver.app.duty.DutyHooks.attestedKeys(context, AndroidKeyStoreKeys(context), attestation) }
+    private val net by lazy { cc.mydriver.app.duty.DutyHooks.attestingTransport(HttpNetTransport(Endpoints.baseUrl, BuildConfig.DEBUG, BuildConfig.VERSION_NAME), attestation) }
     private var owner: OwnerCore? = null
     private var driver: DriverCore? = null
     private val syncing = AtomicBoolean(false)
@@ -49,14 +51,21 @@ class ShellRuntime(private val context: Context) {
     }
 
     /** The core of the chosen role (throws [RoleLockedException] when no role is chosen). */
-    fun core(role: Role): AppCore = if (role == Role.OWNER) ownerCore() else driverCore()
+    // md-x-int-shell-duty: the driver core is wrapped by the duty layer (service, fix on commands, find signals); both roles pull every 60 s in front.
+    fun core(role: Role): AppCore {
+        cc.mydriver.app.duty.DutyHooks.ensureFrontPull(context)
+        return if (role == Role.OWNER) ownerCore() else cc.mydriver.app.duty.DutyHooks.wrapDriver(context, driverCore())
+    }
 
     fun isSignedUp(role: Role): Boolean = if (role == Role.OWNER) ownerCore().signedUp() else driverCore().enrolled()
 
     /** One sync round now, on the calling thread. Returns the K3 answer, or `{"ok":false,"error":"no_role"}` before a role exists. */
     fun syncNow(): String {
         val role = roles.chosen ?: return """{"ok":false,"error":"no_role"}"""
-        return core(role).sync()
+        val core = core(role)
+        val answer = core.sync()
+        cc.mydriver.app.acts.Notifier.afterSync(context, role, core, answer) // md-x-int-shell-acts: local notifications after each sync
+        return answer
     }
 
     /** Asks for a sync on the shell's own thread; calls that arrive while one runs fold into it. [done] gets the answer. */

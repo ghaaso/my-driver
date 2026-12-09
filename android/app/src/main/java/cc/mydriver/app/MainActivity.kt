@@ -1,15 +1,9 @@
 package cc.mydriver.app
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.PowerManager
-import android.provider.Settings
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -18,12 +12,14 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import cc.mydriver.app.acts.DeviceActs
+import cc.mydriver.app.acts.JoinLink
+import cc.mydriver.app.acts.JoinLinkCore
+import cc.mydriver.app.acts.LinkOpener
 
 /**
  * Hosts the role's pages in a WebView, from the app's own assets through WebViewAssetLoader (no file:// and no network page). The
@@ -34,26 +30,9 @@ class MainActivity : FragmentActivity(), BridgeHost {
     private lateinit var web: WebView
     private lateinit var role: Role
     private var lastBack = 0L
-    private var pendingAct: ((String) -> Unit)? = null
-    private var pendingPermission: String? = null
-
-    private val scan = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val code = r.data?.getStringExtra(ScanActivity.EXTRA_CODE)
-        finishAct(if (r.resultCode == RESULT_OK && code != null) """{"ok":true,"code":${Json.write(code)}}""" else Act.failure("cancelled"))
-    }
-    private val photo = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val file = r.data?.getStringExtra(CaptureActivity.EXTRA_FILE)
-        val bytes = r.data?.getLongExtra(CaptureActivity.EXTRA_BYTES, 0L) ?: 0L
-        finishAct(if (r.resultCode == RESULT_OK && file != null) """{"ok":true,"file":${Json.write(file)},"bytes":$bytes,"mime":"image/jpeg"}""" else Act.failure("cancelled"))
-    }
-    private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        val which = pendingPermission.orEmpty()
-        finishAct(Act.allowed(which, grants.isEmpty() || grants.values.any { it }))
-    }
-    private val battery = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        finishAct(Act.allowed("battery", pm.isIgnoringBatteryOptimizations(packageName)))
-    }
+    // md-x-int-shell-acts: the K-D3 acts (package acts), made now because their launchers register before the screen starts.
+    private val joinLink = JoinLink()
+    private val acts = DeviceActs(this, { if (::role.isInitialized) role else null }, { if (::role.isInitialized) runtime.core(role) else null })
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -65,7 +44,8 @@ class MainActivity : FragmentActivity(), BridgeHost {
             return
         }
         role = chosen
-        val core = runtime.core(role)
+        joinLink.payload = PendingInvite.take()
+        val core = runtime.core(role).let { if (role == Role.DRIVER) JoinLinkCore(it, joinLink) else it }
 
         val loader = WebViewAssetLoader.Builder()
             .setDomain(Endpoints.ASSET_HOST)
@@ -87,8 +67,13 @@ class MainActivity : FragmentActivity(), BridgeHost {
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(request.url)
 
-            // The pages never leave the app's own origin; anything else is refused (no remote page can reach MDNative).
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != Endpoints.ASSET_HOST
+            // The pages never leave the app's own origin; anything else is refused (no remote page can reach MDNative). A call,
+            // WhatsApp, geo: or maps link goes to the app that handles it (md-x-int-shell-acts).
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.url.host == Endpoints.ASSET_HOST) return false
+                LinkOpener.open(this@MainActivity, request.url.toString())
+                return true
+            }
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) view.evaluateJavascript(ExportHook.SCRIPT, null)
@@ -140,7 +125,9 @@ class MainActivity : FragmentActivity(), BridgeHost {
             hasDriverPages(this) -> "driver-ui/index.html"
             else -> "shell/driver-pending.html"
         }
-        return "https://${Endpoints.ASSET_HOST}/assets/$path"
+        // An invite link opens the driver's join page with its code filled (?code=<digits>).
+        val query = if (role == Role.DRIVER && path == "driver-ui/index.html") joinLink.query() else ""
+        return "https://${Endpoints.ASSET_HOST}/assets/$path$query"
     }
 
     // ---- BridgeHost -------------------------------------------------------------------------------------------------------
@@ -155,7 +142,7 @@ class MainActivity : FragmentActivity(), BridgeHost {
         }
     }
 
-    override fun pendingInvite(): String = PendingInvite.take() ?: ""
+    override fun pendingInvite(): String = joinLink.payload ?: ""
 
     override fun share(name: String, mime: String, base64: String): String {
         var out = Act.failure("fault")
@@ -173,69 +160,7 @@ class MainActivity : FragmentActivity(), BridgeHost {
         runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(call, null) }
     }
 
-    override fun act(actJson: String, done: (String) -> Unit) {
-        runOnUiThread { run(Act.parse(actJson), done) }
-    }
-
-    private fun finishAct(result: String) {
-        pendingAct?.invoke(result)
-        pendingAct = null
-    }
-
-    private fun run(act: Act, done: (String) -> Unit) {
-        if (role != Role.DRIVER && act !is Act.ScanQr && act !is Act.ShareFile) return done(Act.failure("not_for_this_role"))
-        if (pendingAct != null && (act is Act.ScanQr || act is Act.Photo || act is Act.AskPermission)) return done(Act.failure("busy"))
-        when (act) {
-            is Act.ScanQr -> { pendingAct = done; scan.launch(Intent(this, ScanActivity::class.java)) }
-            is Act.Photo -> {
-                pendingAct = done
-                photo.launch(Intent(this, CaptureActivity::class.java).putExtra(CaptureActivity.EXTRA_FRONT, act.front).putExtra(CaptureActivity.EXTRA_GUIDE, act.guide))
-            }
-            is Act.FaceFrames -> done(Act.failure("not_built"))
-            is Act.AskPermission -> askPermission(act.which, done)
-            is Act.OpenMaps -> done(start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:${act.lat},${act.lng}?q=${act.lat},${act.lng}(${Uri.encode(act.label)})"))))
-            is Act.CallOwner -> done(act.number?.let { start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$it"))) } ?: Act.failure("no_number"))
-            is Act.WhatsappOwner -> done(act.number?.let { start(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/${it.removePrefix("+")}"))) } ?: Act.failure("no_number"))
-            is Act.ShareFile -> done(Share.shareKnownFile(this, act.path))
-            is Act.OpenVendorBattery -> done(
-                start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)).takeIf { it.contains("\"ok\":true") }
-                    ?: start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))),
-            )
-            is Act.Unknown -> done(Act.failure("unknown_act"))
-        }
-    }
-
-    private fun start(intent: Intent): String = try {
-        startActivity(intent)
-        """{"ok":true}"""
-    } catch (e: android.content.ActivityNotFoundException) {
-        Act.failure("no_app")
-    } catch (e: SecurityException) {
-        Act.failure("refused")
-    }
-
-    private fun askPermission(which: String, done: (String) -> Unit) {
-        when (which) {
-            "battery" -> {
-                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                if (pm.isIgnoringBatteryOptimizations(packageName)) return done(Act.allowed(which, true))
-                pendingAct = done
-                battery.launch(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-            }
-            else -> {
-                val wanted = when (which) {
-                    "notifications" -> if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
-                    else -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACTIVITY_RECOGNITION)
-                        .filter { Build.VERSION.SDK_INT >= 29 || it != Manifest.permission.ACTIVITY_RECOGNITION }.toTypedArray()
-                }
-                val missing = wanted.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-                if (missing.isEmpty()) return done(Act.allowed(which, true))
-                pendingAct = done
-                pendingPermission = which
-                permissions.launch(missing.toTypedArray())
-            }
-        }
-    }
+    override fun act(actJson: String, done: (String) -> Unit) = acts.run(actJson, done)
 
     companion object {
         /** Whether this build carries the driver pages (copied from prototype/driver-ui at build time). */

@@ -1784,6 +1784,7 @@ dependencies = [
  "md-ledger",
  "md-location",
  "md-records",
+ "md-rewards",
  "md-types",
  "md-workflow",
  "serde",

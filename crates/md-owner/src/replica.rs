@@ -142,6 +142,8 @@ pub struct Replica {
     /// defines one, so a flag has no proposed amount (`amount: null`) and the owner types the figure in.
     pub proposals: BTreeMap<FlagKind, i64>,
 
+    // ---- md-x-int-own-money2: pay runs, payment marks, notices to the driver, expense claims, goals and the reward budget -------
+    pub money2: crate::views::money::Money2,
     // ---- md-x-int-own-household: begin ----
     /// The household facts (places, cars, rules, delegates, ...) and breach records the owner wrote.
     pub hh: HouseholdPart,
@@ -582,6 +584,8 @@ impl Replica {
                 out.hh.fold(env).map_err(payload_err)?;
             // ---- md-x-int-own-household: end ----
             }
+            // md-x-int-own-money2
+            crate::views::money::fold_money2(&mut out.money2, env, from_owner).map_err(payload_err)?;
             out.home2.fold(env, from_owner).map_err(payload_err)?; // md-x-int-own-home2
             seen.push(Seen { id: env.id, wall: env.times.wall.unix_millis(), place });
         }

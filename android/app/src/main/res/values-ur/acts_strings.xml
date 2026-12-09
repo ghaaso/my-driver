@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- md-x-int-shell-acts: Urdu DRAFT, to be reviewed by a native speaker. -->
+<resources>
+    <string name="channel_driver">آپ کے نوٹس</string>
+    <string name="channel_owner_urgent">فوری</string>
+    <string name="channel_owner_daily">روزانہ خلاصہ</string>
+    <string name="face_move_left">اپنا سر بائیں طرف موڑیں</string>
+    <string name="face_move_right">اپنا سر دائیں طرف موڑیں</string>
+    <string name="face_move_up">ٹھوڑی ذرا اوپر کریں</string>
+    <string name="face_move_blink">ایک بار پلک جھپکیں</string>
+</resources>
