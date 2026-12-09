@@ -1,4 +1,4 @@
-//! Owner unit: md-x-int-drv-ffi
+//! Owner unit: md-x-int-drv-ffi (the traffic section at the end: md-x-int-w3-driver)
 //! The driver cycle: the driver's version of md-owner's `cycle.rs`. It turns the writes a command of md-driver left on
 //! `CommandCtx::writes` into signed records of the phone's own chain, and reads the projections the server serves a driver.
 //!
@@ -22,9 +22,16 @@ use md_core::store::HouseholdStore;
 use md_core::x_fuel::build_fuel_record;
 use md_core::x_records::{Actor, DeviceRole};
 use md_driver::commands::duty::{WriteEnv, is_duty_write, write_record};
-use md_driver::fold_duty::workflow_book;
+use md_driver::fold_duty::{ZONE_OFFSET_MS, workflow_book};
 use md_driver::fold_money::MoneyWrite;
 use md_driver::{CommandCtx, Feeds};
+use md_maps::geometry::{TraceFix, haversine_m};
+use md_maps::matcher::{MatchStatus, Matcher};
+use md_maps::road_pack::RoadTile;
+use md_traffic::aggregation::SpeedReport;
+use md_traffic::expiry::EdgeId;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 use md_owner::cycle::{CycleDevice, CycleError, CycleReport, MemLog, RegisterKey};
 use md_records::envelope::{AuthorId, Envelope, KeyId, TimeFields};
 use md_records::kind::RecordKind;
@@ -286,4 +293,216 @@ fn soft(answer: Result<Value, ClientError>) -> Result<Option<Value>, ClientError
 /// [`sync_notices`] (a list with no find entry means the employer's session is closed).
 pub fn sync_answer_notices(outbox: &[Value]) -> Value {
     if outbox.is_empty() { Value::from(0) } else { Value::Array(sync_notices(outbox)) }
+}
+
+// ---- md-x-int-w3-driver: the traffic upload (TRAF-005) ----------------------------------------------------------------------------
+//
+// The shell sends `traffic_fix {fix}` (the fix JSON of `parked_fix`) for the fixes of a trip. `TrafficBook` keeps them in memory,
+// matches them to the road pack's edges (md-maps' matcher, the pack tiles the phone holds), and turns the matched stretches into
+// one speed summary per edge and quarter hour of the day. A sync posts the summaries (`upload_traffic`); what the server did not
+// take stays for the next sync. Nothing here touches the network or the disk by itself: tiles and the post come in as functions.
+
+/// The command the Android shell sends for each fix of a trip.
+pub const TRAFFIC_COMMAND: &str = "traffic_fix";
+const MAX_TRAFFIC_FIXES: usize = 5_000;
+const MAX_PENDING_SUMMARIES: usize = 1_000;
+/// The server takes 1 to 200 summaries in one body.
+const MAX_UPLOAD_SUMMARIES: usize = 200;
+const BUCKET_MS: i64 = 15 * 60_000;
+const DAY_MS: i64 = 86_400_000;
+const BUCKETS_PER_DAY: i64 = DAY_MS / BUCKET_MS;
+/// A stretch between two fixes counts as a speed only when the fixes are 1 to 120 s apart.
+const MIN_SEGMENT_MS: i64 = 1_000;
+const MAX_SEGMENT_MS: i64 = 120_000;
+const MAX_SPEED_KMH: f64 = 300.0;
+/// The car's own typical speed on an edge and slot is the mean of its last reports, up to this many.
+const USUAL_WINDOW: u32 = 20;
+const MAX_CITY_CHARS: usize = 64;
+/// Cell size in degrees x 10^7 of the pack's levels 0, 1, 2 (the grid of md-mapbuild's `TileId`).
+const CELL_E7: [i64; 3] = [40_000_000, 10_000_000, 2_500_000];
+
+/// One edge speed summary as the server takes it, with the usual speed beside it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Summary {
+    report: SpeedReport,
+    usual_kmh: u32,
+}
+
+/// The stretches of one edge and slot: speed sum, how many, latest time, the road's limit.
+type Stretches = (f64, u32, i64, Option<u16>);
+
+#[derive(Clone, Copy)]
+struct Held {
+    at_ms: i64,
+    fix: TraceFix,
+}
+
+/// What the phone has measured on the road and not yet sent.
+#[derive(Default)]
+pub struct TrafficBook {
+    fixes: Vec<Held>,
+    pending: Vec<Summary>,
+    /// (edge, slot) to (reports counted, mean speed): the car's own usual speed there.
+    usual: BTreeMap<(u64, u32), (u32, u32)>,
+    /// Where the latest fix was, for the city's name.
+    last_at: Option<(i32, i32)>,
+}
+
+fn slot_of(at_ms: i64) -> u32 {
+    u32::try_from((at_ms + ZONE_OFFSET_MS).rem_euclid(DAY_MS) / BUCKET_MS).unwrap_or(0).min(u32::try_from(BUCKETS_PER_DAY - 1).unwrap_or(0))
+}
+
+fn cell_of(level: usize, lat_e7: i32, lon_e7: i32) -> (u32, u32) {
+    let cell = CELL_E7[level];
+    let part = |v: i32, shift: i64| u32::try_from((i64::from(v) + shift).div_euclid(cell)).unwrap_or(0);
+    (part(lat_e7, 900_000_000), part(lon_e7, 1_800_000_000))
+}
+
+impl TrafficBook {
+    /// Keeps the fix of one `traffic_fix` command. A mock fix, or one not later than the last kept, is ignored (the matcher would
+    /// leave it out too); a fix of the wrong shape is an error.
+    pub fn add_fix(&mut self, command: &Value) -> Result<(), String> {
+        let fix = fix_data(command.get("fix").unwrap_or(&Value::Null))?;
+        let place = place_of(&fix)?;
+        let at_ms = fix.at.unix_millis();
+        if fix.is_mock || self.fixes.last().is_some_and(|h| h.at_ms >= at_ms) {
+            return Ok(());
+        }
+        if self.fixes.len() >= MAX_TRAFFIC_FIXES {
+            self.fixes.remove(0);
+        }
+        self.last_at = Some((fix.lat_e7, fix.lon_e7));
+        self.fixes.push(Held { at_ms, fix: TraceFix { pos: place.position, accuracy: place.accuracy, elapsed_ms: at_ms, speed_mps: None, mock: false } });
+        Ok(())
+    }
+
+    /// Matches the kept fixes to the road tiles (`tile(key)` gives the bytes of `<level>_<row>_<col>`) and turns the matched
+    /// stretches into summaries; the last fix stays, so the next fixes join on to it. Fixes on no edge of a tile the phone holds
+    /// give nothing (shortcut: an edge lives in the tile of its first point, so a fix in a tile beside it is not matched to it).
+    pub fn summarise(&mut self, tile: &dyn Fn(&str) -> Option<Vec<u8>>) {
+        if self.fixes.len() < 2 {
+            return;
+        }
+        let held = std::mem::take(&mut self.fixes);
+        if let Some(last) = held.last() {
+            self.fixes.push(*last);
+        }
+        let mut on_edge: Vec<Option<(u64, Option<u16>)>> = vec![None; held.len()];
+        for level in 0..CELL_E7.len() {
+            let mut cells: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+            for (i, h) in held.iter().enumerate() {
+                cells.entry(cell_of(level, h.fix.pos.lat().e7(), h.fix.pos.lon().e7())).or_default().push(i);
+            }
+            for ((row, col), indices) in cells {
+                let Some(tile) = tile(&format!("{level}_{row}_{col}")).and_then(|b| RoadTile::from_bytes(&b).ok()) else { continue };
+                let trace: Vec<TraceFix> = indices.iter().map(|i| held[*i].fix).collect();
+                let matched = Matcher::new(&tile).match_trace(&trace);
+                for (k, m) in matched.fixes.iter().enumerate() {
+                    let Some(edge) = m.edge.and_then(|e| tile.edges().get(e)).filter(|_| m.status != MatchStatus::Unmatched) else { continue };
+                    if on_edge[indices[k]].is_none() {
+                        on_edge[indices[k]] = Some((edge.way_id(), edge.speed_limit_kmh()));
+                    }
+                }
+            }
+        }
+        // (edge, slot) to (speed sum, stretches, latest time, the road's limit)
+        let mut groups: BTreeMap<(u64, u32), Stretches> = BTreeMap::new();
+        for (pair, edges) in held.windows(2).zip(on_edge.windows(2)) {
+            let (Some((a, _)), Some((b, limit))) = (edges[0], edges[1]) else { continue };
+            let dt = pair[1].at_ms - pair[0].at_ms;
+            if a != b || !(MIN_SEGMENT_MS..=MAX_SEGMENT_MS).contains(&dt) {
+                continue;
+            }
+            let kmh = (haversine_m(pair[0].fix.pos, pair[1].fix.pos) / (dt as f64 / 1000.0) * 3.6).min(MAX_SPEED_KMH);
+            let g = groups.entry((a, slot_of(pair[1].at_ms))).or_insert((0.0, 0, 0, limit));
+            g.0 += kmh;
+            g.1 += 1;
+            g.2 = g.2.max(pair[1].at_ms);
+        }
+        for ((edge, slot), (sum, n, at_ms, limit)) in groups {
+            let speed = (sum / f64::from(n)).round().clamp(0.0, MAX_SPEED_KMH) as u32;
+            let usual = match self.usual.get(&(edge, slot)) {
+                Some((_, mean)) => *mean,
+                None => limit.map(u32::from).filter(|l| *l > 0).unwrap_or(speed.max(1)),
+            }
+            .clamp(1, MAX_SPEED_KMH as u32);
+            let (count, mean) = self.usual.get(&(edge, slot)).copied().unwrap_or((0, speed));
+            let count = count.min(USUAL_WINDOW - 1);
+            self.usual.insert((edge, slot), (count + 1, (mean * count + speed) / (count + 1)));
+            if self.pending.len() >= MAX_PENDING_SUMMARIES {
+                self.pending.remove(0);
+            }
+            let report = SpeedReport { reporter: 0, edge: EdgeId(edge), bucket: slot, at: Timestamp::from_unix_millis(at_ms), speed_kmh: speed };
+            self.pending.push(Summary { report, usual_kmh: usual });
+        }
+    }
+
+    /// Where the latest fix was (degrees x 10^7), for the name of the city.
+    pub fn last_at(&self) -> Option<(i32, i32)> {
+        self.last_at
+    }
+
+    /// How many summaries wait to be sent.
+    pub fn waiting(&self) -> usize {
+        self.pending.len()
+    }
+
+    /// The body of the next `POST .../traffic-speeds` (at most 200 summaries) and how many it holds; `None` when nothing waits.
+    fn next_body(&self, city: &str) -> Option<(Value, usize)> {
+        let take = self.pending.len().min(MAX_UPLOAD_SUMMARIES);
+        if take == 0 {
+            return None;
+        }
+        let list: Vec<Value> = self.pending[..take]
+            .iter()
+            .map(|s| serde_json::json!({ "edge_id": s.report.edge.0, "bucket": s.report.bucket, "at_ms": s.report.at.unix_millis(), "speed_kmh": s.report.speed_kmh, "usual_kmh": s.usual_kmh }))
+            .collect();
+        Some((serde_json::json!({ "city": city, "summaries": list }), take))
+    }
+}
+
+/// A city name the server takes: 1 to 64 printable characters.
+pub fn city_text(name: &str) -> String {
+    let clean: String = name.chars().filter(|c| !c.is_control()).take(MAX_CITY_CHARS).collect();
+    if clean.trim().is_empty() { "unknown".to_owned() } else { clean }
+}
+
+/// Posts what waits (`post(path, body)` is `POST` as JSON with an idempotency key, as md-client's `post_json`), 200 summaries at a
+/// time. What the server took leaves the book; a failed post leaves it for the next sync. The answer is `{"sent": n, "accepted":
+/// n, "ignored": n}` (and `"error"` when a post failed), or `null` when nothing waited.
+pub fn upload_traffic(book: &Mutex<TrafficBook>, household: HouseholdId, city: &str, post: &mut dyn FnMut(&str, &Value) -> Result<Value, ClientError>) -> Value {
+    // The lock is taken to read the body and to drop what was sent, never across a post (only `summarise`, under the caller's device
+    // lock, adds to `pending`, so the first `take` summaries are still the ones sent).
+    let book = || book.lock().unwrap_or_else(PoisonError::into_inner);
+    let path = format!("/v1/households/{:032x}/traffic-speeds", household.as_u128());
+    let (mut sent, mut accepted, mut ignored) = (0usize, 0u64, 0u64);
+    let mut error = None;
+    loop {
+        let Some((body, take)) = book().next_body(city) else { break };
+        match post(&path, &body) {
+            Ok(answer) => {
+                accepted += answer.get("accepted").and_then(Value::as_u64).unwrap_or(0);
+                ignored += answer.get("ignored").and_then(Value::as_u64).unwrap_or(0);
+                book().pending.drain(..take);
+                sent += take;
+            }
+            // A body the server refuses whole would be refused again: drop it. Anything else (no network, a server fault) is tried again.
+            Err(ClientError::Status(400)) => {
+                book().pending.drain(..take);
+                error = Some("bad_request".to_owned());
+            }
+            Err(e) => {
+                error = Some(e.to_string());
+                break;
+            }
+        }
+    }
+    if sent == 0 && error.is_none() {
+        return Value::Null;
+    }
+    let mut out = serde_json::json!({ "sent": sent, "accepted": accepted, "ignored": ignored });
+    if let Some(e) = error {
+        out["error"] = Value::String(e.chars().take(120).collect());
+    }
+    out
 }

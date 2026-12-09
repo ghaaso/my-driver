@@ -477,6 +477,9 @@ pub struct DriverApp {
     keys: Arc<dyn SecureKeyStoreFfi>,
     /// Where the files a command makes (the export of the driver's own records) are saved.
     exports: PathBuf,
+    /// md-x-int-w3-driver: the trip fixes the shell sent and the speed summaries not yet uploaded. Taken after `device` when both are
+    /// needed, and never held across a network call.
+    traffic: Mutex<x_driver_cycle::TrafficBook>,
 }
 
 impl DriverApp {
@@ -529,6 +532,32 @@ impl DriverApp {
         if device.upload().is_ok() { json!({ "ok": true, "effects": [] }) } else { json!({ "ok": true, "effects": [], "queued": true }) }
     }
 
+    /// md-x-int-w3-driver, `traffic_fix {fix}` (the fix JSON of `parked_fix`): the fix of a trip goes into the speed summaries the next
+    /// sync uploads. Nothing is written to the chain and nothing is sent now.
+    fn traffic_command(&self, command: &Value) -> Value {
+        match lock(&self.traffic).add_fix(command) {
+            Ok(()) => json!({ "ok": true, "effects": [] }),
+            Err(why) => json!({ "ok": false, "error": "write_failed", "detail": cap(why), "effects": [] }),
+        }
+    }
+
+    /// md-x-int-w3-driver: matches the fixes kept so far to the road pack on the phone and posts the speed summaries (the caller
+    /// holds the device lock). `Null` when nothing waited; a failed post is in the answer and the summaries stay for the next sync.
+    fn traffic_upload(&self, device: &mut Dev, household: HouseholdId) -> Value {
+        let store = md_client::packs::PackStore::new(device.folder());
+        let at = {
+            let mut book = lock(&self.traffic);
+            book.summarise(&|key| store.tile_bytes(key).ok().flatten());
+            if book.waiting() == 0 {
+                return Value::Null;
+            }
+            book.last_at()
+        };
+        let city = at.and_then(|(lat, lon)| store.reverse(lat, lon).ok()).and_then(|r| r.place).map_or_else(String::new, |p| if p.name_en.is_empty() { p.name_ur } else { p.name_en });
+        let city = x_driver_cycle::city_text(&city);
+        x_driver_cycle::upload_traffic(&self.traffic, household, &city, &mut |path, body| device.post_json(path, body))
+    }
+
     /// `join {code, invite?}`: enrols this phone with the typed 8-digit code (or the text of the owner's QR code); the server finds
     /// the household. A phone that is already enrolled answers ok, so a page that asks twice moves on.
     fn join_command(&self, command: &Value) -> Value {
@@ -571,6 +600,9 @@ impl DriverApp {
         }
         if x_driver_cycle::is_device_command(name) {
             return self.device_command(name, &command).to_string();
+        }
+        if name == x_driver_cycle::TRAFFIC_COMMAND {
+            return self.traffic_command(&command).to_string();
         }
         let mut ctx = md_driver::CommandCtx { now_ms: now_ms(), writes: Vec::new() };
         let mut answer = md_driver::handle(name, &command, &self.snapshot(), &mut ctx).unwrap_or_else(md_driver::CmdResult::not_built);
@@ -622,7 +654,15 @@ impl DriverApp {
             Ok(replica) => self.publish(replica),
             Err(why) => return json!({ "ok": false, "error": "failed", "detail": cap(why) }),
         }
-        json!({ "ok": true, "uploaded": uploaded, "pulled": pulled, "notices": x_driver_cycle::sync_answer_notices(&feeds.feeds.outbox) })
+        let notices = x_driver_cycle::sync_answer_notices(&feeds.feeds.outbox);
+        drop(feeds);
+        let mut answer = json!({ "ok": true, "uploaded": uploaded, "pulled": pulled, "notices": notices });
+        // md-x-int-w3-driver: the trip speeds; a failure here never fails the round (the summaries wait for the next one).
+        let traffic = self.traffic_upload(&mut device, household);
+        if !traffic.is_null() {
+            answer["traffic"] = traffic;
+        }
+        answer
     }
 }
 
@@ -636,7 +676,7 @@ impl DriverApp {
             let feeds = FeedCache::default();
             let replica = if device.household().is_some() { build_driver_replica(&device, &feeds.feeds, now_ms()).unwrap_or_default() } else { DriverReplica::default() };
             let exports = folder_of(&data_dir)?.join("exports");
-            Ok(Arc::new(Self { device: Mutex::new(device), feeds: Mutex::new(feeds), replica: Mutex::new(Arc::new(replica)), keys, exports }))
+            Ok(Arc::new(Self { device: Mutex::new(device), feeds: Mutex::new(feeds), replica: Mutex::new(Arc::new(replica)), keys, exports, traffic: Mutex::new(x_driver_cycle::TrafficBook::default()) }))
         })
     }
 
