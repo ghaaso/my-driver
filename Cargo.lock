@@ -1764,7 +1764,6 @@ dependencies = [
 name = "md-owner-host"
 version = "0.0.0"
 dependencies = [
- "anyhow",
  "axum",
  "base64 0.23.1",
  "hex",
@@ -1774,14 +1773,20 @@ dependencies = [
  "md-client",
  "md-core",
  "md-identity",
+ "md-ledger",
+ "md-location",
  "md-owner",
  "md-records",
+ "md-relay",
  "md-server",
+ "md-storage",
  "md-store-pg",
  "md-types",
  "md-wire",
+ "md-workflow",
  "p256",
  "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
