@@ -28,7 +28,7 @@ use tower::ServiceExt;
 
 use crate::{
     server_api::server,
-    x_ops_scripts::{Dir, Pg, ops, run, seed, text},
+    x_ops_scripts::{Dir, Pg, drill_lock, ops, run, seed, text},
 };
 
 const HH1: &str = "00000000-0000-0000-0000-0000000000a1";
@@ -327,6 +327,7 @@ fn server_metrics_inv_006() {
     assert!(sidecar.contains("public.ops_a|37\n") && sidecar.contains("public.ops_b|5\n"), "sidecar:\n{sidecar}");
     // the drill restores that dump and agrees with the sidecar
     let hb = out.0.join("heartbeat");
+    let _drills = drill_lock(); // another test's drill must not create or drop an md_drill_ database between the two counts
     let before = pg.sql(&pg.admin.clone(), "SELECT count(*) FROM pg_database WHERE datname LIKE 'md\\_drill\\_%'");
     let o = run("restore/weekly-drill.sh", &pg.vars(&[("MD_BACKUP_DIR", out.s()), ("MD_RESTORE_ADMIN_URL", &pg.admin.clone()), ("MD_HEARTBEAT_FILE", hb.to_str().expect("path"))]));
     assert!(o.status.success(), "drill failed: {}", text(&o.stderr));
