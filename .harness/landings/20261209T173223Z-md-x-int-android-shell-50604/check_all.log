@@ -1,0 +1,44 @@
+# landing check: Cargo.lock is a workspace-level file (whole workspace)
+# clippy: cargo clippy --workspace --all-targets --offline --locked -- -D warnings -> 0
+# test: cargo test --workspace --offline --locked -> 101
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `h3o`
+warning: `md-traffic` (manifest) generated 1 warning
+warning: unused dependency `jiff`
+  --> crates\md-wire\Cargo.toml:14:1
+   |
+14 | jiff.workspace = true
+   | ^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `jiff`
+warning: `md-wire` (manifest) generated 1 warning
+warning: unused dependency `uniffi`
+  --> crates\xtask\Cargo.toml:12:1
+   |
+12 | uniffi = { workspace = true, features = ["bindgen", "cargo-metadata"] }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `uniffi`
+warning: `xtask` (manifest) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 35.81s
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-archive/d54069e3fbedbf00\out\md_archive-d54069e3fbedbf00.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-archive/b44060c861e7db8e\out\it-b44060c861e7db8e.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-attendance/9ee57c19ebd6f8b7\out\md_attendance-9ee57c19ebd6f8b7.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-attendance/234e729090479f23\out\it-234e729090479f23.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-client/1586cfc29707cf72\out\md_client-1586cfc29707cf72.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-client/d635b17d83126409\out\it-d635b17d83126409.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-consent/a5c284074137b52a\out\md_consent-a5c284074137b52a.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-consent/fdbb1b0e7290f810\out\it-fdbb1b0e7290f810.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-core/20eceb52118d6a64\out\md_core-20eceb52118d6a64.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-core/0fd82777bc2cf94a\out\it-0fd82777bc2cf94a.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-driver/22bc0e343e365798\out\md_driver-22bc0e343e365798.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-driver/0a13e91b1ca8eed0\out\it-0a13e91b1ca8eed0.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-face/c7229ec30769a9b1\out\md_face-c7229ec30769a9b1.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-face/80de05cb8f8c61ad\out\it-80de05cb8f8c61ad.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-face-litert/1cc06b4837ef190b\out\md_face_litert-1cc06b4837ef190b.exe)
+     Running unittests src\lib.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-ffi/854a3b63f666c7cc\out\md_ffi-854a3b63f666c7cc.exe)
+     Running tests\it\main.rs (C:/Users/User/my-driver-work/target-landing\debug\build\md-ffi/5ebdef788f531e6d\out\it-5ebdef788f531e6d.exe)
+error: test failed, to rerun pass `-p md-ffi --test it`
+# landing check: FAIL

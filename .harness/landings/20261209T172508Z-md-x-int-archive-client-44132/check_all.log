@@ -1,0 +1,4 @@
+# landing check: crates touched by the merge: md-client, md-ffi
+# clippy: cargo clippy -p md-client -p md-ffi --all-targets --offline --locked -- -D warnings -> 0
+# test: cargo test -p md-client -p md-ffi --offline --locked -> 0
+# landing check: pass

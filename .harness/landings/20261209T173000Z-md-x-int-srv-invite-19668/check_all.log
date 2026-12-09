@@ -1,0 +1,4 @@
+# landing check: crates touched by the merge: md-client, md-identity, md-server, md-store-pg, md-wire
+# clippy: cargo clippy -p md-client -p md-identity -p md-server -p md-store-pg -p md-wire --all-targets --offline --locked -- -D warnings -> 0
+# test: cargo test -p md-client -p md-identity -p md-server -p md-store-pg -p md-wire --offline --locked -> 0
+# landing check: pass

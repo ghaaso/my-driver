@@ -1,0 +1,4 @@
+# landing check: crates touched by the merge: md-server
+# clippy: cargo clippy -p md-server --all-targets --offline --locked -- -D warnings -> 0
+# test: cargo test -p md-server --offline --locked -> 0
+# landing check: pass
