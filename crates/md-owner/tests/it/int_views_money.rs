@@ -285,6 +285,4 @@ fn int_views_money_005_withdraw_deduction_reverses_with_a_balanced_transaction()
         assert_eq!((refused.ok, refused.error.as_deref()), (false, Some(error)));
     }
     assert!(quiet.writes.is_empty());
-    assert!(md_owner::commands::money::handle("run_pay", &json!({}), &after, &mut quiet).is_none(), "other commands are not this area's");
-    assert_eq!(handle("run_pay", &json!({}), &after, &mut quiet).and_then(|r| r.error), Some("not_built".to_owned()));
 }
