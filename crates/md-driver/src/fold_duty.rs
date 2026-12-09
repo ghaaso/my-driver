@@ -6,7 +6,7 @@
 //! results (md-face), checklist answers and finishes and errand moves (md-workflow); the owner's template and errand records from the
 //! `workflow` feed; and the driver's own `DriverAction` records, a kind of this crate for the four facts no other crate has a kind for
 //! (profile sent, odometer reading, trip answer, place added). The owner's profile decision is a record in the K-D5 driver feed whose
-//! tag is one of the three `PROFILE_*` tags below; only the tag is read.
+//! tag is one of the three `PROFILE_*` tags below, or an owner-authored `TermsAccepted` (md-owner's acceptance); only the tag is read.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -447,7 +447,9 @@ pub fn fold(replica: &mut DriverReplica, records: &Records<'_>) {
         .iter()
         .filter(|e| sent_at.is_some_and(|at| e.times.wall.unix_millis() >= at))
         .filter_map(|e| {
-            if e.tag == PROFILE_ACCEPTED {
+            // md-x-int-w3-driver: md-owner writes its acceptance as a `TermsAccepted` record (tag 100); one authored by another device
+            // than this phone (the owner's) counts as the profile accepted, as the Notify tag 0 does.
+            if e.tag == PROFILE_ACCEPTED || (e.tag == TermsAccepted::TAG && e.id.device() != device) {
                 Some(ProfileDecision::Accepted)
             } else if e.tag == PROFILE_DECLINED {
                 Some(ProfileDecision::Declined)
