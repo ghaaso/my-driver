@@ -1,5 +1,6 @@
 //! Owner unit: md-identity-enrol
 //! Module `invite` of md-identity: the in-person invite code and its QR payload (PROF-009, D-48): single use, valid 10 minutes, at least 8 characters, locked after 5 wrong tries.
+//! The code the server makes is 8 digits, shown and typed as 4+4 (Q1); a typed code is a bare code that names no household, so the server finds the household from the code.
 
 use md_types::ids::HouseholdId;
 use md_types::time::{Minutes, Timestamp};
@@ -8,6 +9,10 @@ pub const MIN_CODE_LEN: usize = 8;
 pub const MAX_CODE_LEN: usize = 64;
 pub const VALIDITY: Minutes = Minutes::new(10);
 pub const MAX_WRONG_TRIES: u8 = 5;
+/// The digits of the code the server issues and a person types (shown 4+4, Q1).
+pub const CODE_DIGITS: usize = 8;
+/// A typed or pasted text longer than this is refused before it is looked at.
+const MAX_TYPED_CHARS: usize = 32;
 const QR_PREFIX: &str = "mdinv1";
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -100,4 +105,42 @@ pub fn parse_qr(payload: &str) -> Result<(HouseholdId, String), InviteError> {
     }
     let id = u128::from_str_radix(hex, 16).map_err(|_| InviteError::BadQr)?;
     Ok((HouseholdId::from_u128(id), code.to_owned()))
+}
+
+/// What a person or a QR scan presented.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Presented {
+    /// The text of the QR code: it names the household.
+    Qr(HouseholdId, String),
+    /// A typed code, digits only: the server finds its household from the code.
+    Bare(String),
+}
+
+/// A typed code: exactly 8 digits once spaces and hyphens (the 4+4 grouping) are dropped; anything else is refused.
+pub fn parse_bare(text: &str) -> Result<String, InviteError> {
+    if text.len() > MAX_TYPED_CHARS {
+        return Err(InviteError::BadCode);
+    }
+    let digits: String = text.chars().filter(|c| !matches!(c, ' ' | '-')).collect();
+    if digits.len() != CODE_DIGITS || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(InviteError::BadCode);
+    }
+    Ok(digits)
+}
+
+/// The code as shown to a person: `1234 5678` (4+4). Text that is not 8 digits comes back unchanged.
+pub fn format_code(code: &str) -> String {
+    match code.split_at_checked(CODE_DIGITS / 2) {
+        Some((head, tail)) if code.len() == CODE_DIGITS && code.bytes().all(|b| b.is_ascii_digit()) => format!("{head} {tail}"),
+        _ => code.to_owned(),
+    }
+}
+
+/// Reads what was presented: the text of the QR code (`mdinv1.<household>.<code>`) or a bare typed code. Strict: any deviation is refused.
+pub fn parse_presented(text: &str) -> Result<Presented, InviteError> {
+    if text.starts_with(QR_PREFIX) {
+        parse_qr(text).map(|(household, code)| Presented::Qr(household, code))
+    } else {
+        parse_bare(text).map(Presented::Bare)
+    }
 }
