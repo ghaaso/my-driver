@@ -467,16 +467,25 @@ pub async fn tx_take_refresh(tx: &Transaction<'_>, hash: &[u8; 32], now_ms: i64)
     row.map(|r| Ok((r.get(0), DeviceId::from_u128(id_from_db(r.get(1))?)))).transpose()
 }
 
-/// Makes `code_hash` the household's one live invite (an older one stops working).
-pub async fn tx_put_invite(tx: &Transaction<'_>, household: HouseholdId, code_hash: &[u8; 32], created_ms: i64) -> Result<(), PgError> {
-    let (hh, hash) = (uuid_text(household.as_u128()), code_hash.to_vec());
+/// Makes `code_hash` the household's one live invite (an older one stops working). `lookup_hash` is the keyed hash of the bare
+/// code that lets a typed code find this household (`PgStore::invite_household`); the database keeps it unique among unused invites.
+pub async fn tx_put_invite(tx: &Transaction<'_>, household: HouseholdId, code_hash: &[u8; 32], lookup_hash: &[u8; 32], created_ms: i64) -> Result<(), PgError> {
+    let (hh, hash, lookup) = (uuid_text(household.as_u128()), code_hash.to_vec(), lookup_hash.to_vec());
     tx.execute(
-        "INSERT INTO md_invites (household_id, code_hash, created_ms) VALUES ($1::text::uuid, $2, $3)
-         ON CONFLICT (household_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_ms = EXCLUDED.created_ms, wrong_tries = 0, used = false",
-        &[&hh, &hash, &created_ms],
+        "INSERT INTO md_invites (household_id, code_hash, lookup_hash, created_ms) VALUES ($1::text::uuid, $2, $3, $4)
+         ON CONFLICT (household_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, lookup_hash = EXCLUDED.lookup_hash,
+           created_ms = EXCLUDED.created_ms, wrong_tries = 0, used = false",
+        &[&hh, &hash, &lookup, &created_ms],
     )
     .await?;
     Ok(())
+}
+
+/// True if another household holds an unused invite with this lookup hash (`md_invite_code_taken`): the new code must be drawn again.
+pub async fn tx_invite_code_taken(tx: &Transaction<'_>, household: HouseholdId, lookup_hash: &[u8; 32]) -> Result<bool, PgError> {
+    let (hh, lookup) = (uuid_text(household.as_u128()), lookup_hash.to_vec());
+    let row = tx.query_one("SELECT md_invite_code_taken($1, $2::text::uuid)", &[&lookup, &hh]).await?;
+    Ok(row.get(0))
 }
 
 /// The household's invite, if it ever made one.
@@ -530,6 +539,17 @@ impl PgStore {
         let mut client = self.pool.get().await?;
         let tx = begin_unscoped(&mut client).await?;
         let row = tx.query_one("SELECT md_device_household($1::text::uuid)::text", &[&uuid_text(device.as_u128())]).await?;
+        tx.commit().await?;
+        let found: Option<String> = row.get(0);
+        found.map(|h| Ok(HouseholdId::from_u128(id_from_db(&h)?))).transpose()
+    }
+
+    /// The household of the live invite (unused, made at most `ttl_ms` before `now_ms`) whose keyed code hash is `lookup_hash`:
+    /// how a typed code, which names no household, finds its household. `md_invite_household` returns the household id and nothing else.
+    pub async fn invite_household(&self, lookup_hash: &[u8; 32], now_ms: i64, ttl_ms: i64) -> Result<Option<HouseholdId>, PgError> {
+        let mut client = self.pool.get().await?;
+        let tx = begin_unscoped(&mut client).await?;
+        let row = tx.query_one("SELECT md_invite_household($1, $2, $3)::text", &[&lookup_hash.as_slice(), &now_ms, &ttl_ms]).await?;
         tx.commit().await?;
         let found: Option<String> = row.get(0);
         found.map(|h| Ok(HouseholdId::from_u128(id_from_db(&h)?))).transpose()

@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use md_core::ports::{NetTransport, SecureKeyStore, SecureKeyStoreError};
-use md_identity::invite::parse_qr;
+use md_identity::invite::{Presented, parse_presented, parse_qr};
 use md_records::chain::sha256;
 use md_records::envelope::Envelope;
 use md_records::ports::{Appended, Store, StoreError};
@@ -359,7 +359,8 @@ impl<T: NetTransport, K: SecureKeyStore> Device<T, K> {
         self.adopt_tokens(&tokens, Role::Owner).map(drop)
     }
 
-    /// Enrols this device as a driver with an invite code (`mdinv1....`, the text of the owner's QR code).
+    /// Enrols this device as a driver with an invite code: the text of the owner's QR code (`mdinv1....`, it names the household)
+    /// or the bare 8 digits a person typed (spaces and hyphens allowed; the server finds the household from the code).
     pub fn enrol_driver(&mut self, invite_code: &str) -> Result<(), ClientError> {
         if self.state.household.is_some() {
             return Err(ClientError::Refused("this device is already enrolled".to_owned()));
@@ -367,17 +368,20 @@ impl<T: NetTransport, K: SecureKeyStore> Device<T, K> {
         if invite_code.len() > MAX_INVITE_CHARS {
             return Err(ClientError::Refused("the invite code is too long".to_owned()));
         }
-        let (invited, _) = parse_qr(invite_code).map_err(|e| ClientError::Refused(format!("the invite code: {e}")))?;
+        let (invited, sent) = match parse_presented(invite_code).map_err(|e| ClientError::Refused(format!("the invite code: {e}")))? {
+            Presented::Qr(household, _) => (Some(household), invite_code.to_owned()),
+            Presented::Bare(code) => (None, code),
+        };
         let body = json_bytes(&EnrolDriverRequest {
             device_id: codec::id_to_hex(self.device_id()?.as_u128()),
             device_public_key: codec::b64_encode(&self.public_key_bytes()?),
-            invite_code: invite_code.to_owned(),
+            invite_code: sent,
             attestation: None,
         })?;
         let reply = self.call(Method::Post, "/v1/enrol/driver", Some(&body), Auth::No)?;
         let tokens: SessionTokens = parse_body(&reply, "enrol answer")?;
         let got = codec::household_id_from_hex(&tokens.household_id).map_err(|e| wire_err("household id", e))?;
-        if got != invited {
+        if invited.is_some_and(|named| named != got) {
             return Err(ClientError::Malformed("the server enrolled this device in another household than the invite names".to_owned()));
         }
         self.adopt_tokens(&tokens, Role::Driver).map(drop)

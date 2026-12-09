@@ -1,5 +1,6 @@
 //! Integration tests of md-owner (one `mod` line per test file, sorted; written by md-x-int-skel, edited by no other unit).
 
+mod int_own_household;
 mod int_owner_core;
 mod int_skel;
 mod int_views_day;

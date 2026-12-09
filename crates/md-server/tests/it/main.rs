@@ -3,6 +3,8 @@
 mod int_drv_feed;
 mod int_public;
 mod int_srv_404;
+mod int_srv_invite;
+mod int_srv_traffic;
 mod server_api;
 mod server_edge;
 mod x_core_consent;

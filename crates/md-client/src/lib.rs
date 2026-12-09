@@ -2,6 +2,7 @@
 //! It is synchronous and moves bytes only through md-core's `NetTransport` and `SecureKeyStore` ports: no HTTP, TLS or async crate here.
 //! Skeleton of unit md-x-int-skel (contracts K6' and K8 of docs/plan/INTEGRATION-PLAN.md section 0.2); bodies are filled by md-x-int-client.
 
+pub mod archive_move;
 pub mod device;
 pub mod envelope;
 pub mod error;

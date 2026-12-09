@@ -1130,6 +1130,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/fuel-stations", get(crate::x_fuel::stations))
         .route("/v1/households/{household_id}/workflow", get(crate::x_workflow::workflow))
         .route("/v1/households/{household_id}/driver-feed", get(crate::x_driver_feed::driver_feed)) // md-x-int-drv-feed
+        .merge(crate::x_traffic::routes()) // md-x-int-srv-traffic
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))
@@ -1410,6 +1411,7 @@ pub mod live {
 pub mod signin {
     use std::{
         collections::HashMap,
+        net::IpAddr,
         sync::{Arc, Mutex, PoisonError, RwLock},
     };
 
@@ -1420,17 +1422,17 @@ pub mod signin {
         http::{HeaderMap, StatusCode, header},
         middleware::{from_fn, from_fn_with_state},
         response::{IntoResponse, Response},
-        routing::post,
+        routing::{get, post},
     };
     use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
     use md_identity::{
-        invite::{Invite, InviteError, parse_qr},
+        invite::{CODE_DIGITS, Invite, InviteError, Presented, format_code, parse_bare, parse_presented},
         passkey::OwnerAccount,
     };
     use md_integrity::attestation::{Expected, RevocationCache, RevocationList, TrustRoot, assess, verify};
     use md_store_pg::store::{
-        InviteRow, PgStore, tx_add_refresh, tx_add_token_hash, tx_attestation, tx_enrol_device, tx_invite, tx_invite_spend, tx_invite_wrong,
-        tx_owner_passkey, tx_put_invite, tx_take_refresh,
+        InviteRow, PgStore, tx_add_refresh, tx_add_token_hash, tx_attestation, tx_enrol_device, tx_invite, tx_invite_code_taken, tx_invite_spend,
+        tx_invite_wrong, tx_owner_passkey, tx_put_invite, tx_take_refresh,
     };
     use md_types::{
         ids::{DeviceId, HouseholdId},
@@ -1439,6 +1441,7 @@ pub mod signin {
     use md_wire::dto::{EnrolDriverRequest, EnrolOwnerRequest, InviteResponse, NonceResponse, RefreshRequest, SessionTokens};
     use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
     use serde::Deserialize;
+    use sha2::{Digest, Sha256};
 
     use super::{ApiError, ApiResult, Caller, INTERNAL, codec, owner_household, require_idempotency_key, resolve_caller, unavailable};
     use crate::auth::{Session, Sessions, ct_eq, require_bearer, token_hash};
@@ -1455,8 +1458,31 @@ pub mod signin {
     const MAX_CERT_BYTES: usize = 16 * 1024;
     const MAX_CHAIN: usize = 8;
     const INVITE_TTL_S: u32 = 600;
-    /// 32 symbols (no 0, 1, I, O), so a random byte maps to one without bias.
-    const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const INVITE_TTL_MS: i64 = 600_000;
+    /// A new invite draws another code this many times if the one drawn is held by another live invite.
+    const MAX_CODE_DRAWS: usize = 8;
+    /// Wrong bare codes from one device id or one client address that lock that sender out ...
+    const LOCK_AFTER_WRONG: u32 = 5;
+    /// ... when they come within this long ...
+    const LOCK_WINDOW_MS: i64 = 600_000;
+    /// ... and for this long.
+    const LOCK_FOR_MS: i64 = 600_000;
+    /// Senders are remembered in memory, so the table is bounded (the one whose window began first goes).
+    const MAX_LOCK_KEYS: usize = 10_000;
+    /// The address of the client as the tunnel states it (the server sees only the tunnel's own address).
+    const CLIENT_ADDRESS_HEADER: &str = "cf-connecting-ip";
+    const JOIN_PAGE: &str = concat!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">",
+        "<meta name=\"referrer\" content=\"no-referrer\"><title>Join with My Driver</title>",
+        "<style>body{font-family:sans-serif;max-width:28rem;margin:2rem auto;padding:0 1rem;line-height:1.5}",
+        ".code{font-size:2rem;letter-spacing:.15em;font-weight:bold}",
+        ".btn{display:inline-block;padding:.75rem 1.25rem;background:#1a5fb4;color:#fff;border-radius:.5rem;text-decoration:none}</style></head>",
+        "<body><h1>Join your employer on My Driver</h1>",
+        "<p>If My Driver is already on this phone, it opens by itself. If it is not, get the app first, then type this code in it:</p>",
+        "<p class=\"code\">{code}</p>",
+        "<p><a class=\"btn\" href=\"/app/\">Get the My Driver app</a></p>",
+        "<p>The code works once and stops working after 10 minutes.</p></body></html>"
+    );
 
     const NOT_CONFIGURED: ApiError = ApiError(StatusCode::SERVICE_UNAVAILABLE, "sign-in-unavailable", "Sign-in is not configured on this server");
     const CREDENTIAL_REFUSED: ApiError = ApiError(StatusCode::UNAUTHORIZED, "credential-refused", "Passkey credential refused");
@@ -1465,6 +1491,89 @@ pub mod signin {
     const DEVICE_EXISTS: ApiError = ApiError(StatusCode::CONFLICT, "device-exists", "This device id is already enrolled");
     const BAD_DEVICE_KEY: ApiError = ApiError(StatusCode::UNPROCESSABLE_ENTITY, "bad-device-key", "Device public key refused");
     const TOO_MANY_NONCES: ApiError = ApiError(StatusCode::TOO_MANY_REQUESTS, "too-many-nonces", "Too many open nonces, retry later");
+    const JOIN_NOT_FOUND: ApiError = ApiError(StatusCode::NOT_FOUND, "not-found", "Not found");
+
+    /// HMAC-SHA-256 (RFC 2104) of `data` under `key`: the keyed hash of a bare invite code, so a leaked database row does not
+    /// hand over the 8 digits (they could otherwise be found by trying all 10^8).
+    pub fn keyed_hash(key: &[u8], data: &[u8]) -> [u8; 32] {
+        let long;
+        let key = if key.len() > 64 {
+            long = Sha256::digest(key);
+            long.as_slice()
+        } else {
+            key
+        };
+        let (mut inner_pad, mut outer_pad) = ([0x36u8; 64], [0x5cu8; 64]);
+        for ((i, o), k) in inner_pad.iter_mut().zip(outer_pad.iter_mut()).zip(key) {
+            *i ^= k;
+            *o ^= k;
+        }
+        let inner = Sha256::new().chain_update(inner_pad).chain_update(data).finalize();
+        Sha256::new().chain_update(outer_pad).chain_update(inner).finalize().into()
+    }
+
+    /// Wrong bare codes per sender (a device id, a client address): 5 within 10 minutes lock that sender out for 10 minutes.
+    /// In memory only: a restart forgets the lockouts, which the invite's own 10-minute life and the one-live-invite rule bound.
+    #[derive(Default)]
+    pub struct Lockouts {
+        senders: Mutex<HashMap<String, SenderTally>>,
+    }
+
+    struct SenderTally {
+        window_start_ms: i64,
+        wrong: u32,
+        locked_until_ms: i64,
+    }
+
+    impl Lockouts {
+        /// True if any of `keys` is locked out at `now_ms`.
+        pub fn locked(&self, keys: &[String], now_ms: i64) -> bool {
+            let senders = self.senders.lock().unwrap_or_else(PoisonError::into_inner);
+            keys.iter().any(|k| senders.get(k).is_some_and(|s| s.locked_until_ms > now_ms))
+        }
+
+        /// Counts one wrong bare code against each of `keys`.
+        pub fn wrong(&self, keys: &[String], now_ms: i64) {
+            let mut senders = self.senders.lock().unwrap_or_else(PoisonError::into_inner);
+            if senders.len() >= MAX_LOCK_KEYS {
+                senders.retain(|_, s| s.locked_until_ms > now_ms || now_ms.saturating_sub(s.window_start_ms) < LOCK_WINDOW_MS);
+            }
+            for key in keys {
+                if !senders.contains_key(key) && senders.len() >= MAX_LOCK_KEYS {
+                    let oldest = senders.iter().min_by_key(|(_, s)| s.window_start_ms).map(|(k, _)| k.clone());
+                    if let Some(oldest) = oldest {
+                        senders.remove(&oldest);
+                    }
+                }
+                let tally = senders.entry(key.clone()).or_insert(SenderTally { window_start_ms: now_ms, wrong: 0, locked_until_ms: 0 });
+                if tally.locked_until_ms <= now_ms && now_ms.saturating_sub(tally.window_start_ms) >= LOCK_WINDOW_MS {
+                    *tally = SenderTally { window_start_ms: now_ms, wrong: 0, locked_until_ms: 0 };
+                }
+                tally.wrong = tally.wrong.saturating_add(1);
+                if tally.wrong >= LOCK_AFTER_WRONG {
+                    tally.locked_until_ms = now_ms.saturating_add(LOCK_FOR_MS);
+                }
+            }
+        }
+    }
+
+    /// The client address the tunnel states (an IPv6 address counts as its /64), or "unknown" if there is none.
+    fn client_address(headers: &HeaderMap) -> String {
+        let ip = headers.get(CLIENT_ADDRESS_HEADER).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<IpAddr>().ok());
+        match ip.map(|a| a.to_canonical()) {
+            Some(IpAddr::V4(a)) => a.to_string(),
+            Some(IpAddr::V6(a)) => {
+                let [s0, s1, s2, s3, ..] = a.segments();
+                format!("{s0:x}:{s1:x}:{s2:x}:{s3:x}::/64")
+            }
+            None => "unknown".to_owned(),
+        }
+    }
+
+    /// The senders a typed-code try is counted against: the device id and the client address.
+    fn sender_keys(device: DeviceId, headers: &HeaderMap) -> [String; 2] {
+        [format!("device:{}", codec::id_to_hex(device.as_u128())), format!("address:{}", client_address(headers))]
+    }
 
     /// What the server checks an enrolment's attestation against; it is passed in when the server is built. `revocation` is
     /// the list in force at the start (the one pinned at release); the daily job (`jobs::refresh_revocation`) replaces it
@@ -1494,6 +1603,13 @@ pub mod signin {
         nonces: Mutex<HashMap<[u8; 32], i64>>,
         /// The relying party id and origins a WebAuthn owner assertion may carry (md-x-int-public).
         passkey: crate::public::PasskeyPolicy,
+        /// Wrong typed codes per device id and per client address (md-x-int-srv-invite).
+        lockouts: Lockouts,
+        /// The key of the lookup hash of a bare invite code; random per start unless `with_invite_key` sets it, so an invite made
+        /// before a restart can then be redeemed only by its QR text (the owner's app asks for a new code).
+        invite_key: [u8; 32],
+        /// Where a new invite's code comes from; the OS random source unless a test sets one.
+        code_source: Option<Arc<dyn Fn() -> String + Send + Sync>>,
     }
 
     impl SignIn {
@@ -1505,7 +1621,35 @@ pub mod signin {
                 revocation: RwLock::new(None),
                 nonces: Mutex::default(),
                 passkey: crate::public::PasskeyPolicy::default(),
+                lockouts: Lockouts::default(),
+                invite_key: random32().unwrap_or_default(),
+                code_source: None,
             }
+        }
+
+        /// Sets the key of the bare-code lookup hash, so typed codes survive a restart.
+        #[must_use]
+        pub fn with_invite_key(mut self, key: [u8; 32]) -> Self {
+            self.invite_key = key;
+            self
+        }
+
+        /// Takes the codes of new invites from `source` (tests); a code must be at least 8 ASCII alphanumerics.
+        #[must_use]
+        pub fn with_code_source(mut self, source: impl Fn() -> String + Send + Sync + 'static) -> Self {
+            self.code_source = Some(Arc::new(source));
+            self
+        }
+
+        fn draw_code(&self) -> ApiResult<String> {
+            match &self.code_source {
+                Some(source) => Ok(source()),
+                None => random_code(),
+            }
+        }
+
+        fn lookup_hash(&self, code: &str) -> [u8; 32] {
+            keyed_hash(&self.invite_key, code.as_bytes())
         }
 
         #[must_use]
@@ -1627,10 +1771,17 @@ pub mod signin {
         Ok(URL_SAFE_NO_PAD.encode(random32()?))
     }
 
+    /// 8 digits from the OS random source. A byte of 250 or more is skipped, so every digit is equally likely.
     fn random_code() -> ApiResult<String> {
-        let mut b = [0u8; 10];
-        getrandom::fill(&mut b).map_err(|_| INTERNAL)?;
-        Ok(b.iter().map(|x| char::from(CODE_ALPHABET.get(usize::from(x & 31)).copied().unwrap_or(b'A'))).collect())
+        let mut code = String::with_capacity(CODE_DIGITS);
+        while code.len() < CODE_DIGITS {
+            let mut b = [0u8; 16];
+            getrandom::fill(&mut b).map_err(|_| INTERNAL)?;
+            for x in b.into_iter().filter(|x| *x < 250).take(CODE_DIGITS - code.len()) {
+                code.push(char::from(b'0' + x % 10));
+            }
+        }
+        Ok(code)
     }
 
     fn hex(bytes: &[u8]) -> String {
@@ -1778,13 +1929,44 @@ pub mod signin {
         }
     }
 
-    async fn enrol_driver(State(cx): State<Cx>, body: Bytes) -> ApiResult<Response> {
+    /// Which household and which code an enrolment presents. The text of the QR names the household. A typed code is 8 digits
+    /// and names none, so the household of the live invite with that code is looked up (a keyed hash across households); a
+    /// typed code nobody holds, or one that is not 8 digits, counts as a wrong try against the sender (device id and client
+    /// address), and the answer is the same refusal for every case (unknown, used, expired, malformed).
+    async fn presented_invite(si: &SignIn, text: &str, senders: &[String], now: i64) -> ApiResult<(HouseholdId, String)> {
+        match parse_presented(text) {
+            Ok(Presented::Qr(household, code)) => Ok((household, code)),
+            Ok(Presented::Bare(code)) => {
+                let found = si.store.invite_household(&si.lookup_hash(&code), now, INVITE_TTL_MS).await.map_err(unavailable)?;
+                match found {
+                    Some(household) => Ok((household, code)),
+                    None => {
+                        si.lockouts.wrong(senders, now);
+                        Err(INVITE_REFUSED)
+                    }
+                }
+            }
+            Err(_) => {
+                if !text.starts_with("mdinv1") {
+                    si.lockouts.wrong(senders, now);
+                }
+                Err(INVITE_REFUSED)
+            }
+        }
+    }
+
+    async fn enrol_driver(State(cx): State<Cx>, headers: HeaderMap, body: Bytes) -> ApiResult<Response> {
         let req: EnrolDriverRequest = codec::parse_json(&body)?;
         let si = cx.sign_in()?;
         let device = codec::device_id_from_hex(&req.device_id)?;
         let key = device_key(&req.device_public_key)?;
-        // The invite code is the text of the QR (it names the household); a bare code cannot say which household it is for.
-        let (household, code) = parse_qr(&req.invite_code).map_err(|_| INVITE_REFUSED)?;
+        let now = si.now_ms();
+        // A sender locked out by 5 wrong typed codes is refused before anything else is looked at, the right code included.
+        let senders = sender_keys(device, &headers);
+        if si.lockouts.locked(&senders, now) {
+            return Err(INVITE_REFUSED);
+        }
+        let (household, code) = presented_invite(&si, &req.invite_code, &senders, now).await?;
         let presented = hex(&token_hash(code.as_bytes()));
         let evidence = run_attestation(&si, req.attestation).await?;
         let tell_owners = evidence.as_ref().is_some_and(|e| matches!(e.outcome, "failed" | "unverified"));
@@ -1872,15 +2054,50 @@ pub mod signin {
     async fn create_invite(State(cx): State<Cx>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> ApiResult<Response> {
         let household = owner_household(&caller, &h)?;
         let si = cx.sign_in()?;
-        let code = random_code()?;
         let now = si.now_ms();
-        let invite = Invite::issue(household, &code, Timestamp::from_unix_millis(now)).map_err(|_| INTERNAL)?;
-        let hash = token_hash(code.as_bytes());
-        si.store
-            .serialized(household, move |tx| Box::pin(async move { tx_put_invite(tx, household, &hash, now).await }))
-            .await
-            .map_err(unavailable)?;
-        Ok(Json(InviteResponse { code, qr_payload: invite.qr_payload(), expires_in_s: INVITE_TTL_S }).into_response())
+        // A code another live invite already holds is drawn again: a typed code must find one household only.
+        for _ in 0..MAX_CODE_DRAWS {
+            let code = si.draw_code()?;
+            let invite = Invite::issue(household, &code, Timestamp::from_unix_millis(now)).map_err(|_| INTERNAL)?;
+            let (hash, lookup) = (token_hash(code.as_bytes()), si.lookup_hash(&code));
+            let stored = si
+                .store
+                .serialized(household, move |tx| {
+                    Box::pin(async move {
+                        if tx_invite_code_taken(tx, household, &lookup).await? {
+                            return Ok(false);
+                        }
+                        tx_put_invite(tx, household, &hash, &lookup, now).await?;
+                        Ok(true)
+                    })
+                })
+                .await
+                .map_err(unavailable)?;
+            if stored {
+                return Ok(Json(InviteResponse { code, qr_payload: invite.qr_payload(), expires_in_s: INVITE_TTL_S }).into_response());
+            }
+        }
+        Err(INTERNAL)
+    }
+
+    /// `GET /join/{code}`: the page behind the link the owner shares (`https://mydriver.cc/join/<code>`) for a phone that has not
+    /// got the app: it shows the code as 4+4 and links to `/app/`. A phone with the app opens the link in the app instead (App
+    /// Links). It looks up nothing, so it tells nothing about the invite; only 8 digits are ever echoed, never the raw path.
+    async fn join_page(Path(code): Path<String>) -> ApiResult<Response> {
+        let code = parse_bare(&code).map_err(|_| JOIN_NOT_FOUND)?;
+        let page = JOIN_PAGE.replace("{code}", &format_code(&code));
+        let policy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+        Ok((
+            [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CACHE_CONTROL, "no-store"),
+                (header::REFERRER_POLICY, "no-referrer"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (header::CONTENT_SECURITY_POLICY, policy),
+            ],
+            page,
+        )
+            .into_response())
     }
 
     /// The five sign-in routes, to merge into the `/v1` router.
@@ -1897,7 +2114,8 @@ pub mod signin {
             .layer(from_fn(require_idempotency_key))
             .layer(from_fn_with_state(api, resolve_caller))
             .layer(from_fn_with_state(sessions, require_bearer));
-        open.merge(invites).with_state(cx)
+        let join = Router::new().route("/join/{code}", get(join_page));
+        open.merge(invites).merge(join).with_state(cx)
     }
 }
 
