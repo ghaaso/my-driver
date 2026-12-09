@@ -116,6 +116,10 @@ dependencies {
     // The generated UniFFI Kotlin bindings call the native library through JNA.
     implementation("net.java.dev.jna:jna:5.14.0@aar")
 
+    // md-x-int-shell-duty:begin (INTEGRATION-PLAN 17.4: the phone own location, activity recognition and geofencing, UR-1)
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    // md-x-int-shell-duty:end
+
     testImplementation("junit:junit:4.13.2")
 
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
