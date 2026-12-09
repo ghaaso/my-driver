@@ -182,7 +182,7 @@ async fn server_archive_inv_002() {
     let app = app(api_with_archive(&backend, &keys));
     let chunk = b"another-households-chunk".to_vec();
     let (s, _) = call(&app, Method::POST, &uri(A, "chunks"), T_DRIVER_B, &chunk_body(DRIVER_B, 1, &chunk)).await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert_eq!(s, StatusCode::NOT_FOUND);
     let id = ObjectId::of(&chunk);
     assert!(backend.get(A, id).await.expect("backend").is_none());
     assert!(backend.get(B, id).await.expect("backend").is_none());

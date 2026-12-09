@@ -254,22 +254,23 @@ async fn a_driver_and_another_household_are_refused() {
         let uri = records_uri(A, tail);
         for token in [T_DRIVER_A, T_OWNER_B] {
             let (s, _) = call(&app, method.clone(), &uri, Some(token), false, "").await;
-            assert_eq!(s, StatusCode::FORBIDDEN, "{uri}");
+            let expected = if token == T_OWNER_B { StatusCode::NOT_FOUND } else { StatusCode::FORBIDDEN };
+            assert_eq!(s, expected, "{uri}");
         }
     }
     // Only a driver uploads chunks, and only into its own household.
     let chunk = serde_json::to_string(&ChunkUploadRequest { device_id: hex(DRIVER_A.as_u128()), chunk_id: hex(1), sealed: codec::b64_encode(b"x") }).expect("json");
     assert_eq!(call(&app, Method::POST, &records_uri(A, "chunks"), Some(T_OWNER_A), true, &chunk).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(call(&app, Method::POST, &records_uri(A, "chunks"), Some(T_OWNER_B), true, &chunk).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&app, Method::POST, &records_uri(A, "chunks"), Some(T_OWNER_B), true, &chunk).await.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&app, Method::POST, &records_uri(A, "chunks"), Some(T_DRIVER_A), true, &chunk).await.0, StatusCode::OK);
     // A device uploads only its own chain, and not into another household.
     let (s, _) = call(&app, Method::POST, &records_uri(A, "records"), Some(T_DRIVER_A), true, &upload_body(OWNER_A, A, 1)).await;
     assert_eq!(s, StatusCode::FORBIDDEN);
     let (s, _) = call(&app, Method::POST, &records_uri(A, "records"), Some(T_OWNER_B), true, &upload_body(OWNER_B, B, 1)).await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert_eq!(s, StatusCode::NOT_FOUND);
     // A record of another household inside the caller's own upload is refused.
     let (s, _) = call(&app, Method::POST, &records_uri(A, "records"), Some(T_OWNER_A), true, &upload_body(OWNER_A, B, 1)).await;
-    assert_eq!(s, StatusCode::FORBIDDEN);
+    assert_eq!(s, StatusCode::NOT_FOUND);
 }
 
 #[tokio::test]

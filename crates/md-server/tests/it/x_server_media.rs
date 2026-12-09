@@ -249,12 +249,12 @@ async fn server_media_inv_002() {
     let id = id.expect("content id");
     assert_eq!(s.read(T_DRIVER_A, A, &id).await, (StatusCode::OK, Some(doc.clone())));
     assert_eq!(s.read(T_OWNER_A, A, &id).await, (StatusCode::OK, Some(doc.clone())), "byte-identical for the owner too");
-    // Another household's owner: refused on A's path, and absent on its own path.
-    assert_eq!(s.read(T_OWNER_B, A, &id).await, (StatusCode::FORBIDDEN, None));
+    // Another household's owner: 404 on A's path, as for an unknown household (ADR-007 D6), and absent on its own path.
+    assert_eq!(s.read(T_OWNER_B, A, &id).await, (StatusCode::NOT_FOUND, None));
     assert_eq!(s.read(T_OWNER_B, B, &id).await, (StatusCode::NOT_FOUND, None));
     // A delegate of the household is not a member for media, and a stranger cannot upload into A.
     assert_eq!(s.read(T_DELEGATE_A, A, &id).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(s.upload_as(T_OWNER_B, A, "document", b"x", None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(s.upload_as(T_OWNER_B, A, "document", b"x", None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(s.upload_as(T_DELEGATE_A, A, "document", b"x", None).await.0, StatusCode::FORBIDDEN);
     assert_eq!(s.read(T_OWNER_A, A, &"0".repeat(64)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(s.read(T_OWNER_A, A, "not-a-hash").await.0, StatusCode::BAD_REQUEST);
