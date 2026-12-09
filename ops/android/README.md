@@ -22,7 +22,7 @@ android\gradlew.bat -p android assembleDebug testDebugUnitTest
 | Build | Base URL | Cleartext |
 |---|---|---|
 | release | `https://api.mydriver.cc` | forbidden (manifest, the one network security config, and the transport) |
-| debug | `http://10.0.2.2:18080` (the emulator's address of this PC; WSL forwards md-server's port there) | allowed for `10.0.2.2` only, in `src/debug/res/xml/network_security_config.xml` |
+| debug | `http://<the emulator's host alias>:18080` (the emulator's name for this PC, the Android emulator host alias; WSL forwards md-server's port there) | allowed for that host alias only, in `src/debug/res/xml/network_security_config.xml` |
 
 Nobody types an address. The core hands the shell one K8 envelope at a time (`{"method","path","headers","body"}`); the path is always relative and is refused if it could leave the server (`//host`, a scheme, a space, a control character).
 

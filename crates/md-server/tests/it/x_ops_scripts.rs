@@ -6,10 +6,18 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::{Command, Output},
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, SystemTime},
 };
 
 const LIBPQ_BIN: &str = "/opt/homebrew/opt/libpq/bin";
+
+/// Held by every test that counts the `md_drill_*` databases of the shared cluster around a run of `weekly-drill.sh`: the drill creates
+/// and drops one, so two such tests running in parallel would see each other's database in the count (md-x-int-w4-tests).
+pub(crate) fn drill_lock() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 pub(crate) fn ops(script: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ops").join(script)
@@ -182,6 +190,7 @@ fn ops_scripts_inv_001() {
 fn ops_scripts_inv_002() {
     let mut pg = Pg::new();
     let (_src, url) = seed(&mut pg, "drill");
+    let _drills = drill_lock();
     let before = pg.drill_dbs();
     let good = Dir::new("inv002-good");
     let file = dump(&pg, &url, &good);
@@ -284,7 +293,8 @@ fn ops_scripts_inv_003() {
     assert!(leak("MD_STORAGE_TARGET=@MD_STORAGE_TARGET@/wal # user@host:/path 127.0.0.1").is_none());
     let mut all = Vec::new();
     files(&ops(""), &mut all);
-    assert!(all.len() == 12, "ops/ files found: {}", all.len());
+    // only a guard that the walker found the tree (a fixed count goes stale as files are added); every file found is scanned below
+    assert!(all.len() >= 12, "the walk found only {} files under ops/, expected at least 12", all.len());
     for f in all {
         for (n, line) in fs::read_to_string(&f).expect("utf-8 file").lines().enumerate() {
             assert!(leak(line).is_none(), "{}:{}: literal {}", f.display(), n + 1, leak(line).unwrap_or(""));
