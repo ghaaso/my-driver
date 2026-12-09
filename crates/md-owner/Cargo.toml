@@ -13,6 +13,11 @@ md-flags.workspace = true
 md-ledger.workspace = true
 md-attendance.workspace = true
 md-workflow.workspace = true
+# md-x-int-own-money2
+md-rewards.workspace = true
+# md-x-int-own-household
+md-consent.workspace = true
+
 # md-x-int-own-home2
 md-face.workspace = true
 md-identity.workspace = true

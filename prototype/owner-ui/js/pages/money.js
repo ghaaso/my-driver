@@ -23,6 +23,18 @@
     statement: { en: 'Period statement', ur: 'مدت کا گوشوارہ' },
     stNotSent: { en: 'Not sent yet', ur: 'ابھی بھیجا نہیں گیا' },
     stConfirmed: { en: 'Driver confirmed', ur: 'ڈرائیور نے تصدیق کی' },
+    stSent: { en: 'Sent, waiting for the driver', ur: 'بھیج دیا، ڈرائیور کا انتظار' },
+    sendStatement: { en: 'Send the statement', ur: 'گوشوارہ بھیجیں' },
+    sendStatementBody: { en: 'The driver gets every line and answers Confirmed or Not confirmed.', ur: 'ڈرائیور کو ہر سطر ملے گی اور وہ تصدیق یا عدم تصدیق کرے گا۔' },
+    proposeGoal: { en: 'Propose a goal', ur: 'ہدف تجویز کریں' },
+    goalTarget: { en: 'Target', ur: 'ہدف کی تعداد' },
+    weeklyScore: { en: 'Weekly score', ur: 'ہفتہ وار سکور' },
+    cleanDays: { en: 'Clean on-time days', ur: 'صاف بروقت دن' },
+    goalBody: { en: 'The goal exists only when the driver accepts it.', ur: 'ہدف تب بنتا ہے جب ڈرائیور قبول کرے۔' },
+    thanksT: { en: 'Send a thank-you', ur: 'شکریہ بھیجیں' },
+    thanksBody: { en: 'Paid from your reward budget.', ur: 'آپ کے انعامی بجٹ سے ادا ہو گا۔' },
+    thanksSend: { en: 'Send', ur: 'بھیجیں' },
+    reasons: [{ en: 'Careful in the rain', ur: 'بارش میں احتیاط' }, { en: 'On time all week', ur: 'پورا ہفتہ وقت پر' }, { en: 'Went the extra mile', ur: 'اضافی محنت' }],
     stNotConfirmed: { en: 'Driver has not confirmed', ur: 'ڈرائیور نے تصدیق نہیں کی' },
     unknown: { en: 'Not known yet', ur: 'ابھی معلوم نہیں' },
     // payrun
@@ -480,8 +492,17 @@
     var stInfo = st === 'confirmed' ? { t: 'ok', l: S.stConfirmed }
       : st === 'notConfirmed' ? { t: 'daily', l: S.stNotConfirmed }
       : st === 'notSent' ? { t: 'neutral', l: S.stNotSent }
+      : st === 'sent' ? { t: 'daily', l: S.stSent }
       : { t: 'neutral', l: S.unknown };
-    var stG = group(S.statement, [mark(stInfo.t, T(stInfo.l))]);
+    var stBody = [mark(stInfo.t, T(stInfo.l))];
+    if (st === 'notSent') {
+      stBody.push(btn(S.sendStatement, 'secondary', function () {
+        MD.confirm({ title: tx(S.sendStatement), body: tx(S.sendStatementBody), confirmLabel: tx(S.sendStatement), money: false }).then(function (ok) {
+          if (ok) act(ctx, { type: 'send_statement', command: 'send_statement', period: period.from || null }, S.okDone);
+        });
+      }));
+    }
+    var stG = group(S.statement, stBody);
 
     return wrap([hero, waitG, balG, stG]);
   }
@@ -859,7 +880,47 @@
         return row({ title: tx(p.title), sub: rs(p.amount), onTap: function () { MD.go('decision', { id: p.id }); } });
       })));
     }
+    parts.push(goalForm(ctx), thanksForm(ctx));
     return wrap(parts);
+  }
+
+  // REWARDS: propose a goal (RWD-03) and send a thank-you (video 24-26)
+  function chipRow(options, onPick) {
+    var rowEl = h('div', 'money-chips');
+    options.forEach(function (o, i) {
+      var b = h('button', 'money-chip', T(o.label));
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        Array.prototype.forEach.call(rowEl.children, function (c) { c.setAttribute('aria-pressed', 'false'); });
+        b.setAttribute('aria-pressed', 'true');
+        onPick(o.value);
+      });
+      b.setAttribute('aria-pressed', String(i === 0));
+      rowEl.appendChild(b);
+    });
+    if (options.length) onPick(options[0].value);
+    return rowEl;
+  }
+  function goalForm(ctx) {
+    var pick = { metric: 'cleanDays' };
+    var target = h('input', 'money-input');
+    target.type = 'number'; target.min = '1'; target.setAttribute('aria-label', tx(S.goalTarget));
+    var metrics = chipRow([{ label: S.cleanDays, value: 'cleanDays' }, { label: S.weeklyScore, value: 'weeklyScore' }], function (v) { pick.metric = v; });
+    return group(S.proposeGoal, [note(S.goalBody), metrics, target, btn(S.proposeGoal, 'primary', function () {
+      var n = Number(target.value);
+      if (!(n > 0)) { MD.toast(T(S.failed)); return; }
+      act(ctx, { type: 'propose_goal', command: 'propose_goal', metric: pick.metric, target: n }, S.okDone);
+    })]);
+  }
+  function thanksForm(ctx) {
+    var pick = { amount: 1000, reason: S.reasons[0] };
+    var amounts = chipRow([500, 1000, 2000].map(function (a) { return { label: { en: 'Rs ' + a, ur: 'Rs ' + a }, value: a }; }), function (v) { pick.amount = v; });
+    var reasons = chipRow(S.reasons.map(function (r) { return { label: r, value: r }; }), function (v) { pick.reason = v; });
+    return group(S.thanksT, [note(S.thanksBody), amounts, reasons, btn(S.thanksSend, 'primary', function () {
+      moneyConfirm(S.thanksT, S.thanksBody, S.thanksSend).then(function (ok) {
+        if (ok) act(ctx, { type: 'send_thanks', command: 'send_thanks', amount: pick.amount, reason: tx(pick.reason) }, S.okDone);
+      });
+    })]);
   }
 
   // LEDGER
