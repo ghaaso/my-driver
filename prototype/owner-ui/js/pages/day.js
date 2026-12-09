@@ -26,9 +26,11 @@
     correct: { en: 'Correct this day', ur: 'دن درست کریں' },
     correctWhy: { en: 'Reason for the correction', ur: 'درستی کی وجہ' },
     correctWhat: { en: 'What should it say? (for example, duty ended 18:30)', ur: 'کیا لکھا جائے؟ (مثلاً ڈیوٹی 18:30 پر ختم)' },
+    correctStart: { en: 'Duty started at', ur: 'ڈیوٹی شروع' },
+    correctEnd: { en: 'Duty ended at', ur: 'ڈیوٹی ختم' },
     correctSave: { en: 'Save correction', ur: 'درستی محفوظ کریں' },
     cancel: { en: 'Cancel', ur: 'منسوخ' },
-    correctNeed: { en: 'Please write both a reason and the correction', ur: 'براہ کرم وجہ اور درستی دونوں لکھیں' },
+    correctNeed: { en: 'Please write a reason and a start or end time', ur: 'براہ کرم وجہ اور شروع یا ختم کا وقت لکھیں' },
     correctTitle: { en: 'Add this correction?', ur: 'یہ درستی شامل کریں؟' },
     correctBody: { en: 'The original record stays. Your correction is added beside it with your reason.', ur: 'اصل ریکارڈ رہتا ہے۔ آپ کی درستی وجہ کے ساتھ اس کے ساتھ شامل ہوگی۔' },
     correctDone: { en: 'Correction added', ur: 'درستی شامل ہو گئی' },
@@ -381,7 +383,7 @@
     } else {
       events.forEach(function (ev) { tl.appendChild(timelineRow(ev)); });
     }
-    var corrBtn = btn(st('correct'), 'secondary', function () { openCorrection(p, showDate); }, 'day-btn-small');
+    var corrBtn = btn(st('correct'), 'secondary', function () { openCorrection(p, showDate, ctx); }, 'day-btn-small');
     p.appendChild(card([heading(st('timeline')), tl, el('div', 'day-corr-slot'), corrBtn]));
 
     /* thing 3: day evidence link */
@@ -448,25 +450,27 @@
       host.appendChild(r);
     });
   }
-  function openCorrection(pageEl, date) {
+  function openCorrection(pageEl, date, ctx) {
     var slot = pageEl.querySelector('.day-corr-slot');
     if (!slot || slot.firstChild) return;
     var f = el('div', 'day-form');
     var why = el('textarea', 'day-input'); why.rows = 2; why.placeholder = st('correctWhy'); why.setAttribute('aria-label', st('correctWhy'));
-    var what = el('input', 'day-input'); what.type = 'text'; what.placeholder = st('correctWhat'); what.setAttribute('aria-label', st('correctWhat'));
+    var from = el('input', 'day-input'); from.type = 'time'; from.setAttribute('aria-label', st('correctStart'));
+    var to = el('input', 'day-input'); to.type = 'time'; to.setAttribute('aria-label', st('correctEnd'));
     var err = el('div', 'day-err'); err.hidden = true;
     var actions = el('div', 'day-actions');
     add(actions,
       btn(st('correctSave'), 'primary', function () {
-        var w = (why.value || '').trim(), x = (what.value || '').trim();
-        if (!w || !x) { err.textContent = st('correctNeed'); err.hidden = false; return; }
+        var w = (why.value || '').trim(), x = { start: from.value || '', end: to.value || '' };
+        if (!w || (!x.start && !x.end)) { err.textContent = st('correctNeed'); err.hidden = false; return; }
         var done = function () {
-          var d = new Date();
-          (corrections[date] = corrections[date] || []).push({
-            time: pad(d.getHours()) + ':' + pad(d.getMinutes()), kind: 'correction',
-            title: { en: x, ur: x }, sub: { en: st('correctionBy') + ' · ' + w + ' · ' + st('original'), ur: st('correctionBy') + ' · ' + w + ' · ' + st('original') },
-            mark: { tone: 'info', label: S.correction ? T(S.correction) : '' }
-          });
+          /* the owner's correction is a command: the core writes it as a new record beside the original (WF-04) */
+          var cmd = { cmd: 'correct_day', date: date, reason: w };
+          if (x.start) cmd.start = x.start;
+          if (x.end) cmd.end = x.end;
+          var r = null;
+          try { r = ctx && ctx.data && ctx.data.handle ? ctx.data.handle(cmd) : null; } catch (e) { r = { ok: false, error: String(e) }; }
+          if (r && r.ok === false) { err.textContent = String(r.error || st('correctNeed')); err.hidden = false; return; }
           toast(st('correctDone'));
           if (window.MD && MD.rerender) MD.rerender();
         };
@@ -476,7 +480,7 @@
         } else { done(); }
       }),
       btn(st('cancel'), 'secondary', function () { slot.innerHTML = ''; }));
-    add(f, why, what, err, actions);
+    add(f, why, from, to, err, actions);
     slot.appendChild(f);
     why.focus();
   }
