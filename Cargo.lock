@@ -1606,8 +1606,17 @@ dependencies = [
 name = "md-driver"
 version = "0.0.0"
 dependencies = [
+ "md-attendance",
+ "md-consent",
+ "md-core",
+ "md-face",
+ "md-fuel",
+ "md-identity",
+ "md-location",
  "md-records",
  "md-types",
+ "md-workflow",
+ "p256",
  "serde_json",
  "thiserror 2.0.21",
 ]
