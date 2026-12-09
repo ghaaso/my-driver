@@ -1,4 +1,4 @@
-//! Owner unit: md-x-int-drv-ffi (the traffic section at the end: md-x-int-w3-driver)
+//! Owner unit: md-x-int-drv-ffi
 //! The driver cycle: the driver's version of md-owner's `cycle.rs`. It turns the writes a command of md-driver left on
 //! `CommandCtx::writes` into signed records of the phone's own chain, and reads the projections the server serves a driver.
 //!
