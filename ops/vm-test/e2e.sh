@@ -5,10 +5,16 @@
 #   --print-plan   list the checks and their commands; runs nothing
 #   --with-sim     also run SIM (normally run from Windows; see README)
 #   --self-test    int_vm_scripts_001-004 without any server
+#   --ensure-up    start md-server (systemctl) and md-storage when they are down and leave them
+#                  running, remembering what was started (for emu.ps1, which runs from Windows)
+#   --ensure-down  stop only what --ensure-up started
+# A normal run does the same around itself: it starts what is down before V1-V4 and stops, at the
+# end, only what it started. md-server is a systemd unit (start and stop need root).
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 
 print_plan() {
+  resolve_pg_url
   for id in $CHECK_IDS; do
     printf '%s %s\n' "$id" "$(plan_text "$id")"
   done
@@ -16,7 +22,9 @@ print_plan() {
 
 check_C1() {
   if [ ! -d "$REPO_DIR" ]; then md_fail C1 "no clone at $REPO_DIR"; return 1; fi
-  if run_cmd C1 sh -c "cd '$REPO_DIR' && MD_PG_URL='$MD_PG_URL' cargo test --workspace --offline --locked -- --include-ignored"; then
+  # resolve_pg_url exports MD_PG_URL, so the command below inherits it and does not carry it
+  resolve_pg_url
+  if run_cmd C1 sh -c "cd '$REPO_DIR' && cargo test --workspace --offline --locked -- --include-ignored"; then
     md_pass C1 "cargo test exit 0: $(tail_evidence "$RUN_LOG")"
   else
     md_fail C1 "cargo test exit $_rc, log $RUN_LOG: $(tail_evidence "$RUN_LOG")"; return 1
@@ -24,11 +32,13 @@ check_C1() {
 }
 
 check_V1() {
+  ensure_server V1 || return 1
   _body=$(curl -fsS "$SERVER_URL/v1/min-version" 2>&1) || { md_fail V1 "min-version unreachable: $_body"; return 1; }
   case "$_body" in
     *min_app_version*) ;;
     *) md_fail V1 "no min_app_version in: $_body"; return 1 ;;
   esac
+  ensure_storage V1 || return 1
   _hex32=00000000000000000000000000000000
   _hex64=0000000000000000000000000000000000000000000000000000000000000000
   _code=$(curl -s -o /dev/null -w '%{http_code}' "$STORAGE_URL/objects/$_hex32/$_hex64")
@@ -46,6 +56,8 @@ check_SIM() {
     return 0
   fi
   if [ ! -x "$LOADSIM" ]; then md_fail SIM "md-loadsim not found at $LOADSIM"; return 1; fi
+  ensure_server SIM || return 1
+  ensure_storage SIM || return 1
   if run_cmd SIM "$LOADSIM" --server "$SERVER_URL" --households 20 --minutes 10 --restart-at 5 --report "${SIM_REPORT:-/tmp/sim-20.json}"; then
     md_pass SIM "md-loadsim exit 0: $(tail_evidence "$RUN_LOG")"
   else
@@ -75,16 +87,38 @@ x FAIL y") md_pass int_vm_scripts_002 "result line format" ;; *) md_fail int_vm_
 
 WITH_SIM=0
 ONLY=
+MODE=run
 while [ $# -gt 0 ]; do
   case "$1" in
     --print-plan) print_plan; exit 0 ;;
     --with-sim) WITH_SIM=1 ;;
     --only) shift; ONLY=$1 ;;
     --self-test) self_test; exit $? ;;
-    *) echo "usage: e2e.sh [--print-plan|--with-sim|--only <id>|--self-test]" >&2; exit 2 ;;
+    --ensure-up) MODE=up ;;
+    --ensure-down) MODE=down ;;
+    *) echo "usage: e2e.sh [--print-plan|--with-sim|--only <id>|--self-test|--ensure-up|--ensure-down]" >&2; exit 2 ;;
   esac
   shift
 done
+
+case $MODE in
+  up)
+    # leave running whatever was started; --ensure-down stops it (an earlier call's record is kept)
+    load_state
+    if ensure_server UP && ensure_storage UP; then save_state; exit 0; fi
+    save_state
+    exit 1 ;;
+  down)
+    load_state
+    stop_started
+    rm -f "$STATE_FILE"
+    exit 0 ;;
+esac
+
+# stop what this run started; keep the exit status the run had
+cleanup() { _st=$?; stop_started; exit $_st; }
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 for id in $CHECK_IDS; do
   if [ -n "$ONLY" ] && [ "$ONLY" != "$id" ]; then continue; fi

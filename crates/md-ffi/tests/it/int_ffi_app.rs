@@ -442,7 +442,9 @@ fn int_ffi_app_001_owner_signs_up_and_invites() {
         }
     }
     let other_server = Server::new();
-    let other = owner_app(&other_server, &Tmp::new("001b"), &TestKeys::new(5));
+    // The folder must outlive `other`: a temporary `Tmp` would be dropped (and the folder removed) at the end of this statement, before sign_up.
+    let other_tmp = Tmp::new("001b");
+    let other = owner_app(&other_server, &other_tmp, &TestKeys::new(5));
     assert!(other.sign_up(Arc::new(DerPasskey)).is_err());
     assert_eq!(other_server.requests(), ["Post /v1/auth/nonce"], "no enrolment was sent");
 }
