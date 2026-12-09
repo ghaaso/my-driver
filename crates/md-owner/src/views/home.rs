@@ -298,7 +298,13 @@ fn find(r: &Replica) -> Value {
         "mode": mode, "bearingDeg": bearing, "distanceMin": min, "distanceMax": max,
         "ownAccM": f.own.map(|p| p.accuracy_m), "driverAccM": f.driver.map(|p| p.accuracy_m),
         "secondsLeft": if ended { 0 } else { left }, "parked": null, "whatsapp": whatsapp, "phone": phone,
+        "ownPoint": f.own.map(point_degrees), "driverPoint": f.driver.map(point_degrees),
     })
+}
+
+/// A find fix as `{lat, lng}` in degrees (md-x-int-w3-owner: the owner page draws both points).
+fn point_degrees(p: FindPoint) -> Value {
+    json!({ "lat": f64::from(p.lat_e7) / 1e7, "lng": f64::from(p.lon_e7) / 1e7 })
 }
 
 /// A find session lasts 15 minutes (FIND-002).

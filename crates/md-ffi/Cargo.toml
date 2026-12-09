@@ -30,6 +30,9 @@ md-client.workspace = true
 md-owner.workspace = true
 md-driver.workspace = true
 md-integrity.workspace = true
+# md-x-int-w3-driver: the traffic upload (road tiles to match the fixes, md-traffic's report type); workspace crates only
+md-maps.workspace = true
+md-traffic.workspace = true
 p256.workspace = true
 serde_json.workspace = true
 base64.workspace = true

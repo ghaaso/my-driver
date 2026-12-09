@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -20,6 +21,7 @@ import cc.mydriver.app.R
 import cc.mydriver.app.Role
 import cc.mydriver.app.ScanActivity
 import cc.mydriver.app.Share
+import cc.mydriver.app.w3.LocationAsk
 import java.io.File
 import java.security.MessageDigest
 
@@ -74,8 +76,16 @@ class DeviceActs(private val activity: FragmentActivity, role: () -> Role?, priv
             if (faceFiles.size < faceMoves.size) nextFrame() else finish(ActResults.frames(faceMoves, faceFiles.toList()))
         }
     }
-    private val permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        finish(ActResults.permission(pendingPermission, grants.isEmpty() || grants.values.any { it }))
+    private val permissions: ActivityResultLauncher<Array<String>> = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        // md-x-int-w3-shell: location asks for the all-the-time permission as a separate second request, after the foreground ones.
+        if (pendingPermission == "location" && !askedBackground && locationAsk().backgroundDue()) {
+            askedBackground = true
+            permissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+        } else {
+            askedBackground = false
+            val allowed = if (pendingPermission == "location") locationAsk().let { it.granted(LocationAsk.FINE) || it.granted(LocationAsk.COARSE) } else grants.isEmpty() || grants.values.any { it }
+            finish(ActResults.permission(pendingPermission, allowed))
+        }
     }
     private val battery = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         finish(ActResults.permission("battery", ignoringBattery()))
@@ -142,11 +152,27 @@ class DeviceActs(private val activity: FragmentActivity, role: () -> Role?, priv
             else -> arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACTIVITY_RECOGNITION)
         }
         val missing = wanted.filter { ContextCompat.checkSelfPermission(activity, it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isEmpty()) return done(ActResults.permission(which, true))
+        if (missing.isEmpty()) {
+            // md-x-int-w3-shell: the foreground permissions are held; location still asks once for the all-the-time one (a request of its own).
+            if (which == "location" && locationAsk().backgroundDue()) {
+                pending = done
+                pendingPermission = which
+                askedBackground = true
+                permissions.launch(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+                return
+            }
+            return done(ActResults.permission(which, true))
+        }
         pending = done
         pendingPermission = which
+        askedBackground = false
         permissions.launch(missing.toTypedArray())
     }
+
+    // md-x-int-w3-shell
+    private var askedBackground = false
+
+    private fun locationAsk() = LocationAsk(Build.VERSION.SDK_INT) { ContextCompat.checkSelfPermission(activity, it) == PackageManager.PERMISSION_GRANTED }
 
     private fun ignoringBattery(): Boolean = (activity.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(activity.packageName)
 

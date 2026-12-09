@@ -128,6 +128,7 @@ object DutyHooks {
         val rt = DutyRuntime.get(context)
         val sink = RetryingSink(CommandRecordSink { core.handle(it) })
         rt.sink = sink
+        rt.traffic = cc.mydriver.app.w3.TrafficFixSender { core.handle(it) } // md-x-int-w3-shell
         val reporter = IntegrityReporter(AndroidProbeEnv(), sink, context.runtime.keyValue)
         val control = object : DutyControl {
             override fun appVisible(): Boolean = Foreground.activity != null
