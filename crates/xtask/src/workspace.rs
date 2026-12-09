@@ -27,7 +27,7 @@ pub const DOMAIN: [&str; 17] = [
 ];
 
 /// Layer 3: the only crates that touch SQLite, PostgreSQL, the network, UniFFI, axum or the OS.
-pub const ADAPTERS: [&str; 14] = [
+pub const ADAPTERS: [&str; 15] = [
     "md-wire",
     "md-store-sqlite",
     "md-store-pg",
@@ -42,6 +42,7 @@ pub const ADAPTERS: [&str; 14] = [
     "md-owner",
     "md-owner-host",
     "md-storage",
+    "md-driver",
 ];
 
 /// The crates that may hold `unsafe` (each states its use once).
