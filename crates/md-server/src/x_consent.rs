@@ -34,7 +34,10 @@ fn refused() -> Response {
 /// The household of the path if it is the caller's own and the caller has `role`.
 fn household_for(caller: &Caller, hex: &str, role: Role) -> Res<HouseholdId> {
     let household = codec::household_id_from_hex(hex).map_err(|_| problem(StatusCode::BAD_REQUEST, "bad-request", "Malformed request"))?;
-    if household == caller.household && caller.role == role { Ok(household) } else { Err(refused()) }
+    if household != caller.household {
+        return Err(problem(StatusCode::NOT_FOUND, "not-found", "No such resource"));
+    }
+    if caller.role == role { Ok(household) } else { Err(refused()) }
 }
 
 async fn log(api: &Api, household: HouseholdId) -> Res<Vec<Envelope>> {

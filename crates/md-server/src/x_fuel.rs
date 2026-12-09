@@ -119,7 +119,7 @@ pub fn stations_of(envs: &[Envelope], roles: &HashMap<DeviceId, Role>) -> Vec<Fu
 pub async fn stations(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> Result<Response, ApiError> {
     let household = codec::household_id_from_hex(&h)?;
     if household != caller.household {
-        return Ok(problem(StatusCode::FORBIDDEN, "forbidden", "Not allowed for this caller"));
+        return Ok(problem(StatusCode::NOT_FOUND, "not-found", "No such resource"));
     }
     let envs = api.state.records(household).await?;
     let mut roles = HashMap::new();

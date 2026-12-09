@@ -11,14 +11,14 @@ fn manifest_text(crate_name: &str) -> Result<String> {
     Ok(std::fs::read_to_string(workspace::root().join("crates").join(crate_name).join("Cargo.toml"))?)
 }
 
-/// The workspace has 34 crates, the lists in `workspace` cover all of them, and `xtask` is the only tooling crate.
+/// The workspace has 35 crates, the lists in `workspace` cover all of them, and `xtask` is the only tooling crate.
 #[test]
 fn the_layer_lists_cover_every_crate() -> Result<()> {
     let names = workspace::crate_names(&workspace::root())?;
-    ensure!(names.len() == 34, "expected 34 crates, found {}", names.len());
+    ensure!(names.len() == 35, "expected 35 crates, found {}", names.len());
     let unlayered: Vec<_> = names.iter().filter(|n| layer(n).is_none()).collect();
     ensure!(unlayered == ["xtask"], "crates with no layer: {unlayered:?}");
-    ensure!(DOMAIN.len() == 17 && ADAPTERS.len() == 14, "layer lists changed size");
+    ensure!(DOMAIN.len() == 17 && ADAPTERS.len() == 15, "layer lists changed size");
     Ok(())
 }
 

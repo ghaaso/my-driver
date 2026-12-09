@@ -175,7 +175,7 @@ pub async fn errand_refused(state: &dyn ServerState, household: HouseholdId, upl
 pub async fn workflow(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> Response {
     let Ok(household) = codec::household_id_from_hex(&h) else { return problem(StatusCode::BAD_REQUEST, "bad-request", "Malformed household id") };
     if household != caller.household {
-        return problem(StatusCode::FORBIDDEN, "forbidden", "Not allowed for this caller");
+        return problem(StatusCode::NOT_FOUND, "not-found", "No such resource");
     }
     let envs = match api.state.records(household).await {
         Ok(e) => e,

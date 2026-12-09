@@ -7,7 +7,7 @@ Session P46 (kind collect), 2026-12-08. For a later Sonnet or Haiku **run** sess
 ## 0. Findings that shape everything
 
 1. **The server is Unix-only.** `crates/md-server/src/main.rs:36` imports `tokio::signal::unix` and the SIGTERM handler is built on it (*code*). The server therefore runs on Linux (or macOS), not as a native Windows program (*inferred*: that module exists only on Unix targets; not shown by a failed build).
-2. **The storage host has no server in the repo.** `MD_ARCHIVE_URL` is required (`crates/md-server/src/routes.rs:3805`) and names an HTTP service speaking `PUT|GET|DELETE {base}/objects/{household hex}/{id hex}` with `x-kind`, `x-created`, `x-delete-after` headers and `GET {base}/expired?now=<ms>` (`crates/md-archive/src/objects.rs:250-253`). Only the client (`HttpBackend`, `objects.rs:254-343`) and test stubs exist; no real service was found anywhere outside `archive/` (searched for `/expired` and `/objects/`). The server **starts without it** (`HttpBackend::new` opens no connection, `objects.rs:275-281`; the load test points it at a dead address, `crates/md-server/tests/it/x_load.rs:229`), but anything that stores a file (media upload and download, `routes.rs:1119-1120`; the archive wired at `routes.rs:4034-4052, 4091`) will answer 503 until a real storage service exists. See open point O1. This is the one blocker for real data.
+2. **The storage host had no server in the repo when this runbook was written; it now has one, `md-storage` (`crates/md-storage`), run as `md-storage.service` (section 2.4; O1 is closed). The finding as written follows.** `MD_ARCHIVE_URL` is required (`crates/md-server/src/routes.rs:3805`) and names an HTTP service speaking `PUT|GET|DELETE {base}/objects/{household hex}/{id hex}` with `x-kind`, `x-created`, `x-delete-after` headers and `GET {base}/expired?now=<ms>` (`crates/md-archive/src/objects.rs:250-253`). Only the client (`HttpBackend`, `objects.rs:254-343`) and test stubs exist; no real service was found anywhere outside `archive/` (searched for `/expired` and `/objects/`). The server **starts without it** (`HttpBackend::new` opens no connection, `objects.rs:275-281`; the load test points it at a dead address, `crates/md-server/tests/it/x_load.rs:229`), but anything that stores a file (media upload and download, `routes.rs:1119-1120`; the archive wired at `routes.rs:4034-4052, 4091`) will answer 503 until a real storage service exists. See open point O1. This is the one blocker for real data.
 3. **No second disk was found** (*PC*: only `C:`, 931 GB, 76 GB free, 92 % used) and the machine has 24 logical cores and about 32 GB RAM (*PC*). Backups to a second disk need a drive the user adds (section 8, user step U6).
 4. **Nothing in the server looks at the client address** (a search for `ConnectInfo`, `x-forwarded`, `remote_addr`, `rate limit` in `crates/md-server/src` found nothing): every request will look like it comes from the tunnel. There is no per-address throttling in the server.
 
@@ -42,6 +42,7 @@ Scale note (*code*): ADR-004 D14 plans 330-670 requests per second for 20,000 dr
 | Source | `/home/builder/my-driver`, a clone of branch `build` | local clone of this repo |
 | Binary | `/opt/md-server/md-server` (installed by `rebuild.sh:58-59`) | `rebuild.sh:25` |
 | Service user | `md-server` (system user, no login) | `rebuild.sh:24, 57` |
+| Storage binary and service | `/opt/md-storage/md-storage`, run by the systemd unit `md-storage.service` as the system user `md-storage` (no login) on `127.0.0.1:9000`; section 2.4 (md-x-int-hosting-doc, closes O1) | `crates/md-storage/src/main.rs:1` (`md-storage --dir <path> --listen 127.0.0.1:<port>`); INTEGRATION-PLAN section 9 |
 | Database | `mydriver`, owner role `md_owner`, app role `md_app` (created by the first migration) | `rebuild.sh:39-51`, `crates/md-store-pg/src/rls.rs:20, 44-48` |
 | Env file | `/etc/md-server/md-server.env`, mode 0640 `root:md-server` | `rebuild.sh:61-85` |
 | Keys | `/etc/md-server/signing.key`, `/etc/md-server/archive.key`: 64 hex digits each, **different** | `routes.rs:3759-3766, 3808` |
@@ -56,7 +57,7 @@ Scale note (*code*): ADR-004 D14 plans 330-670 requests per second for 20,000 dr
 | `md-server` public API and WebSocket | `127.0.0.1:8080` (`MD_LISTEN_ADDR`, required, no default) | `routes.rs:3814-3816` |
 | `md-server` metrics | `127.0.0.1:9464` (`MD_METRICS_ADDR`, default; the server warns if non-loopback, `main.rs:23-25`) | `routes.rs:3817-3820` |
 | PostgreSQL | `127.0.0.1:5432` only (`listen_addresses = 'localhost'`, set explicitly) | the server connects over plain TCP, no TLS (`crates/md-store-pg/src/pool.rs:3, 30`) |
-| Storage service (once it exists) | `127.0.0.1:9000`; `MD_ARCHIVE_URL=http://127.0.0.1:9000` (http is accepted only for a loopback host, `routes.rs:3769-3783`) | `routes.rs:3805-3806` |
+| Storage service `md-storage.service` | `127.0.0.1:9000`; `MD_ARCHIVE_URL=http://127.0.0.1:9000` (http is accepted only for a loopback host, `routes.rs:3769-3783`) | `routes.rs:3805-3806`; it refuses a non-loopback address (`crates/md-storage/src/main.rs:2`) |
 | `cloudflared` | outbound only, to Cloudflare; nothing listens for the internet | section 4 |
 
 Nothing listens on a non-loopback address. Keep WSL's default NAT networking; do **not** set `networkingMode=mirrored` in `.wslconfig` (*inferred*: mirrored mode shares the PC's network interfaces and could expose loopback-bound services' neighbours to the LAN; NAT keeps the distro unreachable from outside). Microsoft documents the `networkingMode` and `localhostForwarding` keys (*web*: "Advanced settings configuration in WSL": default NAT; `localhostForwarding` default true, so Windows can reach distro ports at `localhost`).
@@ -89,7 +90,7 @@ sudo -u builder -i bash -lc '
   git clone --branch build "/mnt/c/Users/User/OneDrive/Documents/My Driver" ~/my-driver
   cd ~/my-driver && rustup show            # installs 1.100.0 from rust-toolchain.toml
   cargo fetch --locked                      # the single network download (README step 6 / BUILD-PLAN D1)
-  cargo build -p md-server --release --offline --locked
+  cargo build -p md-server -p md-storage --release --offline --locked    # md-storage: the object store (section 2.4, md-storage.service)
 '
 
 # secrets (never printed, never in git)
@@ -118,7 +119,7 @@ Then fill `/etc/md-server/md-server.env` (the file `rebuild.sh:61-85` wrote, nam
 ```
 MD_DATABASE_URL=postgres://md_owner:<contents of /root/md_owner.pw>@127.0.0.1:5432/mydriver
 MD_SIGNING_KEY_FILE=/etc/md-server/signing.key
-MD_ARCHIVE_URL=http://127.0.0.1:9000        # dead until O1 is built; the server still starts
+MD_ARCHIVE_URL=http://127.0.0.1:9000        # md-storage.service below; the server starts without it but media answers 503
 MD_ARCHIVE_KEY_FILE=/etc/md-server/archive.key
 MD_LISTEN_ADDR=127.0.0.1:8080
 ```
@@ -133,7 +134,35 @@ printf '[Unit]\nStartLimitIntervalSec=0\n[Service]\nRestartSec=5\n' > /etc/syste
 systemctl daemon-reload && systemctl restart postgresql && systemctl start md-server
 ```
 
-Check: `curl -fsS http://127.0.0.1:8080/v1/min-version` answers 200 and `curl -fsS http://127.0.0.1:8080/healthz` prints `ok` (`routes.rs:1133`, `edge.rs:111`).
+**The storage service `md-storage.service`** (closes O1; the binary is `md-storage`, built in the same `cargo build` line above; its command line is `md-storage --dir <path> --listen 127.0.0.1:<port>`, `crates/md-storage/src/main.rs:1`). It has no authentication, so it listens on loopback only and refuses any other address (`main.rs:2`). Install it before `md-server` starts, because `md-server` names it in `MD_ARCHIVE_URL`:
+
+```sh
+useradd -r -M -s /usr/sbin/nologin md-storage
+install -d -m 0750 -o md-storage -g md-storage /var/lib/md/storage /opt/md-storage
+install -m 0755 /home/builder/my-driver/target/release/md-storage /opt/md-storage/md-storage
+cat > /etc/systemd/system/md-storage.service <<'EOF'
+[Unit]
+Description=My Driver object store (md-storage)
+After=network.target
+Before=md-server.service
+StartLimitIntervalSec=0
+
+[Service]
+User=md-storage
+Group=md-storage
+ExecStart=/opt/md-storage/md-storage --dir /var/lib/md/storage --listen 127.0.0.1:9000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+systemctl daemon-reload && systemctl enable --now md-storage
+```
+
+The unit line `Before=md-server.service` orders it first at boot; `md-server.env` already carries `MD_ARCHIVE_URL=http://127.0.0.1:9000` (above). The backup scripts read `/var/lib/md/storage` as root (section 6), which the 0750 mode allows. The unit text is the runbook's own (*inferred*; no unit file for md-storage exists in the repo): the run session compares it with `systemctl cat md-storage` and the check below.
+
+Check: `curl -fsS http://127.0.0.1:8080/v1/min-version` answers 200 and `curl -fsS http://127.0.0.1:8080/healthz` prints `ok` (`routes.rs:1133`, `edge.rs:111`). For md-storage: `systemctl is-active md-storage` prints `active`, `journalctl -u md-storage -n 5` shows `md-storage listening on 127.0.0.1:9000`, and `curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:9000/expired?now=0"` prints `200` (the wire form of `crates/md-archive/src/objects.rs:250-253`).
 
 Release for later updates: pull, rebuild, `install -m 0755 target/release/md-server /opt/md-server/md-server`, `systemctl restart md-server`; rollback is the previous binary kept as `md-server.prev` (ADR-004 D12, `ADR-004:106`).
 
@@ -192,7 +221,7 @@ Limits of the quick tunnel [*web*: "Quick Tunnels · Cloudflare Docs"]: for test
 
 ### 4.2 Permanent named tunnel on the user's domain
 
-Needs the domain on Cloudflare DNS (user steps U1-U3). Replace `<domain>` below; the host name used is `api.<domain>`.
+Needs the domain on Cloudflare DNS (user steps U1-U3). Replace `<domain>` below (the project's domain is `mydriver.cc`); the host names used are `api.<domain>` (the API) and the root `<domain>` itself (the public files the apps and the browser need: `/.well-known/` for passkeys and app links, `/app/` for the app download page, `/join/` for invitation links; INTEGRATION-PLAN section 17). Both names go to the same `md-server` on `127.0.0.1:8080`; on the root, only those three paths are let through.
 
 ```sh
 cloudflared tunnel login                        # prints a URL; the USER opens it, picks <domain>, approves (step U4). Writes ~/.cloudflared/cert.pem
@@ -205,16 +234,24 @@ credentials-file: /etc/cloudflared/<UUID>.json
 ingress:
   - hostname: api.<domain>
     service: http://127.0.0.1:8080
+  - hostname: <domain>                          # the root: /.well-known/, /app/ and /join/ only
+    path: ^/(\.well-known|app|join)(/|$)
+    service: http://127.0.0.1:8080
   - service: http_status:404
 EOF
 cloudflared tunnel ingress validate             # must print OK
+cloudflared tunnel ingress rule https://<domain>/.well-known/assetlinks.json   # must name the 8080 rule
+cloudflared tunnel ingress rule https://<domain>/v1/min-version                # must fall to http_status:404 (the root serves nothing else)
 cloudflared tunnel route dns mydriver api.<domain>
+cloudflared tunnel route dns mydriver <domain>
 cloudflared service install && systemctl enable --now cloudflared
 ```
 
+The `path` key of an ingress rule is a regular expression matched against the request path, and `cloudflared tunnel ingress rule <url>` prints which rule a URL matches (*inferred* from cloudflared's documented ingress rules; O9: compare with the vendor page before running). A browser hitting `https://<domain>/` alone gets the 404 catch-all, which is intended.
+
 What the pages say [*web*: "Create a locally-managed tunnel · Cloudflare One docs", "Configuration file · Cloudflare Docs", "Run as a service on Windows · Cloudflare One docs", "Routing · Cloudflare Docs"]: `tunnel create` ties a name to a UUID and writes a credentials JSON; the config file needs at least the tunnel and `credentials-file`; an ingress list must end with a catch-all rule such as `http_status:404`; `cloudflared tunnel ingress validate` checks it; `cloudflared tunnel route dns <name> <hostname>` creates a CNAME to `<UUID>.cfargotunnel.com` (the same record can be made by hand in the dashboard) and needs `cert.pem`; a CNAME pointing at the right name while the tunnel is down shows error 1033. The service-install page found is the **Windows** one (service account copies of `cert.pem` and the JSON under `C:\Windows\System32\config\systemprofile\.cloudflared`, then `cloudflared.exe service install`, `sc start cloudflared`). The Linux form above (`/etc/cloudflared/config.yml`, `cloudflared service install`) is the Linux convention (*inferred*; O9): after installing, `systemctl cat cloudflared` must show that it reads `/etc/cloudflared/config.yml`; if it does not, edit the unit's `ExecStart` to `cloudflared --config /etc/cloudflared/config.yml tunnel run mydriver`.
 
-**DNS record** (made by `route dns`): `api.<domain>  CNAME  <UUID>.cfargotunnel.com`, proxied (orange cloud). No A record, no router change.
+**DNS records** (made by `route dns`): `api.<domain>  CNAME  <UUID>.cfargotunnel.com` and `<domain>  CNAME  <UUID>.cfargotunnel.com` (the root, flattened by Cloudflare DNS, *inferred*), both proxied (orange cloud). No A record, no router change. If the root record already exists (for example a parking record from the registrar), `route dns` refuses; delete that record in the dashboard (the user, U3) and run it again.
 
 If the tunnel will not connect from the home network, add `protocol: http2` to `config.yml` (*inferred*: the default transport is QUIC over UDP and some networks block it; O9).
 
@@ -283,7 +320,7 @@ Use the scripts as they are. What differs for this host:
 5. **Disk encryption**: the user's data will sit in a VM disk file on `C:`. Turn on BitLocker for `C:` (Windows 11 Pro has it; check `manage-bde -status`, U12; *inferred*). ADR-004's ruling is "encryption at rest stays" (`ADR-004:221`).
 6. **Windows sign-in**: a strong account password; **no auto-login** to solve the reboot problem.
 7. **Enrolment is open to the internet**: `POST /v1/enrol/owner` needs only a self-made passkey and a one-time nonce, and attestation is stored as evidence, never a gate (`routes.rs:1661-1699`, `:1473`). Anyone who learns `api.<domain>` can create empty households (data of existing households stays behind row-level security). For a pilot: keep the host name private, add a Cloudflare rate-limit rule on `/v1/enrol/*` if the free plan allows (not verified, O10), and watch the database size. No server code change is part of this runbook.
-8. **No real data until**: the reboot test (R37) passes, one backup-and-restore drill (R27) passes, and the storage service exists (O1).
+8. **No real data until**: the reboot test (R37) passes, one backup-and-restore drill (R27) passes, and `md-storage.service` is active (R18a, R37; O1 closed).
 
 ## 8. Who does what
 
@@ -321,7 +358,7 @@ Notation: `PS` = Windows PowerShell as administrator; `[prod]` = inside `mydrive
 | R8 | `[base]` the `cloudflared` apt install of 4.1. | `cloudflared --version` prints a version. |
 | R9 | `[base]` as `builder`: rustup, `git config safe.directory`, clone branch `build`, `rustup show`. | `rustc --version` prints 1.100.0; `git log -1 --format=%h` prints the same short hash as this repo's `build` (1716d85 at writing). |
 | R10 | `[base]` as `builder`: `cargo fetch --locked`. | exit 0. |
-| R11 | `[base]` as `builder`, in the background with a log (over 240 s, `ORCHESTRATION.md:214`): `cargo build -p md-server --release --offline --locked`. | exit 0; `target/release/md-server` exists (`ls -l`). |
+| R11 | `[base]` as `builder`, in the background with a log (over 240 s, `ORCHESTRATION.md:214`): `cargo build -p md-server -p md-storage --release --offline --locked`. | exit 0; `target/release/md-server` and `target/release/md-storage` exist (`ls -l`). |
 | R12 | PS: `wsl --terminate mydriver-base`; `wsl --export mydriver-base C:\wsl\mydriver-base.tar`. | file exists, size > 1 GB; this is the image tests reset from. |
 | R13 | PS: `wsl --import mydriver-prod C:\wsl\mydriver-prod C:\wsl\mydriver-base.tar`; `wsl --terminate mydriver-prod`. | `wsl -l -v` lists `mydriver-prod`. |
 
@@ -329,13 +366,14 @@ Notation: `PS` = Windows PowerShell as administrator; `[prod]` = inside `mydrive
 
 | # | Step | Check |
 |---|---|---|
-| R14 | `[prod]` `useradd -r -M -s /usr/sbin/nologin md-server` (if absent); create `/var/lib/md/{storage,storage-wal/wal,backups,offsite,heartbeat}` with owners (`storage-wal` owned by `postgres`); `install -d -m 0750 -o root -g md-server /etc/md-server`. | `ls -ld` shows the owners. |
+| R14 | `[prod]` `useradd -r -M -s /usr/sbin/nologin md-server` (if absent); `useradd -r -M -s /usr/sbin/nologin md-storage` (if absent); create `/var/lib/md/{storage,storage-wal/wal,backups,offsite,heartbeat}` with owners (`storage-wal` owned by `postgres`, `storage` by `md-storage`); `install -d -m 0750 -o root -g md-server /etc/md-server`. | `ls -ld` shows the owners. |
 | R15 | `[prod]` generate `signing.key`, `archive.key`, `/root/md_owner.pw`; set `postgres` password via `sudo -u postgres psql` from stdin and write `/root/.pgpass` (mode 0600, `127.0.0.1:5432:*:postgres:<pw>`); `listen_addresses` file; `systemctl start postgresql`. | `wc -c` of each key = 65; `psql -h 127.0.0.1 -U postgres -c 'select 1'` works without a prompt; `ss -ltn` shows 5432 on 127.0.0.1 only. |
 | R16 | `[prod]` run `rebuild.sh` as in 2.4 (`MD_SKIP_PACKAGES=1`). | exit 0; `psql … -c '\du'` lists `md_app` (NOLOGIN) and `md_owner`; `\l` lists `mydriver`; `/etc/postgresql/17/main/conf.d/md-archive.conf` exists. |
 | R17 | `[prod]` `systemctl restart postgresql`. | `psql -c 'show archive_mode'` is `on`, `archive_timeout` `1min`. |
 | R18 | `[prod]` fill `/etc/md-server/md-server.env`; add the drop-in; `systemctl daemon-reload; systemctl start md-server`. | `systemctl is-active md-server` = `active`; `journalctl -u md-server -n 20` shows `listening on 127.0.0.1:8080`. |
 | R19 | `[prod]` `curl` `/healthz` and `/v1/min-version`; `psql -c 'select count(*) from md_records'` as `md_owner`. | `ok`; HTTP 200; count 0 (tables exist, so migrations ran). Failure with a role message = `md_app` unsafe (`routes.rs:3956`). |
-| R20 | `[prod]` `systemctl enable postgresql md-server cron`. | `systemctl is-enabled` prints `enabled` for each. |
+| R18a | `[prod]` install `md-storage.service` as in 2.4 (user `md-storage`, `/opt/md-storage/md-storage`, `--dir /var/lib/md/storage --listen 127.0.0.1:9000`); `systemctl enable --now md-storage`; then `systemctl restart md-server`. Closes O1. | `systemctl is-active md-storage` = `active`; `journalctl -u md-storage -n 5` shows `md-storage listening on 127.0.0.1:9000`; `curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:9000/expired?now=0"` = `200`; `ss -ltn` shows 9000 on 127.0.0.1 only. |
+| R20 | `[prod]` `systemctl enable postgresql md-server md-storage cron`. | `systemctl is-enabled` prints `enabled` for each. |
 
 **Phase C: temporary tunnel (no domain needed).**
 
@@ -372,8 +410,8 @@ Notation: `PS` = Windows PowerShell as administrator; `[prod]` = inside `mydrive
 | # | Step | Check |
 |---|---|---|
 | R36 | Orchestrator tells the user the PC will restart, then the run session asks it to **sign out and restart, and not sign back in**. (A run session cannot test this alone: it needs the PC restarted; the orchestrator relays.) | PC restarted. |
-| R37 | After the restart, **without anyone signing in**, the orchestrator asks the user to look from a phone on mobile data (not the home Wi-Fi) at the temporary address if one is still running, or else (before Phase G) wait 3 minutes, then sign in and run PS `wsl -l -v` and `wsl -d mydriver-prod -- curl -fsS http://127.0.0.1:8080/healthz` as the very first actions. A start only after sign-in counts as a **fail**: look at the journal (`journalctl -u md-server -b`) for the boot time of the start and compare with the sign-in time. | Pass: `Running` and `ok`, and the md-server start time is earlier than the sign-in. Fail = BLOCKED: switch to the Hyper-V fallback (section 1). |
-| R38 | PS: `wsl --terminate mydriver-prod`; wait 6 minutes. | `wsl -l -v` shows it Running again (Ensure task) and `/healthz` answers `ok`. |
+| R37 | After the restart, **without anyone signing in**, the orchestrator asks the user to look from a phone on mobile data (not the home Wi-Fi) at the temporary address if one is still running, or else (before Phase G) wait 3 minutes, then sign in and run PS `wsl -l -v` and `wsl -d mydriver-prod -- curl -fsS http://127.0.0.1:8080/healthz` as the very first actions. A start only after sign-in counts as a **fail**: look at the journal (`journalctl -u md-server -b`) for the boot time of the start and compare with the sign-in time. | Pass: `Running` and `ok`, and the md-server start time is earlier than the sign-in. Fail = BLOCKED: switch to the Hyper-V fallback (section 1). **Also (md-storage and the root routes):** in the same first actions run `wsl -d mydriver-prod -- systemctl is-active md-storage` (must print `active`) and `wsl -d mydriver-prod -- curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:9000/expired?now=0"` (must print `200`); `journalctl -u md-storage -b` must show a start time earlier than the sign-in, as for md-server. After Phase G exists, the same reboot must also leave `https://<domain>/.well-known/assetlinks.json` and `https://<domain>/app/` answering from a phone off Wi-Fi (R46). |
+| R38 | PS: `wsl --terminate mydriver-prod`; wait 6 minutes. | `wsl -l -v` shows it Running again (Ensure task) and `/healthz` answers `ok`; `systemctl is-active md-storage` = `active` and the `/expired?now=0` call above = `200`; after Phase G, the root routes answer again too (R43). |
 
 **Phase G: named tunnel (after U1-U5 and the domain).**
 
@@ -381,12 +419,12 @@ Notation: `PS` = Windows PowerShell as administrator; `[prod]` = inside `mydrive
 |---|---|---|
 | R39 | `[prod]` `cloudflared tunnel login`; print the address for U4. | `~/.cloudflared/cert.pem` exists. |
 | R40 | `[prod]` `cloudflared tunnel create mydriver`; install files and `config.yml` (4.2); `cloudflared tunnel ingress validate`. | UUID printed; `OK`. |
-| R41 | `[prod]` `cloudflared tunnel route dns mydriver api.<domain>`. | output says it added a CNAME; dashboard DNS list shows it (user may glance). |
+| R41 | `[prod]` `cloudflared tunnel route dns mydriver api.<domain>` and `cloudflared tunnel route dns mydriver <domain>` (the root). | output says it added a CNAME each time; dashboard DNS list shows both (user may glance). |
 | R42 | `[prod]` `cloudflared service install`; `systemctl enable --now cloudflared`; `systemctl cat cloudflared` shows the config path. | `systemctl is-active cloudflared` = active; logs show "Registered tunnel connection". |
-| R43 | PS and a phone off Wi-Fi: `curl.exe -s -w "%{http_code}" https://api.<domain>/v1/min-version`. | `200`; also `https://api.<domain>/healthz` = `ok`. |
+| R43 | PS and a phone off Wi-Fi: `curl.exe -s -w "%{http_code}" https://api.<domain>/v1/min-version`. | `200`; also `https://api.<domain>/healthz` = `ok`. Root routes: `https://<domain>/.well-known/assetlinks.json` answers `200` with JSON, `https://<domain>/app/` answers `200`, `https://<domain>/join/<any token>` answers from `md-server` (not Cloudflare's 404 page; the status is the server's own), and `https://<domain>/v1/min-version` answers `404` (the catch-all: the root serves only those three paths). |
 | R44 | WebSocket from outside: from the test client P45 uses (or any WebSocket client) open `wss://api.<domain>/v1/households/<h>/cars/<car>/live` with a valid owner token; hold 3 minutes. | stays open through several 20-s pings (server log shows no `no pong` close). If no token is available yet, defer to P45's test and record it as not run. |
 | R45 | Run the probe: `MD_PROBE_BASE_URL=https://api.<domain> sh ops/monitoring/probe.sh` (via `wsl`, from Windows task, every minute into a log). | `probe ok`. |
-| R46 | Repeat the reboot proof with the named tunnel: restart, nobody signs in, from the phone off Wi-Fi `https://api.<domain>/v1/min-version` is `200` within 5 minutes. | pass/fail. |
+| R46 | Repeat the reboot proof with the named tunnel: restart, nobody signs in, from the phone off Wi-Fi `https://api.<domain>/v1/min-version` is `200` and `https://<domain>/.well-known/assetlinks.json` is `200` within 5 minutes; then in the distro `systemctl is-active md-storage` = `active`. | pass/fail. |
 
 **Phase H: test copy** (can run any time after R12; does not touch production):
 
@@ -399,7 +437,7 @@ Notation: `PS` = Windows PowerShell as administrator; `[prod]` = inside `mydrive
 
 | # | What is not settled | What settles it |
 |---|---|---|
-| **O1** | **No storage-host service exists** (finding 2). Without it, media, chunk archive and file backups of `/var/lib/md/storage` do nothing; the server still starts. | The orchestrator starts a build unit (Sonnet, with the Rust skills the role map names) for a small `md-storage-host` binary that implements the wire form of `crates/md-archive/src/objects.rs:250-253` and stores files under `/var/lib/md/storage`, listening on `127.0.0.1:9000`; its test is the existing `HttpBackend` round trip (`.harness/build-plan/md-x-archive.json`, test `archive_inv_002`). Until then P45 can test everything except media and chunks. |
+| **O1** | **CLOSED by unit md-x-int-storage and this document (2026-12-09): the storage service is the `md-storage` binary (`crates/md-storage`), run as `md-storage.service` on `127.0.0.1:9000` with `MD_ARCHIVE_URL=http://127.0.0.1:9000` (section 2.4, step R18a, reboot proof R37-R38).** What follows is the original text, kept for history. No storage-host service existed (finding 2). Without it, media, chunk archive and file backups of `/var/lib/md/storage` do nothing; the server still starts. | The orchestrator starts a build unit (Sonnet, with the Rust skills the role map names) for a small `md-storage-host` binary that implements the wire form of `crates/md-archive/src/objects.rs:250-253` and stores files under `/var/lib/md/storage`, listening on `127.0.0.1:9000`; its test is the existing `HttpBackend` round trip (`.harness/build-plan/md-x-archive.json`, test `archive_inv_002`). Until then P45 can test everything except media and chunks. |
 | O2 | Whether WSL2 comes up at boot with nobody signed in, and stays up. Two ways to start a distro exist (Task Scheduler, or a user session); the documentation found does not say. | Steps R37, R38, R46 (an actual reboot). Fallback: Hyper-V VM (section 1). |
 | O3 | Whether the user's Windows sign-in has a password (a Microsoft account may use only a PIN, which a scheduled task cannot use). | U7: the user types it at R33; if impossible, BLOCKED and the orchestrator picks: set a password, or the Hyper-V fallback (no user session needed, *inferred*). |
 | O4 | Whether the phone apps retry when Cloudflare answers for a dead tunnel (a 530 with error 1033, not the 503 that ADR-004 D9 names). | Read the client retry rules (not in `md-sync`; likely `md-core` or the UI) or have a P45 test stop the tunnel and watch a phone; one device discriminates, it does not validate (`ORCHESTRATION.md:160`). |
