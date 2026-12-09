@@ -769,6 +769,19 @@
     }
     var ns = 'http://www.w3.org/2000/svg';
     function node(n, a) { var x = document.createElementNS(ns, n); Object.keys(a).forEach(function (k) { x.setAttribute(k, a[k]); }); return x; }
+    /* md-x-int-maps-pack: tile layer (FIND-004). When the view carries both points ({lat,lng}: ownPoint, driverPoint) and the phone
+       holds the roads there, both dots are placed at true scale on them; without, the sketch above stays. */
+    var pa = f.ownPoint, pb = f.driverPoint;
+    if (hasFix && window.MDTiles && pa && pb && isFinite(pa.lat) && isFinite(pa.lng) && isFinite(pb.lat) && isFinite(pb.lng)) {
+      var mid = { lat: (pa.lat + pb.lat) / 2, lng: (pa.lng + pb.lng) / 2 }, cosLat = Math.cos(mid.lat * Math.PI / 180);
+      var spanLat = Math.max(0.004, Math.abs(pa.lat - pb.lat) / 0.6, Math.abs(pa.lng - pb.lng) * cosLat / 1.2), spanLng = spanLat * 2 / cosLat;
+      var roads = MDTiles.layer({ lat: mid.lat, lng: mid.lng, spanLat: spanLat, spanLng: spanLng, width: 200, height: 100 });
+      if (roads) {
+        svg.appendChild(roads);
+        cx = 100 + (pa.lng - mid.lng) / spanLng * 200; cy = 50 - (pa.lat - mid.lat) / spanLat * 100;
+        dx = 100 + (pb.lng - mid.lng) / spanLng * 200; dy = 50 - (pb.lat - mid.lat) / spanLat * 100;
+      }
+    }
     svg.appendChild(node('circle', { cx: cx, cy: cy, r: 6, 'class': 'home-dot-you' }));
     if (hasFix) {
       svg.appendChild(node('line', { x1: cx, y1: cy, x2: dx, y2: dy, 'class': 'home-link', 'stroke-dasharray': '3 3' }));

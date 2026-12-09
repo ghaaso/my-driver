@@ -7,6 +7,7 @@ pub mod device;
 pub mod envelope;
 pub mod error;
 pub mod folder;
+pub mod packs;
 pub mod scenario;
 
 pub use device::{Device, Notice};
