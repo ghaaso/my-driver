@@ -1603,6 +1603,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "md-driver"
+version = "0.0.0"
+dependencies = [
+ "md-records",
+ "md-types",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "md-face"
 version = "0.0.0"
 dependencies = [
@@ -1750,8 +1760,12 @@ dependencies = [
  "jiff",
  "md-attendance",
  "md-core",
+ "md-face",
  "md-flags",
+ "md-identity",
+ "md-integrity",
  "md-ledger",
+ "md-location",
  "md-records",
  "md-types",
  "md-workflow",

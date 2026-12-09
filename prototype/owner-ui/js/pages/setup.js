@@ -149,7 +149,7 @@
   var mem = {
     role: null,
     passkey: false,
-    invite: { code: null, left: 0, sent: false, arrived: false },
+    invite: { code: null, id: null, left: 0, sent: false, arrived: false },
     face: { code: null, left: 0, demo: null },
     map: 'none'
   };
@@ -228,11 +228,14 @@
     bar.appendChild(b);
     return bar;
   }
-  // Decorative QR-like grid; derived from the code so it changes with it.
+  // Decorative QR-like grid; derived from the whole text (the invite id) so it changes with it.
   function qrGrid(code, dim) {
     var g = el('div', 'setup-qr' + (dim ? ' setup-qr-dim' : ''));
     g.setAttribute('aria-hidden', 'true');
-    var seed = parseInt(code, 10) || 1;
+    g.setAttribute('data-qr', String(code));
+    var seed = 1;
+    for (var k = 0; k < String(code).length; k++) seed = (seed * 31 + String(code).charCodeAt(k)) & 0x7fffffff;
+    seed = seed || 1;
     for (var i = 0; i < 81; i++) {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       var corner = (i % 9 < 3 && Math.floor(i / 9) < 3) || (i % 9 > 5 && Math.floor(i / 9) < 3) || (i % 9 < 3 && Math.floor(i / 9) > 5);
@@ -263,9 +266,9 @@
     root.appendChild(msg);
     function paint() {
       var live = store.left > 0;
-      codeEl.textContent = spaced(store.code);
+      codeEl.textContent = opts.show ? opts.show(store) : spaced(store.code);
       codeEl.className = 'setup-code' + (live ? '' : ' setup-code-dim');
-      if (opts.qr) { qrHost.textContent = ''; qrHost.style.display = 'flex'; qrHost.style.justifyContent = 'center'; qrHost.appendChild(qrGrid(store.code, !live)); }
+      if (opts.qr) { qrHost.textContent = ''; qrHost.style.display = 'flex'; qrHost.style.justifyContent = 'center'; qrHost.appendChild(qrGrid(opts.qrText ? opts.qrText(store) : store.code, !live)); }
       var frac = store.left / opts.total;
       var nb = el('div', 'setup-bar' + (frac < 0.15 ? ' setup-bar-bad' : frac < 0.4 ? ' setup-bar-warn' : ''));
       var b = document.createElement('b'); b.style.width = (frac * 100) + '%'; nb.appendChild(b);
@@ -352,14 +355,19 @@
   }
 
   /* ---------- page: setup-invite ---------- */
+  // The code comes only from the answer's id (mdinv1.<32 hex>.<8 digits>); none is made up here.
   function ensureInvite(force) {
     if (force || !mem.invite.code) {
-      mem.invite.code = newCode();
-      mem.invite.left = 600;
+      var r = cmd('invite_driver');
+      var id = r && r.ok !== false && typeof r.id === 'string' ? r.id : null;
+      var m = id && /^mdinv1\.[0-9a-f]{32}\.(\d{8})$/.exec(id);
+      mem.invite.id = m ? id : null;
+      mem.invite.code = m ? m[1] : '';
+      mem.invite.left = m ? 600 : 0;
       mem.invite.sent = false;
-      cmd('invite_driver');
     }
   }
+  function inviteShow(s) { return s.code ? s.code.slice(0, 4) + ' ' + s.code.slice(4) : '—'; }
   function renderInvite() {
     injectCss();
     ensureInvite(false);
@@ -367,7 +375,7 @@
     var root = page();
     root.appendChild(hero(S.inviteHead, S.inviteHow));
 
-    var codeBlock = countdownBlock(inv, { label: S.inviteHead, total: 600, qr: true });
+    var codeBlock = countdownBlock(inv, { label: S.inviteHead, total: 600, qr: true, show: inviteShow, qrText: function (s) { return s.id || ''; } });
     root.appendChild(codeBlock.root);
 
     var acts = el('div', 'setup-actions');

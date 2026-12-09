@@ -663,9 +663,9 @@ fn int_host_006_media_upload_through_md_server_into_md_storage_returns_the_same_
     assert!(stored.len() > photo.len() / 2, "the object is there in full");
     assert!(!stored.windows(32).any(|w| w == &photo[..32]), "no plaintext run in what md-storage holds");
 
-    // Another household's owner is refused on household A's path, and a missing object is a 404.
+    // Another household's owner gets a 404 on household A's path (ADR-007 D6), and so does a missing object.
     let (status, _) = call(media_request(Method::Get, HOUSE_A, &format!("media/{id}"), TOKEN_OWNER_B, None));
-    assert_eq!(status, 403);
+    assert_eq!(status, 404);
     let (status, _) = call(media_request(Method::Get, HOUSE_A, &format!("media/{}", "0".repeat(64)), TOKEN_OWNER_A, None));
     assert_eq!(status, 404);
 

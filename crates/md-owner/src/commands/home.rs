@@ -22,12 +22,12 @@ use md_flags::evidence_gap::{CloseEvent, Subject};
 use md_flags::x_record_kinds::FlagClosed;
 use md_core::x_pay::driver_ref;
 use md_ledger::book::{Account, deduction_id};
-use md_types::ids::{DeviceId, EventId};
+use md_types::ids::{DeviceId, EventId, RecordId};
 use md_types::time::Timestamp;
 use serde_json::{Value, json};
 
 use crate::CmdResult;
-use crate::replica::{ACCT_DEDUCTIONS_RECOVERED, ACCT_WAGES_PAYABLE, FlagEntry, PAISA_PER_PKR, Replica, CommandCtx, flag_page_id};
+use crate::replica::{ACCT_DEDUCTIONS_RECOVERED, ACCT_WAGES_PAYABLE, DecisionKind, DecisionStatus, FlagEntry, PAISA_PER_PKR, Replica, CommandCtx, flag_page_id};
 
 /// The answer of command `cmd` when this area handles it, else `None`.
 pub fn handle(cmd: &str, args: &Value, replica: &Replica, ctx: &mut CommandCtx) -> Option<CmdResult> {
@@ -37,6 +37,10 @@ pub fn handle(cmd: &str, args: &Value, replica: &Replica, ctx: &mut CommandCtx) 
     match cmd {
         "confirm_deduction" => Some(confirm_deduction(args, replica, ctx)),
         "dismiss_flag" => Some(dismiss_flag(args, replica, ctx)),
+        "accept_profile" => Some(accept_profile(replica, ctx)),     // md-x-int-own-home2
+        "decide" => Some(decide(args, replica, ctx)),               // md-x-int-own-home2
+        "start_find" => Some(start_find(replica, ctx)),             // md-x-int-own-home2
+        "approve_hours" => Some(approve_hours(args, replica, ctx)), // md-x-int-own-home2
         _ => None,
     }
 }
@@ -219,4 +223,115 @@ pub fn parse_pay_transaction(w: &Value) -> Result<PayTransactionWrite, WriteErro
         entries,
         note: w.get("note").and_then(Value::as_str).ok_or(WriteError::Field("note"))?.to_owned(),
     })
+}
+
+// ---- md-x-int-own-home2: accept_profile, decide, start_find, approve_hours --------------------------------------------------
+
+/// The views a decision changes.
+const DECISION_EFFECTS: [&str; 4] = ["decision", "inbox", "home", "setup"];
+
+fn effects(list: &[&str]) -> Vec<String> {
+    list.iter().map(|e| (*e).to_owned()).collect()
+}
+
+fn record_id_json(id: RecordId) -> Value {
+    json!({ "device": hex32(id.device().as_u128()), "seq": id.seq().get() })
+}
+
+/// PROF-002: the owner accepts the driver's profile. The write is the owner's `TermsAccepted` record.
+fn profile_write(ctx: &CommandCtx) -> Value {
+    json!({ "write": "profile_accepted", "atMs": ctx.now_ms })
+}
+
+fn accept_profile(replica: &Replica, ctx: &mut CommandCtx) -> CmdResult {
+    let Some(d) = replica.home2.decisions.iter().find(|d| d.kind == DecisionKind::Profile && d.status == DecisionStatus::Pending) else {
+        return CmdResult::refused("not_found");
+    };
+    ctx.writes.push(profile_write(ctx));
+    CmdResult::ok(effects(&DECISION_EFFECTS)).with_id(&d.id)
+}
+
+/// The outcomes that say yes; every other outcome the pages send (`decline`, `reject`, `cancel`) declines.
+const YES: [&str; 3] = ["approve", "accept", "confirm"];
+const NO: [&str; 4] = ["decline", "reject", "cancel", "keep"];
+
+fn decide(args: &Value, replica: &Replica, ctx: &mut CommandCtx) -> CmdResult {
+    let Some(id) = args.get("id").and_then(Value::as_str) else { return CmdResult::refused("missing_field:id") };
+    let Some(outcome) = args.get("outcome").and_then(Value::as_str) else { return CmdResult::refused("missing_field:outcome") };
+    let Some(d) = replica.home2.decisions.iter().find(|d| d.id == id) else { return CmdResult::refused("not_found") };
+    if d.status != DecisionStatus::Pending {
+        return CmdResult::refused("already_decided");
+    }
+    if YES.contains(&outcome) {
+        match (d.kind, d.new_device) {
+            (DecisionKind::Profile, _) => ctx.writes.push(profile_write(ctx)),
+            (DecisionKind::Phone, Some(new_device)) => {
+                ctx.writes.push(json!({ "write": "device_approved", "newDevice": hex32(new_device.as_u128()), "atMs": ctx.now_ms }));
+            }
+            (DecisionKind::Phone, None) => return CmdResult::refused("bad_decision"),
+        }
+    } else if NO.contains(&outcome) {
+        // A decline supersedes the driver's request with a reason; the request itself stays in the log.
+        ctx.writes.push(json!({ "write": "decision_declined", "request": record_id_json(d.request), "reason": "declined by the owner", "atMs": ctx.now_ms }));
+    } else {
+        return CmdResult::refused("bad_field:outcome");
+    }
+    CmdResult::ok(effects(&DECISION_EFFECTS)).with_id(&d.id)
+}
+
+/// FIND-001: the owner opens a find session for the driver's phone. The session id is made from the driver and the time, so a retry
+/// of one command is one session; a session that has not ended blocks a second one.
+fn start_find(replica: &Replica, ctx: &mut CommandCtx) -> CmdResult {
+    let Some(driver) = replica.driver else { return CmdResult::refused("no_driver") };
+    if let Some(f) = replica.home2.find
+        && ctx.now_ms - f.started_ms < FIND_SESSION_MS
+        && !replica.home2.find_closed.contains(&f.session)
+    {
+        return CmdResult::refused("find_open");
+    }
+    let mut input = b"md-owner-find-v1".to_vec();
+    input.extend_from_slice(&driver.as_u128().to_be_bytes());
+    input.extend_from_slice(&ctx.now_ms.to_be_bytes());
+    let digest = md_records::chain::sha256(&input);
+    let mut raw = [0u8; 16];
+    raw.copy_from_slice(&digest[..16]);
+    let session = hex32(u128::from_be_bytes(raw));
+    ctx.writes.push(json!({ "write": "find_open", "session": session, "atMs": ctx.now_ms }));
+    CmdResult::ok(effects(&["find"])).with_id(&session)
+}
+
+/// A find session lasts 15 minutes (FIND-002).
+const FIND_SESSION_MS: i64 = 15 * 60_000;
+
+/// WF-14: the owner approves the hours of a pay period (`YYYY-MM`, the month of the clock when the page sends none). Approving
+/// again makes the next revision.
+fn approve_hours(args: &Value, replica: &Replica, ctx: &mut CommandCtx) -> CmdResult {
+    if !replica.shift_plan_published {
+        return CmdResult::refused("no_shift_plan");
+    }
+    let month = match args.get("period") {
+        None | Some(Value::Null) => crate::replica::local_date(ctx.now_ms).map(|d| d.first_of_month()),
+        Some(Value::String(s)) => format!("{s}-01").parse::<jiff::civil::Date>().ok(),
+        Some(_) => None,
+    };
+    let Some(first) = month else { return CmdResult::refused("bad_field:period") };
+    let Some(next) = first.checked_add(jiff::Span::new().months(1)).ok() else { return CmdResult::refused("bad_field:period") };
+    let (Some(start_ms), Some(end_ms)) = (crate::replica::midnight_ms(first), crate::replica::midnight_ms(next)) else {
+        return CmdResult::refused("bad_field:period");
+    };
+    let mut worked = 0u32;
+    let mut day = first;
+    while day < next {
+        let off = replica.off.get(&day).copied().unwrap_or_default();
+        if let Ok(h) = md_attendance::hours::day_hours(&replica.rules, day, &replica.sessions, off) {
+            worked = worked.saturating_add(h.worked.get());
+        }
+        let Ok(following) = day.tomorrow() else { break };
+        day = following;
+    }
+    let revision = u32::try_from(replica.home2.hours_approved.iter().filter(|a| a.period_start().unix_millis() == start_ms).count()).unwrap_or(u32::MAX).saturating_add(1);
+    ctx.writes.push(json!({
+        "write": "hours_approved", "periodStartMs": start_ms, "periodEndMs": end_ms, "revision": revision, "workedMinutes": worked, "atMs": ctx.now_ms,
+    }));
+    CmdResult::ok(effects(&["payrun", "money", "day", "month"])).with_id(&format!("{revision}"))
 }

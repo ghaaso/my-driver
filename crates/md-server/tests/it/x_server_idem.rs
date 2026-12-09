@@ -196,7 +196,7 @@ async fn server_idem_inv_004() {
     let b = boot(&[&f, &g], |a| a).await;
     let path = uri(f.household, "waivers");
     assert_eq!(call(&b.app, &path, &f.t_driver, "k1", &waiver_body("x")).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(call(&b.app, &path, &g.t_owner, "k2", &waiver_body("x")).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&b.app, &path, &g.t_owner, "k2", &waiver_body("x")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(waiver_rows(&b, f.household).await, 0);
     assert_eq!(call(&b.app, &path, &f.t_owner, "k3", &waiver_body("  ")).await.0, StatusCode::UNPROCESSABLE_ENTITY, "a reason is required");
     assert_eq!(call(&b.app, &path, &f.t_owner, "k4", &waiver_body("paid in cash")).await.0, StatusCode::OK);

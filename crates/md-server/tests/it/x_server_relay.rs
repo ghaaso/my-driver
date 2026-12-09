@@ -259,9 +259,9 @@ async fn server_relay_inv_004() {
         async move { call(app, Method::POST, &uri, token, body).await }
     };
     // Another household's owner, on this household's path.
-    assert_eq!(post(T_OWNER_B, "find", "").await.0, StatusCode::FORBIDDEN);
-    assert_eq!(post(T_OWNER_B, "fix", FIX).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(refused(open(h.addr, A, Some(T_OWNER_B)).await), StatusCode::FORBIDDEN);
+    assert_eq!(post(T_OWNER_B, "find", "").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(post(T_OWNER_B, "fix", FIX).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(refused(open(h.addr, A, Some(T_OWNER_B)).await), StatusCode::NOT_FOUND);
     // A driver cannot open a find or subscribe.
     assert_eq!(post(T_DRIVER_A, "find", "").await.0, StatusCode::FORBIDDEN);
     assert_eq!(post(T_DRIVER_A, "find/close", "").await.0, StatusCode::FORBIDDEN);
