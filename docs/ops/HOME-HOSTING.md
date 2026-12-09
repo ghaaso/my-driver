@@ -65,7 +65,7 @@ Nothing listens on a non-loopback address. Keep WSL's default NAT networking; do
 ### 2.3 Settings the server reads (*code*, `routes.rs:3791-3913`)
 
 Required: `MD_DATABASE_URL`, `MD_SIGNING_KEY_FILE`, `MD_ARCHIVE_URL`, `MD_ARCHIVE_KEY_FILE`, `MD_LISTEN_ADDR`.
-Optional: `MD_METRICS_ADDR`, `MD_MIN_APP_VERSION` (default 0.0.0), `MD_DB_POOL` (1-256, default 16), `MD_REVOCATION_URL`, `MD_FUEL_PRICES_URL`, `MD_TRAFFIC_URL` (each https, or http on loopback; unset turns that job off, `routes.rs:4116, 4123`), attestation group `MD_ATTEST_ROOTS_FILE` + `MD_ATTEST_PACKAGE` + `MD_ATTEST_CERT_SHA256` (all or none), push groups `MD_FCM_URL`+`MD_FCM_PROJECT`+`MD_FCM_BEARER_FILE` and `MD_APNS_URL`+`MD_APNS_TOPIC`+`MD_APNS_BEARER_FILE` (all three or none).
+Optional: `MD_METRICS_ADDR`, `MD_MIN_APP_VERSION` (default 0.0.0), `MD_DB_POOL` (1-256, default 16), `MD_REVOCATION_URL`, `MD_PACK_DIR` (the offline map packs, section 2.5; unset = the phones get 404 for `/v1/packs` and keep their sketch maps), `MD_FUEL_PRICES_URL`, `MD_TRAFFIC_URL` (each https, or http on loopback; unset turns that job off, `routes.rs:4116, 4123`), attestation group `MD_ATTEST_ROOTS_FILE` + `MD_ATTEST_PACKAGE` + `MD_ATTEST_CERT_SHA256` (all or none), push groups `MD_FCM_URL`+`MD_FCM_PROJECT`+`MD_FCM_BEARER_FILE` and `MD_APNS_URL`+`MD_APNS_TOPIC`+`MD_APNS_BEARER_FILE` (all three or none).
 
 Start-up order the server follows (`routes.rs:4024-4028`): connect, run migrations **as the connecting role** (so `MD_DATABASE_URL` must name the table owner `md_owner`; `rls.rs:47` runs `GRANT md_app TO CURRENT_USER`), then refuse to start if `md_app` is missing, a superuser or has BYPASSRLS (`routes.rs:3956-3980`). Logs are JSON on stdout (`edge.rs:124-126`), so they go to the journal. A stop signal gives in-flight requests 30 s (`routes.rs:4135`).
 
@@ -165,6 +165,18 @@ The unit line `Before=md-server.service` orders it first at boot; `md-server.env
 Check: `curl -fsS http://127.0.0.1:8080/v1/min-version` answers 200 and `curl -fsS http://127.0.0.1:8080/healthz` prints `ok` (`routes.rs:1133`, `edge.rs:111`). For md-storage: `systemctl is-active md-storage` prints `active`, `journalctl -u md-storage -n 5` shows `md-storage listening on 127.0.0.1:9000`, and `curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:9000/expired?now=0"` prints `200` (the wire form of `crates/md-archive/src/objects.rs:250-253`).
 
 Release for later updates: pull, rebuild, `install -m 0755 target/release/md-server /opt/md-server/md-server`, `systemctl restart md-server`; rollback is the previous binary kept as `md-server.prev` (ADR-004 D12, `ADR-004:106`).
+
+### 2.5 The offline map packs (`MD_PACK_DIR`; md-x-int-maps-pack, md-x-int-w3-shell)
+
+The server hands the phones the road tiles and the place index (`GET /v1/packs`, `GET /v1/packs/{name}`, `crates/md-server/src/x_packs.rs`) from one folder; the phones fetch it once after sign-in and the pages draw and search from the copy on the phone. Set it in the env file (a path on the Linux filesystem; the server reads it once at start, so restart it after a change):
+
+```
+MD_PACK_DIR=/var/lib/md/packs
+```
+
+**One-time step, building the pack.** The folder is what `md_mapbuild::tiles::build_file(<extract.osm.pbf>, <folder>)` writes (`crates/md-mapbuild/src/tiles.rs:73`): one `<level>_<row>_<col>.mdrp` per tile and `places.mdpi`. Input: an OpenStreetMap PBF extract of the households' city (obtaining it is the user's call; nothing in the repo downloads it). `md-mapbuild` is a library with no command-line program, so the run session calls the function once from a throwaway cargo example (`crates/md-mapbuild/examples/build_pack.rs`, not committed: `fn main() { let a: Vec<String> = std::env::args().collect(); md_mapbuild::tiles::build_file(std::path::Path::new(&a[1]), std::path::Path::new(&a[2])).expect("build"); }`) with `cargo run --release --offline --locked -p md-mapbuild --example build_pack -- <extract.osm.pbf> /var/lib/md/packs`, then `chown -R root:md-server /var/lib/md/packs && chmod -R g+rX /var/lib/md/packs`, then `systemctl restart md-server`. Rebuild the same way when the extract changes; the phones notice the new version on their next fetch.
+
+Check: with a phone's token, `GET /v1/packs` answers `{version, files, skipped}`; with `MD_PACK_DIR` unset or the folder missing it answers 404 (`x_packs.rs`).
 
 ## 3. Throwaway test copy for P45's tests
 
