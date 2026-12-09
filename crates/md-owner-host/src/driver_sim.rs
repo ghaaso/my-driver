@@ -349,7 +349,8 @@ impl<T: NetTransport, K: SecureKeyStore + Clone> DriverSim<T, K> {
                 }
                 match loc::parked_fix(&actor, self.log_ref(writer)?, &self.keys, times, trip, &trail, stop_start, None).map_err(|e| w(&e))? {
                     Some(bytes) => bytes,
-                    None => return Err(write_err(writer, "the stop has no usable fix, nothing was written")),
+                    // A stop with no usable fix in its first minutes writes nothing (as md-ffi's `write_parked_fix`, which answers false).
+                    None => return Ok(()),
                 }
             }
             "write_instance_answer" => {

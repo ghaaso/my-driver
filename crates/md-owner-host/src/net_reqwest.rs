@@ -106,6 +106,10 @@ fn to_reqwest_method(m: Method) -> reqwest::Method {
 }
 
 fn io_error(e: &reqwest::Error) -> NetTransportError {
+    // The port's `Unavailable` carries no text; `MD_TRANSPORT_DEBUG=1` prints the cause for whoever runs the test vehicle.
+    if std::env::var_os("MD_TRANSPORT_DEBUG").is_some() {
+        eprintln!("md-owner-host transport: {e:?}");
+    }
     if e.is_timeout() || e.is_connect() || e.is_request() || e.is_body() {
         NetTransportError::Unavailable
     } else {

@@ -110,9 +110,10 @@ impl std::fmt::Debug for Restart {
 }
 
 impl Restart {
-    /// The command of section 11.
+    /// The command of section 11, as root: the distro's default user (`builder`) is no sudoer, and `systemctl restart md-server` as
+    /// that user is refused ("Interactive authentication required"), which the plan's text without `-u root` runs into.
     pub fn default_command() -> Self {
-        Self::Command(["wsl", "-d", "mydriver-test", "--", "systemctl", "restart", "md-server"].map(str::to_owned).to_vec())
+        Self::Command(["wsl", "-d", "mydriver-test", "-u", "root", "--", "systemctl", "restart", "md-server"].map(str::to_owned).to_vec())
     }
 }
 
@@ -382,7 +383,9 @@ fn picture(index: usize, which: usize) -> Vec<u8> {
     (0..2048u32).map(|i| u8::try_from((i.wrapping_mul(31).wrapping_add(u32::try_from(index * 7 + which).unwrap_or(0))) % 251).unwrap_or(0)).collect()
 }
 
-fn run_driver(ctx: &RunCtx, index: usize, which: usize, invites: Receiver<String>) -> DriverEnd {
+/// The driver's part: waits for its invite, enrols (and says so on `enrolled`, so the owner issues the next invite: the server keeps
+/// one open invite per household, a second one replaces the first), then plays its day and ticks until the deadline.
+fn run_driver(ctx: &RunCtx, index: usize, which: usize, invites: Receiver<String>, enrolled: Sender<()>) -> DriverEnd {
     let mut end = DriverEnd { sim: None, media: None, played: Vec::new(), errors: Vec::new(), finished: None };
     let who = format!("h{index}-driver{which}");
     let base = ctx.config.data_dir.join(format!("h{index:03}")).join(format!("driver{which}"));
@@ -401,7 +404,9 @@ fn run_driver(ctx: &RunCtx, index: usize, which: usize, invites: Receiver<String
         end.finished = Some(Instant::now());
         return end;
     };
-    if let Err(e) = retry(ctx.deadline, || sim.enrol(&code)) {
+    let enrolled_ok = retry(ctx.deadline, || sim.enrol(&code));
+    let _ = enrolled.send(());
+    if let Err(e) = enrolled_ok {
         end.errors.push(format!("{who}: enrol: {e}"));
         end.sim = Some(sim);
         end.finished = Some(Instant::now());
@@ -457,9 +462,10 @@ fn run_owner(ctx: &RunCtx, state: &mut HouseholdState) {
         }
     };
     let (senders, receivers): (Vec<Sender<String>>, Vec<Receiver<String>>) = (0..2).map(|_| mpsc::channel::<String>()).unzip();
+    let (acks_tx, acks_rx): (Vec<Sender<()>>, Vec<Receiver<()>>) = (0..2).map(|_| mpsc::channel::<()>()).unzip();
     let ends: Vec<DriverEnd> = std::thread::scope(|scope| {
-        let handles: Vec<_> = receivers.into_iter().enumerate().map(|(which, rx)| scope.spawn(move || run_driver(ctx, index, which, rx))).collect();
-        owner_script(ctx, state, &mut owner, &senders);
+        let handles: Vec<_> = receivers.into_iter().zip(acks_tx).enumerate().map(|(which, (rx, ack))| scope.spawn(move || run_driver(ctx, index, which, rx, ack))).collect();
+        owner_script(ctx, state, &mut owner, &senders, &acks_rx);
         // Dropping the senders ends the wait of a driver that never got a code.
         drop(senders);
         handles
@@ -484,7 +490,7 @@ fn run_owner(ctx: &RunCtx, state: &mut HouseholdState) {
     state.owner = Some(owner);
 }
 
-fn owner_script(ctx: &RunCtx, state: &mut HouseholdState, owner: &mut Owner, invites: &[Sender<String>]) {
+fn owner_script(ctx: &RunCtx, state: &mut HouseholdState, owner: &mut Owner, invites: &[Sender<String>], enrolled: &[Receiver<()>]) {
     let who = format!("h{}-owner", state.index);
     if let Err(e) = retry(ctx.deadline, || owner.sign_up()) {
         state.errors.push(format!("{who}: sign-up: {e}"));
@@ -494,11 +500,13 @@ fn owner_script(ctx: &RunCtx, state: &mut HouseholdState, owner: &mut Owner, inv
     if let Err(e) = retry(ctx.deadline, || owner.publish_template(template, "Morning check", &[(1, "Tyres are fine".to_owned()), (1, "Fuel is enough".to_owned())])) {
         state.errors.push(format!("{who}: checklist: {e}"));
     }
-    for tx in invites {
+    for (tx, ack) in invites.iter().zip(enrolled) {
         match retry(ctx.deadline, || owner.invite()) {
             Ok(code) => {
                 state.invites += 1;
                 let _ = tx.send(code);
+                // The next invite replaces this one on the server, so it waits until this driver has used it.
+                let _ = ack.recv_timeout(ctx.deadline.saturating_duration_since(Instant::now()));
             }
             Err(e) => state.errors.push(format!("{who}: invite: {e}")),
         }
@@ -573,6 +581,9 @@ fn flag_step(state: &mut HouseholdState, owner: &mut Owner, confirmed: &mut BTre
 /// The result of the restart thread.
 struct RestartOutcome {
     command: Option<Result<i32, String>>,
+    /// Milliseconds from the start of the run to the start of the restart command, to its end, and to the first answer after it.
+    started_ms: i64,
+    command_done_ms: i64,
     back_after_ms: Option<i64>,
 }
 
@@ -580,9 +591,10 @@ fn restart_thread(ctx: &RunCtx, at: Duration, t0: Instant) -> RestartOutcome {
     let wait = (t0 + at).saturating_duration_since(Instant::now());
     std::thread::sleep(wait);
     if Instant::now() >= ctx.deadline {
-        return RestartOutcome { command: None, back_after_ms: None };
+        return RestartOutcome { command: None, started_ms: 0, command_done_ms: 0, back_after_ms: None };
     }
     ctx.metrics.open_window();
+    let started_ms = ctx.metrics.elapsed_ms();
     let command = match &ctx.config.restart {
         Restart::Command(argv) => match argv.split_first() {
             Some((program, args)) => Command::new(program).args(args).output().map(|o| o.status.code().unwrap_or(-1)).map_err(|e| format!("{program}: {e}")),
@@ -590,6 +602,7 @@ fn restart_thread(ctx: &RunCtx, at: Duration, t0: Instant) -> RestartOutcome {
         },
         Restart::Hook(f) => f().map(|()| 0),
     };
+    let command_done_ms = ctx.metrics.elapsed_ms();
     // Wait for the server: GET /v1/min-version until it answers 200.
     let probe = ReqwestTransport::new(&ctx.config.server);
     let request = NetRequest::new(Method::Get, "/v1/min-version").to_bytes().unwrap_or_default();
@@ -604,7 +617,7 @@ fn restart_thread(ctx: &RunCtx, at: Duration, t0: Instant) -> RestartOutcome {
         std::thread::sleep(Duration::from_millis(500));
     }
     ctx.metrics.close_window();
-    RestartOutcome { command: Some(command), back_after_ms: back }
+    RestartOutcome { command: Some(command), started_ms, command_done_ms, back_after_ms: back }
 }
 
 /// Runs the simulation and returns the report (the caller writes it and picks the exit status).
@@ -652,7 +665,7 @@ pub fn run(config: Config) -> Result<Report, SimError> {
                 })
             })
             .collect();
-        (states, restart.map(|h| h.join().unwrap_or(RestartOutcome { command: Some(Err("the restart thread panicked".to_owned())), back_after_ms: None })))
+        (states, restart.map(|h| h.join().unwrap_or(RestartOutcome { command: Some(Err("the restart thread panicked".to_owned())), started_ms: 0, command_done_ms: 0, back_after_ms: None })))
     });
 
     let evidence = collect(&ctx, &mut states);
@@ -1066,6 +1079,8 @@ fn build_report(ctx: &RunCtx, states: &[HouseholdState], ev: &Evidence, restart:
             "pay_transactions": ev.money.transactions,
             "restart": restart.map(|r| json!({
                 "command_exit": r.command.as_ref().map(|c| match c { Ok(code) => json!(code), Err(why) => json!(why) }),
+                "started_ms": r.started_ms,
+                "command_done_ms": r.command_done_ms,
                 "server_back_after_ms": r.back_after_ms,
             })),
         }),
