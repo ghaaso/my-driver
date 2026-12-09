@@ -10,6 +10,10 @@ md-types.workspace = true
 md-records.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+# md-x-int-drv-money
+md-ledger.workspace = true
+md-rewards.workspace = true
+md-consent.workspace = true
 
 [lints]
 workspace = true
