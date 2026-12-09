@@ -1130,6 +1130,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .route("/v1/households/{household_id}/fuel-stations", get(crate::x_fuel::stations))
         .route("/v1/households/{household_id}/workflow", get(crate::x_workflow::workflow))
         .route("/v1/households/{household_id}/driver-feed", get(crate::x_driver_feed::driver_feed)) // md-x-int-drv-feed
+        .merge(crate::x_traffic::routes()) // md-x-int-srv-traffic
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))
