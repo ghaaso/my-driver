@@ -11,6 +11,13 @@
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- md-x-int-shell-duty:begin permissions -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- A find session the owner opens while the app is closed needs location all the time (FIND-002); the driver is asked once. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- md-x-int-shell-duty:end permissions -->
+
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
@@ -57,5 +64,13 @@
             android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- md-x-int-shell-duty:begin application -->
+        <service
+            android:name=".duty.DutyService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+        <receiver android:name=".duty.DutyEventsReceiver" android:exported="false" />
+        <!-- md-x-int-shell-duty:end application -->
     </application>
 </manifest>
