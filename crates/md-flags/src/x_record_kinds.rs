@@ -44,7 +44,7 @@ pub struct FlagClosed {
 
 const BAD: fn(&'static str) -> CborError = CborError::Invalid;
 
-const KINDS: [FlagKind; 19] = [
+const KINDS: [FlagKind; 20] = [
     FlagKind::ChainBreak,
     FlagKind::ConsistencyProofFailed,
     FlagKind::AttestationFailure,
@@ -64,6 +64,7 @@ const KINDS: [FlagKind; 19] = [
     FlagKind::ShiftCapPassed,
     FlagKind::NoSelfie,
     FlagKind::FuelBundle,
+    FlagKind::Driving,
 ];
 
 const LEVELS: [IntegrityLevel; 4] =

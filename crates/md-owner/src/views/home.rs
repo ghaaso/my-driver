@@ -9,7 +9,7 @@ use md_attendance::hours::Session;
 use md_flags::engine::{FlagKind, Grade, IntegrityLevel};
 use serde_json::{Value, json};
 
-use crate::replica::{FlagEntry, FlagStatus, PAISA_PER_PKR, Replica, flag_page_id, iso_time, local_date};
+use crate::replica::{DecisionKind, DecisionStatus, EmergencyNote, FindPoint, FlagEntry, FlagStatus, PAISA_PER_PKR, Replica, TrafficNotice, flag_page_id, iso_time, local_date};
 
 /// A bilingual text `{en, ur}` (the Urdu is a draft for layout, as in the stand-in).
 fn t(en: &str, ur: &str) -> Value {
@@ -27,6 +27,8 @@ pub fn query(view: &str, params: &Value, replica: &Replica) -> Option<Value> {
         "inbox" => Some(inbox(replica)),
         "flag" => Some(flag(params, replica)),
         "evidence" => Some(evidence(params, replica)),
+        "decision" => Some(decision(params, replica)), // md-x-int-own-home2
+        "find" => Some(find(replica)),                  // md-x-int-own-home2
         _ => None,
     }
 }
@@ -74,6 +76,7 @@ const fn words(kind: FlagKind) -> KindWords {
         FlagKind::ShiftCapPassed => ("shift_cap_passed", "location", "Duty passed the shift cap", "ڈیوٹی شفٹ کی حد سے آگے چلی گئی"),
         FlagKind::NoSelfie => ("no_selfie", "face", "No selfie at duty start", "مطلوبہ سیلفی کے بغیر ڈیوٹی کا دن"),
         FlagKind::FuelBundle => ("fuel_bundle", "fuel", "Bundle of fuel evidence", "ایندھن کے شواہد کا مجموعہ"),
+        FlagKind::Driving => ("speeding_episode", "driving", "Driving event over the flag margin", "ڈرائیونگ کا واقعہ جو حد سے زیادہ ہے"),
     };
     KindWords { id, group, en, ur }
 }
@@ -108,7 +111,8 @@ const fn record_only(kind: FlagKind) -> bool {
 fn tier(f: &FlagEntry) -> &'static str {
     if !f.status.is_open() || record_only(f.kind) {
         "record"
-    } else if f.grade == Grade::Hard {
+    } else if f.grade == Grade::Hard || f.kind == FlagKind::Driving {
+        // WATCH-002: a driving flag (DRIVE-004) is urgent.
         "urgent"
     } else {
         "daily"
@@ -187,7 +191,130 @@ fn lists(r: &Replica) -> [Vec<Value>; 3] {
         };
         out[slot].push(item(r, f));
     }
+    // md-x-int-own-home2: the decisions waiting for the owner are daily; a traffic notice (TRAF-003) is urgent or daily.
+    for d in r.home2.decisions.iter().filter(|d| d.status == DecisionStatus::Pending) {
+        out[1].push(json!({
+            "id": d.id, "kind": d.kind.as_str(), "title": decision_title(d.kind), "time": iso_time(d.at.unix_millis()),
+            "status": "open", "tier": "daily", "go": ["decision", { "id": d.id }],
+        }));
+    }
+    if let Some(e) = recent_emergency(r) {
+        out[0].push(json!({
+            "id": format!("em-{}", e.at_ms), "kind": "emergency", "title": emergency_title(e.kind), "time": iso_time(e.at_ms),
+            "status": "open", "tier": "urgent", "go": ["live", {}],
+        }));
+    }
+    for n in live_traffic(r) {
+        let tier = if n.urgent { "urgent" } else { "daily" };
+        out[if n.urgent { 0 } else { 1 }].push(json!({
+            "id": n.id, "kind": "traffic", "title": t(&n.text_en, &n.text_ur), "time": iso_time(n.at_ms),
+            "status": "open", "tier": tier, "go": ["day", {}],
+        }));
+    }
+    for list in &mut out[..2] {
+        list.sort_by(|a, b| b["time"].as_str().cmp(&a["time"].as_str()));
+    }
     out
+}
+
+/// The traffic notices not yet expired at the replica's clock.
+fn live_traffic(r: &Replica) -> impl Iterator<Item = &TrafficNotice> {
+    r.home2.traffic.iter().filter(|n| n.expires_ms.is_none_or(|e| r.now_ms < e))
+}
+
+fn decision_title(kind: DecisionKind) -> Value {
+    match kind {
+        DecisionKind::Profile => t("Check the driver's profile", "ڈرائیور کی پروفائل دیکھیں"),
+        DecisionKind::Phone => t("Approve a new phone for the driver?", "ڈرائیور کے نئے فون کی منظوری؟"),
+    }
+}
+
+// ---- decision and find (md-x-int-own-home2) ---------------------------------------------------------------------------------
+
+fn act(outcome: &str, en: &str, ur: &str, kind: &str) -> Value {
+    json!({ "outcome": outcome, "label": t(en, ur), "kind": kind })
+}
+
+/// What one decision shows. A decision that is not there, or no longer waits, is `resolved` with no acts.
+fn decision(params: &Value, r: &Replica) -> Value {
+    let wanted = ["id", "decisionId"].iter().find_map(|k| params.get(*k).and_then(Value::as_str));
+    let found = match wanted {
+        Some(id) => r.home2.decisions.iter().find(|d| d.id == id),
+        None => r.home2.decisions.iter().find(|d| d.status == DecisionStatus::Pending),
+    };
+    let Some(d) = found else {
+        return json!({
+            "id": wanted, "type": null, "title": t("Nothing waiting here", "یہاں کچھ منتظر نہیں"), "who": null, "time": null,
+            "evidence": [], "acts": [], "resolved": true,
+        });
+    };
+    let pending = d.status == DecisionStatus::Pending;
+    let evidence = match d.kind {
+        DecisionKind::Profile => vec![json!({ "label": t("Terms", "شرائط"), "value": "accepted by the driver" })],
+        DecisionKind::Phone => vec![
+            json!({ "label": t("Asked at", "وقت"), "value": iso_time(d.at.unix_millis()) }),
+            json!({ "label": t("Chain mark", "چین کا نشان"), "value": "new-device chain" }),
+        ],
+    };
+    let acts = match (pending, d.kind) {
+        (false, _) => Vec::new(),
+        (true, DecisionKind::Profile) => vec![act("accept", "Accept", "قبول", "primary"), act("decline", "Decline", "مسترد", "secondary")],
+        (true, DecisionKind::Phone) => vec![act("approve", "Approve", "منظور", "primary"), act("decline", "Decline", "مسترد", "secondary")],
+    };
+    json!({
+        "id": d.id, "type": d.kind.as_str(), "title": decision_title(d.kind), "who": null, "time": iso_time(d.at.unix_millis()),
+        "evidence": evidence, "acts": acts, "resolved": !pending,
+    })
+}
+
+/// FIND-001: an open session shows the driver's last relayed position as a distance range and a bearing from the owner's own;
+/// without a fix of either it is `noFix`; after 15 minutes, or once the driver's phone wrote its record, it is `ended`.
+fn find(r: &Replica) -> Value {
+    let (whatsapp, phone) = (false, Value::Null);
+    let Some(f) = r.home2.find else {
+        return json!({
+            "mode": "noFix", "bearingDeg": null, "distanceMin": null, "distanceMax": null, "ownAccM": null, "driverAccM": null,
+            "secondsLeft": 0, "parked": null, "whatsapp": whatsapp, "phone": phone,
+        });
+    };
+    let left = (FIND_MAX_MS - (r.now_ms - f.started_ms)).max(0) / 1000;
+    let ended = left == 0 || r.home2.find_closed.contains(&f.session);
+    let (bearing, min, max) = match (f.driver, f.own) {
+        (Some(d), Some(o)) => {
+            let (dist, bearing) = distance_and_bearing(o, d);
+            let slack = f64::from(d.accuracy_m) + f64::from(o.accuracy_m);
+            (json!(bearing.round()), json!((dist - slack).max(0.0).round()), json!((dist + slack).round()))
+        }
+        _ => (Value::Null, Value::Null, Value::Null),
+    };
+    let mode = match (ended, f.driver, f.own) {
+        (true, ..) => "ended",
+        (_, None, _) | (_, _, None) => "noFix",
+        (_, Some(d), _) if d.accuracy_m > FIND_LOW_ACCURACY_M => "lowAccuracy",
+        (_, Some(_), Some(_)) if max.as_f64().is_some_and(|m| m <= FIND_CLOSE_M) => "close",
+        _ => "live",
+    };
+    json!({
+        "mode": mode, "bearingDeg": bearing, "distanceMin": min, "distanceMax": max,
+        "ownAccM": f.own.map(|p| p.accuracy_m), "driverAccM": f.driver.map(|p| p.accuracy_m),
+        "secondsLeft": if ended { 0 } else { left }, "parked": null, "whatsapp": whatsapp, "phone": phone,
+    })
+}
+
+/// A find session lasts 15 minutes (FIND-002).
+const FIND_MAX_MS: i64 = 15 * 60_000;
+/// A driver fix worse than this is shown as low accuracy.
+const FIND_LOW_ACCURACY_M: u32 = 100;
+/// The farthest end of the range at which the page says "close".
+const FIND_CLOSE_M: f64 = 60.0;
+
+/// Metres and the compass bearing (degrees from north) from `from` to `to`, on a flat patch (a find is a few hundred metres).
+fn distance_and_bearing(from: FindPoint, to: FindPoint) -> (f64, f64) {
+    let (lat1, lat2) = (f64::from(from.lat_e7) / 1e7, f64::from(to.lat_e7) / 1e7);
+    let north = (lat2 - lat1) * 111_320.0;
+    let east = (f64::from(to.lon_e7) - f64::from(from.lon_e7)) / 1e7 * 111_320.0 * ((lat1 + lat2) / 2.0).to_radians().cos();
+    let bearing = east.atan2(north).to_degrees().rem_euclid(360.0);
+    (north.hypot(east), bearing)
 }
 
 fn inbox(r: &Replica) -> Value {
@@ -399,11 +526,45 @@ fn home(r: &Replica) -> Value {
         "mode": if day_mode { "day" } else { "setup" },
         "today": today(r),
         "needs": { "urgent": open(&urgent), "daily": open(&daily), "record": open(&record), "top": top },
-        "emergency": null,
+        "emergency": recent_emergency(r).map(emergency_object),
         "driver": { "name": null, "joined": joined, "whatsapp": false, "phone": null },
         "money": { "waiting": 0, "worst": "none", "payday": null },
         "setup": setup(r),
         "offline": false,
         "stage": if day_mode { "live" } else { "setup" },
+    })
+}
+
+// ---- the driver's emergency (WATCH-009, md-x-int-own-home2) ------------------------------------------------------------------
+
+/// An emergency counts for 24 hours; there is no way to close one, it is "not a flag".
+const EMERGENCY_WINDOW_MS: i64 = 24 * 60 * 60_000;
+
+fn recent_emergency(r: &Replica) -> Option<&EmergencyNote> {
+    r.home2.emergencies.iter().filter(|e| r.now_ms - e.at_ms <= EMERGENCY_WINDOW_MS).max_by_key(|e| e.at_ms)
+}
+
+const fn emergency_kind(code: u8) -> &'static str {
+    match code {
+        0 => "accident",
+        1 => "breakdown",
+        _ => "other",
+    }
+}
+
+fn emergency_title(code: u8) -> Value {
+    match code {
+        0 => t("The driver reports an accident", "ڈرائیور نے حادثے کی اطلاع دی"),
+        1 => t("The driver reports a breakdown", "ڈرائیور نے خرابی کی اطلاع دی"),
+        _ => t("The driver reports an emergency", "ڈرائیور نے ہنگامی صورتحال کی اطلاع دی"),
+    }
+}
+
+fn emergency_object(e: &EmergencyNote) -> Value {
+    json!({
+        "kind": emergency_kind(e.kind),
+        "time": iso_time(e.at_ms),
+        "place": format!("{:.5}, {:.5}", f64::from(e.lat_e7) / 1e7, f64::from(e.lon_e7) / 1e7),
+        "phone": null,
     })
 }

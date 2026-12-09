@@ -41,6 +41,7 @@ pub fn handle(cmd: &str, args: &Value, replica: &Replica, ctx: &mut CommandCtx) 
         "cancel_errand" => cancel_errand(args, replica, ctx),
         "save_checklist" => save_checklist(args, ctx),
         "save_shift" => save_shift(args, ctx),
+        "correct_day" => correct_day(args, replica, ctx), // md-x-int-own-home2
         _ => return None,
     };
     Some(outcome.unwrap_or_else(|refusal| CmdResult::refused(&refusal.to_string())))
@@ -223,4 +224,49 @@ fn save_shift(args: &Value, ctx: &mut CommandCtx) -> Result<CmdResult, Refusal> 
     }));
     let effects = ["hh-places", "edit-shift", "household", "setup", "home", "setup-all"];
     Ok(CmdResult::ok(effects.iter().map(|e| (*e).to_owned()).collect()).with_id("sh-1"))
+}
+
+// ---- md-x-int-own-home2: correct_day (WF-04) ----
+
+/// The owner corrects one day: `date` (`YYYY-MM-DD`), a `reason`, and the start and/or end of the duty as `HH:MM` (what the page
+/// leaves out is what the day already shows). The driver's own punches stay; the correction names them.
+fn correct_day(args: &Value, replica: &Replica, ctx: &mut CommandCtx) -> Result<CmdResult, Refusal> {
+    only_fields(args, &["date", "reason", "start", "end"])?;
+    let date_text = text_field(required(args, "date")?, "date")?;
+    let date: Date = date_text.parse().map_err(|_| Refusal::Bad("date"))?;
+    let reason = text_field(required(args, "reason")?, "reason")?;
+    let day_ms = crate::replica::midnight_ms(date).ok_or(Refusal::Bad("date"))?;
+    let on_day: Vec<&md_attendance::hours::Session> = replica.sessions.iter().filter(|s| crate::replica::local_date(s.start.unix_millis()) == Some(date)).collect();
+    let at = |key: &'static str, shown: Option<i64>| -> Result<i64, Refusal> {
+        match optional(args, key) {
+            Some(v) => Ok(day_ms + i64::from(clock_minutes(v, key)?) * 60_000),
+            None => shown.ok_or(Refusal::Missing(key)),
+        }
+    };
+    let start_ms = at("start", on_day.iter().map(|s| s.start.unix_millis()).min())?;
+    let mut end_ms = at("end", on_day.iter().filter_map(|s| s.end).map(|e| e.unix_millis()).max())?;
+    if end_ms <= start_ms && optional(args, "end").is_some() {
+        end_ms += 86_400_000; // an end before the start crosses midnight
+    }
+    let supersedes: Vec<Value> = replica
+        .home2
+        .punches
+        .iter()
+        .filter(|p| crate::replica::local_date(p.at.unix_millis()) == Some(date))
+        .map(|p| json!({ "device": format!("{:032x}", p.id.device().as_u128()), "seq": p.id.seq().get() }))
+        .collect();
+    // The record kind checks the span and the reason again; a refusal here is the same refusal sooner.
+    md_flags::x_owner_home::DayCorrected::new(
+        md_types::time::Timestamp::from_unix_millis(day_ms),
+        md_types::time::Timestamp::from_unix_millis(start_ms),
+        md_types::time::Timestamp::from_unix_millis(end_ms),
+        Vec::new(),
+        reason,
+        md_types::time::Timestamp::from_unix_millis(ctx.now_ms),
+    )
+    .map_err(|_| Refusal::Bad("end"))?;
+    ctx.writes.push(json!({
+        "write": "day_corrected", "dayMs": day_ms, "startMs": start_ms, "endMs": end_ms, "supersedes": supersedes, "reason": reason, "atMs": ctx.now_ms,
+    }));
+    Ok(CmdResult::ok(vec!["day".to_owned(), "month".to_owned(), "home".to_owned()]).with_id(date_text))
 }

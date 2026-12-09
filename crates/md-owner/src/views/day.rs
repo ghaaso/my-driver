@@ -34,6 +34,9 @@ pub fn query(view: &str, params: &Value, replica: &Replica) -> Option<Value> {
         "trip" => Some(trip_view(replica, params)),
         "checklist-run" => Some(checklist_run_view(replica, params)),
         "errand" => Some(errand_view(replica, params)),
+        "live" => Some(live_view(replica)),             // md-x-int-own-home2
+        "driving" => Some(driving_view(replica)),       // md-x-int-own-home2
+        "face-checks" => Some(face_checks_view(replica)), // md-x-int-own-home2
         _ => None,
     }
 }
@@ -222,6 +225,12 @@ fn day_view(replica: &Replica, params: &Value) -> Value {
             let go = json!(["checklist-run", { "id": event_id_hex(id) }]);
             events.push(event(&zone, at, "checklist", text("Checklist", "چیک لسٹ"), sub, mark, Some(go)));
         }
+    }
+    // md-x-int-own-home2: the owner's corrections of this day (WF-04), beside the originals.
+    for c in replica.home2.day_corrections.iter().filter(|c| local_date(&zone, c.day_start()) == Some(date)) {
+        let (from, to) = (iso(&zone, c.start()).unwrap_or_default(), iso(&zone, c.end()).unwrap_or_default());
+        let sub = format!("Correction by owner: {} (original stays). {}", c.reason(), if from.is_empty() || to.is_empty() { String::new() } else { format!("{} to {}", &from[11..16], &to[11..16]) });
+        events.push(event(&zone, c.at(), "correction", text("Day corrected", "دن درست کیا گیا"), &sub, "info", None));
     }
     events.sort_by_key(|(at, _)| *at);
     let count = events.len();
@@ -436,4 +445,77 @@ fn errand_view(replica: &Replica, params: &Value) -> Value {
         "canCancel": can_cancel(state),
         "list": [],
     })
+}
+
+// ---- live, driving, face-checks (md-x-int-own-home2) ----
+
+const DAY_MS: i64 = 86_400_000;
+
+/// MOV-001: the driver's newest position and how old it is; `onDuty` is true while a duty is open.
+fn live_view(replica: &Replica) -> Value {
+    let on_duty = replica.sessions.iter().any(|s| s.end.is_none());
+    let Some(fix) = replica.home2.last_fix else {
+        return json!({ "onDuty": on_duty, "point": null, "accM": null, "ageSec": null, "place": null });
+    };
+    json!({
+        "onDuty": on_duty,
+        "point": { "lat": f64::from(fix.lat_e7) / 1e7, "lng": f64::from(fix.lon_e7) / 1e7 },
+        "accM": fix.accuracy_m,
+        "ageSec": ((replica.now_ms - fix.at_ms) / 1000).max(0),
+        "place": null,
+    })
+}
+
+/// DRIVE-003, the part the records give: harsh events of the last 7 days against the driver's average of the 4 weeks before. The
+/// score and the speed metrics need records that are not written yet, so they stay `null`.
+fn driving_view(replica: &Replica) -> Value {
+    if replica.driver.is_none() {
+        return json!({ "week": null, "score": null, "prevScores": [], "metrics": [], "biggest": null });
+    }
+    let (now, week) = (replica.now_ms, 7 * DAY_MS);
+    let count = |kind: u8, from: i64, to: i64| replica.home2.harsh.iter().filter(|h| h.kind == kind && h.at_ms > from && h.at_ms <= to).count();
+    let metric = |key: &str, en: &str, ur: &str, kind: Option<u8>| {
+        let (value, avg) = match kind {
+            Some(k) => (json!(count(k, now - week, now)), json!(count(k, now - 5 * week, now - week) as f64 / 4.0)),
+            None => (Value::Null, Value::Null),
+        };
+        json!({ "key": key, "label": text(en, ur), "value": value, "avg4w": avg, "unit": if kind.is_some() { "per week" } else { "" } })
+    };
+    let metrics = vec![
+        metric("harshBraking", "Harsh braking", "اچانک بریک", Some(1)),
+        metric("harshAcceleration", "Harsh acceleration", "اچانک رفتار", Some(0)),
+        metric("harshCornering", "Harsh cornering", "تیز موڑ", Some(2)),
+        metric("speedingEpisodes", "Speeding episodes", "تیز رفتاری", None),
+        metric("topSpeed", "Top speed", "زیادہ سے زیادہ رفتار", None),
+        metric("overMargin", "Time over the margin", "حد سے اوپر وقت", None),
+        metric("nightDriving", "Night driving", "رات کی ڈرائیونگ", None),
+        metric("idling", "Idling", "انجن چلتا چھوڑنا", None),
+        metric("avgSpeed", "Average speed", "اوسط رفتار", None),
+    ];
+    let biggest = metrics
+        .iter()
+        .filter_map(|m| Some((m["key"].as_str()?, m["value"].as_u64().filter(|v| *v > 0)?)))
+        .max_by_key(|(_, v)| *v)
+        .map(|(k, _)| k);
+    let from = iso(&TimeZone::UTC, Timestamp::from_unix_millis(now - week)).map(|s| s[..10].to_owned());
+    let to = iso(&TimeZone::UTC, Timestamp::from_unix_millis(now)).map(|s| s[..10].to_owned());
+    json!({ "week": from.zip(to).map(|(a, b)| format!("{a} to {b}")), "score": null, "prevScores": [], "metrics": metrics, "biggest": biggest })
+}
+
+/// FACE-11: the driver's face-check results, newest first. With no result the state is `null`, never a guess.
+fn face_checks_view(replica: &Replica) -> Value {
+    let zone = zone(replica);
+    let mut checks = replica.home2.face_checks.clone();
+    checks.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let today = local_date(&zone, Timestamp::from_unix_millis(replica.now_ms));
+    let list: Vec<Value> = checks
+        .iter()
+        .take(14)
+        .filter_map(|(at, state)| {
+            let stamp = iso(&zone, Timestamp::from_unix_millis(*at))?;
+            Some(json!({ "date": &stamp[..10], "time": &stamp[11..16], "state": state }))
+        })
+        .collect();
+    let latest_today = checks.first().filter(|(at, _)| local_date(&zone, Timestamp::from_unix_millis(*at)) == today).map(|(_, s)| *s);
+    json!({ "today": { "state": latest_today }, "list": list, "gaps14": null })
 }
