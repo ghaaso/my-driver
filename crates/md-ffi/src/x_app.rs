@@ -52,7 +52,6 @@ const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const UNKNOWN_VIEW: &str = r#"{"error":"unknown_view"}"#;
 const BAD_PARAMS: &str = r#"{"error":"bad_params"}"#;
 const FAULT_VIEW: &str = r#"{"error":"fault"}"#;
-const NOT_BUILT_VIEW: &str = r#"{"notBuilt":true}"#;
 const FAULT_COMMAND: &str = r#"{"ok":false,"error":"fault","effects":[]}"#;
 const FAULT_SYNC: &str = r#"{"ok":false,"error":"fault"}"#;
 
@@ -432,11 +431,179 @@ impl OwnerApp {
 
 // ---- the driver -------------------------------------------------------------------------------------------------------------
 
-/// The driver's phone. The driver's screens are not designed yet: every view answers `notBuilt` and every command `not_built`;
-/// enrolment and the upload of the driver's own records work.
+// md-x-int-drv-ffi: everything from here to the end of the file is the DriverApp block.
+use md_driver::{DriverReplica, Feeds};
+
+use crate::x_driver_cycle::{self, FeedCache};
+
+/// The longest file (an export of the driver's own records) the phone saves for a command.
+const MAX_EXPORT_BYTES: usize = 4 * 1024 * 1024;
+const MAX_EXPORT_NAME: usize = 128;
+const JOIN_EFFECTS: [&str; 3] = ["shell", "join", "profile"];
+
+/// The driver's read model from the phone's own chain and the feeds the last sync read.
+fn build_driver_replica(device: &Dev, feeds: &Feeds, at_ms: i64) -> Result<DriverReplica, String> {
+    let me = device.device_id().map_err(|e| e.to_string())?;
+    let household = device.household().ok_or("this device is not enrolled")?;
+    let own = device.records_of(me).map_err(|e| e.to_string())?;
+    DriverReplica::from_feeds(me, household, &own, feeds, Timestamp::from_unix_millis(at_ms)).map_err(|e| e.to_string())
+}
+
+/// Why the page's `join` failed, as the codes the pairing page knows: a code that is not 8 digits (or a QR text) is `wrong_code`,
+/// any refusal of the server is `code_dead` (the server answers expired, used, replaced, locked and wrong the same on purpose).
+fn join_failure(e: &ClientError) -> Value {
+    let error = match e {
+        ClientError::Transport(_) => "offline",
+        ClientError::Refused(_) => "wrong_code",
+        ClientError::Status(_) => "code_dead",
+        _ => "failed",
+    };
+    refused(error)
+}
+
+/// The driver's phone: pairing, the read model and the commands of md-driver. Its own records are signed on the phone and kept in
+/// `records.db` until a round with the server sends them; the server's answers (pay book, workflow, notices, the driver feed) are
+/// read in the same round and the read model is rebuilt from them and the own records.
+///
+/// Threads. Three locks, always taken in this order and never the other way round: `device` (the network, the folder, `records.db`;
+/// held for a whole sync), then `feeds` (what the last sync read), then `replica` (a pointer to the current read model, held only to
+/// clone or swap it). A `query` takes `replica` alone, so a screen is never blocked by a sync that is waiting for the network.
 #[derive(uniffi::Object)]
 pub struct DriverApp {
     device: Mutex<Dev>,
+    feeds: Mutex<FeedCache>,
+    replica: Mutex<Arc<DriverReplica>>,
+    keys: Arc<dyn SecureKeyStoreFfi>,
+    /// Where the files a command makes (the export of the driver's own records) are saved.
+    exports: PathBuf,
+}
+
+impl DriverApp {
+    fn snapshot(&self) -> Arc<DriverReplica> {
+        lock(&self.replica).clone()
+    }
+
+    fn publish(&self, replica: DriverReplica) {
+        *lock(&self.replica) = Arc::new(replica);
+    }
+
+    /// Rebuilds the read model from the folder and the last feeds (the caller holds the device lock); the old one stays when it
+    /// cannot be built.
+    fn refresh(&self, device: &Dev) {
+        let feeds = lock(&self.feeds);
+        if let Ok(replica) = build_driver_replica(device, &feeds.feeds, now_ms()) {
+            self.publish(replica);
+        }
+    }
+
+    fn query_inner(&self, view_id: &str, params_json: &str) -> String {
+        if view_id.len() > MAX_VIEW_ID_BYTES {
+            return UNKNOWN_VIEW.to_owned();
+        }
+        let params = if params_json.trim().is_empty() {
+            json!({})
+        } else {
+            match parse_json(params_json) {
+                Some(p) => p,
+                None => return BAD_PARAMS.to_owned(),
+            }
+        };
+        let replica = self.snapshot();
+        md_driver::query(view_id, &params, &replica).map_or_else(|| UNKNOWN_VIEW.to_owned(), |v| v.to_string())
+    }
+
+    /// `join {code, invite?}`: enrols this phone with the typed 8-digit code (or the text of the owner's QR code); the server finds
+    /// the household. A phone that is already enrolled answers ok, so a page that asks twice moves on.
+    fn join_command(&self, command: &Value) -> Value {
+        let text = ["invite", "code"].iter().find_map(|key| command.get(*key).and_then(Value::as_str).filter(|t| !t.trim().is_empty()));
+        let Some(code) = text else { return refused("wrong_code") };
+        let mut device = lock(&self.device);
+        if device.household().is_none() {
+            if let Err(e) = device.enrol_driver(code) {
+                return join_failure(&e);
+            }
+            self.refresh(&device);
+        }
+        json!({ "ok": true, "effects": JOIN_EFFECTS })
+    }
+
+    /// Saves the file of an `export_file` write under the data folder's `exports`; only the last part of the name is used, and only
+    /// letters, digits and `. - _` are allowed in it.
+    fn save_export(&self, write: &Value) -> Result<(), String> {
+        let name = write.get("path").and_then(Value::as_str).and_then(|p| p.rsplit(['/', '\\']).next()).unwrap_or_default();
+        let plain = name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
+        if name.is_empty() || name.len() > MAX_EXPORT_NAME || name.starts_with('.') || !plain {
+            return Err("the export has no usable file name".to_owned());
+        }
+        let content = write.get("content").and_then(Value::as_str).ok_or("the export has no content")?;
+        if content.len() > MAX_EXPORT_BYTES {
+            return Err("the export is too large".to_owned());
+        }
+        std::fs::create_dir_all(&self.exports).map_err(|e| e.to_string())?;
+        std::fs::write(self.exports.join(name), content).map_err(|e| e.to_string())
+    }
+
+    /// The command runs on the read model; the record writes it left are signed on the phone (the driver cycle) and the read
+    /// model is rebuilt. They are sent at once when the network is there; when it is not the answer says `queued` and the next
+    /// sync sends them.
+    fn handle_inner(&self, command_json: &str) -> String {
+        let Some(command) = parse_json(command_json) else { return refused("bad_command").to_string() };
+        let Some(name) = md_driver::command_name(&command) else { return refused("bad_command").to_string() };
+        if name == "join" {
+            return self.join_command(&command).to_string();
+        }
+        let mut ctx = md_driver::CommandCtx { now_ms: now_ms(), writes: Vec::new() };
+        let mut answer = md_driver::handle(name, &command, &self.snapshot(), &mut ctx).unwrap_or_else(md_driver::CmdResult::not_built);
+        if !answer.ok || ctx.writes.is_empty() {
+            return answer.to_json().to_string();
+        }
+        let (files, records): (Vec<Value>, Vec<Value>) = std::mem::take(&mut ctx.writes).into_iter().partition(|w| w.get("kind").and_then(Value::as_str) == Some("export_file"));
+        for file in &files {
+            if let Err(why) = self.save_export(file) {
+                return json!({ "ok": false, "error": "write_failed", "detail": cap(why), "effects": [] }).to_string();
+            }
+        }
+        if records.is_empty() {
+            return answer.to_json().to_string();
+        }
+        ctx.writes = records;
+        let mut device = lock(&self.device);
+        let keys = SecureKeyStoreBridge::new(self.keys.clone());
+        let outcome = {
+            let feeds = lock(&self.feeds);
+            x_driver_cycle::after_handle(&mut Link(&mut device), &keys, &|log, id| register_owner_key(&keys, log, id), &feeds.feeds, &ctx)
+        };
+        self.refresh(&device);
+        match outcome {
+            Err(e) => cycle_failure(&e).to_string(),
+            Ok(_) => {
+                if device.upload().is_err() {
+                    answer = answer.with_queued();
+                }
+                answer.to_json().to_string()
+            }
+        }
+    }
+
+    /// One round: upload the own records the server does not have, read the projections a driver reads, rebuild the read model.
+    fn sync_inner(&self) -> Value {
+        let mut device = lock(&self.device);
+        let Some(household) = device.household() else { return json!({ "ok": false, "error": "auth_needed" }) };
+        let uploaded = match device.upload() {
+            Ok(n) => n,
+            Err(e) => return failure(&e),
+        };
+        let mut feeds = lock(&self.feeds);
+        let pulled = match x_driver_cycle::read_feeds(&mut |path: &str| device.get_json(path), household, &mut feeds) {
+            Ok(n) => n,
+            Err(e) => return failure(&e),
+        };
+        match build_driver_replica(&device, &feeds.feeds, now_ms()) {
+            Ok(replica) => self.publish(replica),
+            Err(why) => return json!({ "ok": false, "error": "failed", "detail": cap(why) }),
+        }
+        json!({ "ok": true, "uploaded": uploaded, "pulled": pulled, "notices": feeds.feeds.outbox.len() })
+    }
 }
 
 #[uniffi::export]
@@ -444,7 +611,13 @@ impl DriverApp {
     /// Opens (or starts) the driver's device folder. A folder that holds an owner's device is refused.
     #[uniffi::constructor]
     pub fn new(net: Arc<dyn NetTransportFfi>, keys: Arc<dyn SecureKeyStoreFfi>, data_dir: String) -> Result<Arc<Self>, FfiError> {
-        guard(|| Ok(Arc::new(Self { device: Mutex::new(open_device(net, keys, &data_dir, Role::Driver)?) })))
+        guard(|| {
+            let device = open_device(net, keys.clone(), &data_dir, Role::Driver)?;
+            let feeds = FeedCache::default();
+            let replica = if device.household().is_some() { build_driver_replica(&device, &feeds.feeds, now_ms()).unwrap_or_default() } else { DriverReplica::default() };
+            let exports = folder_of(&data_dir)?.join("exports");
+            Ok(Arc::new(Self { device: Mutex::new(device), feeds: Mutex::new(feeds), replica: Mutex::new(Arc::new(replica)), keys, exports }))
+        })
     }
 
     /// Enrols this phone with the owner's invite code; returns the household's id (32 hex digits).
@@ -452,43 +625,27 @@ impl DriverApp {
         guard(|| {
             let mut device = lock(&self.device);
             device.enrol_driver(&code).map_err(core_err)?;
+            self.refresh(&device);
             let household = device.household().ok_or_else(|| bad("the server did not enrol this phone"))?;
             Ok(household_hex(household))
         })
     }
 
-    /// K1 for the driver: nothing is built yet.
+    /// K1 for the driver: the view `view_id` as JSON (md-driver's views); `{"notBuilt":true}` before the phone is enrolled,
+    /// `{"error":"unknown_view"}` for an id the pages do not have, `{"error":"bad_params"}` for parameters that are not a JSON value.
     pub fn query(&self, view_id: String, params_json: String) -> String {
-        contain(FAULT_VIEW, || {
-            if view_id.len() > MAX_VIEW_ID_BYTES || !md_owner::VIEW_IDS.contains(&view_id.as_str()) {
-                UNKNOWN_VIEW.to_owned()
-            } else if !params_json.trim().is_empty() && parse_json(&params_json).is_none() {
-                BAD_PARAMS.to_owned()
-            } else {
-                NOT_BUILT_VIEW.to_owned()
-            }
-        })
+        contain(FAULT_VIEW, || self.query_inner(&view_id, &params_json))
     }
 
-    /// K2 for the driver: nothing is built yet.
+    /// K2 for the driver: the answer of one command as JSON (`{"ok":bool,"error"?,"effects":[..],"id"?,"queued"?}`). `join` enrols
+    /// the phone with the typed code; a name no page sends answers `not_built`.
     pub fn handle(&self, command_json: String) -> String {
-        contain(FAULT_COMMAND, || match parse_json(&command_json).as_ref().and_then(md_owner::command_name) {
-            Some(_) => CmdResult::not_built().to_json().to_string(),
-            None => refused("bad_command").to_string(),
-        })
+        contain(FAULT_COMMAND, || self.handle_inner(&command_json))
     }
 
-    /// K3 for the driver: uploads the own records the server does not have.
+    /// K3 for the driver: uploads the own records the server does not have, reads the pay book, the workflow records, the notices and
+    /// the driver feed, and rebuilds the read model. `{"ok":true,"uploaded":n,"pulled":n,"notices":n}` or `{"ok":false,"error":code}`.
     pub fn sync(&self) -> String {
-        contain(FAULT_SYNC, || {
-            let mut device = lock(&self.device);
-            if device.household().is_none() {
-                return json!({ "ok": false, "error": "auth_needed" }).to_string();
-            }
-            match device.upload() {
-                Ok(uploaded) => json!({ "ok": true, "uploaded": uploaded, "pulled": 0, "notices": 0 }).to_string(),
-                Err(e) => failure(&e).to_string(),
-            }
-        })
+        contain(FAULT_SYNC, || self.sync_inner().to_string())
     }
 }

@@ -32,7 +32,16 @@ use crate::routes::{Api, Caller};
 
 /// Owner-written kinds served to the driver: the reward entry (reward approved) and the goal proposal, both of the Rewards block.
 /// A new owner-to-driver kind that is not in the Notify block adds its tag here.
-const ADDRESSED: [Tag; 2] = [Tag::new(TagOwner::Rewards, 0), Tag::new(TagOwner::Rewards, 2)];
+/// md-x-int-drv-ffi added four owner kinds the driver's phone reads: TermsAccepted (100, profile accepted), NewDeviceApproval (101),
+/// Correction (10) and DayCorrected (704).
+const ADDRESSED: [Tag; 6] = [
+    Tag::new(TagOwner::Rewards, 0),
+    Tag::new(TagOwner::Rewards, 2),
+    Tag::new(TagOwner::Identity, 0),
+    Tag::new(TagOwner::Identity, 1),
+    Tag::new(TagOwner::Records, 10),
+    Tag::new(TagOwner::Flags, 4),
+];
 
 /// Most pages of the log one call looks at.
 const MAX_PAGES: usize = 16;

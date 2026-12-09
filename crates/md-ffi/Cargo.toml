@@ -28,12 +28,24 @@ md-location.workspace = true
 md-sensing.workspace = true
 md-client.workspace = true
 md-owner.workspace = true
+md-driver.workspace = true
 p256.workspace = true
 serde_json.workspace = true
 base64.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 uniffi = { workspace = true, features = ["macro-scaffolding"] }
+
+# md-x-int-drv-ffi: the test of DriverApp runs md-server's own router in process (workspace crates and the libraries they use)
+[dev-dependencies]
+md-server.workspace = true
+md-relay.workspace = true
+md-identity.workspace = true
+md-workflow.workspace = true
+md-attendance.workspace = true
+axum.workspace = true
+tower.workspace = true
+tokio.workspace = true
 
 # unsafe is allowed here (one crate-level statement); workspace lints cannot be overridden per key.
 [lints.rust]

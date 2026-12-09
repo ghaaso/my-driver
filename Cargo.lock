@@ -1645,19 +1645,28 @@ dependencies = [
 name = "md-ffi"
 version = "0.0.0"
 dependencies = [
+ "axum",
  "base64 0.23.1",
+ "md-attendance",
  "md-client",
  "md-core",
+ "md-driver",
  "md-fuel",
+ "md-identity",
  "md-location",
  "md-owner",
  "md-records",
+ "md-relay",
  "md-sensing",
+ "md-server",
  "md-types",
+ "md-workflow",
  "p256",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
+ "tower",
  "uniffi",
 ]
 
