@@ -397,9 +397,9 @@ async fn server_signin_inv_006() {
     let h = owner.tokens.household_id.clone();
     let first = make_invite(&b, &owner).await;
     let second = make_invite(&b, &owner).await;
-    assert_eq!(first.code.len(), 10);
+    assert_eq!(first.code.len(), 8);
     assert_ne!(first.code, second.code);
-    assert!(first.code.bytes().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()));
+    assert!(first.code.bytes().all(|c| c.is_ascii_digit()));
     // A new invite replaces the old one: only the newest QR redeems.
     assert_eq!(enrol_driver_with(&b, DeviceId::from_u128(fresh()), &random_key(), &first.qr_payload).await.0, StatusCode::FORBIDDEN);
     let (device, key) = (DeviceId::from_u128(fresh()), random_key());
