@@ -128,6 +128,13 @@ impl Drop for Served {
     }
 }
 
+/// The tests that build a server over PostgreSQL take this first: they migrate the same database, one at a time.
+static PG_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn pg_lock() -> std::sync::MutexGuard<'static, ()> {
+    PG_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn pg_url() -> String {
     std::env::var("MD_PG_URL").expect("MD_PG_URL is set when the ignored tests are run")
 }
@@ -176,7 +183,6 @@ fn serve_build_server(archive_url: String) -> Served {
             ("MD_ARCHIVE_URL", archive_url),
             ("MD_ARCHIVE_KEY_FILE", key("archive")),
             ("MD_LISTEN_ADDR", "127.0.0.1:0".to_owned()),
-            ("MD_METRICS_ADDR", "127.0.0.1:0".to_owned()),
         ]);
         let config = md_server::routes::app::ServerConfig::from_lookup(&|k| vars.get(k).cloned()).expect("config");
         let server = md_server::routes::app::build_server(config).await.expect("the server builds over the test database");
@@ -373,6 +379,7 @@ impl SendEnvelope for ReqwestTransport {
 #[test]
 #[ignore = "needs MD_PG_URL (PostgreSQL; build_server signs in through it): run with MD_PG_URL set and -- --include-ignored"]
 fn int_host_003_loadsim_against_build_server_passes_isolation_and_money() {
+    let _pg = pg_lock();
     let tmp = Tmp::new("003");
     let storage = serve_storage(tmp.path("objects"));
     let server = serve_build_server(storage.url());
@@ -475,6 +482,7 @@ fn int_host_004_a_planted_cross_household_read_makes_the_isolation_line_fail() {
 #[test]
 #[ignore = "needs MD_PG_URL (PostgreSQL; build_server signs in through it): run with MD_PG_URL set and -- --include-ignored"]
 fn int_host_005_device_with_reqwest_and_file_key_store_against_build_server() {
+    let _pg = pg_lock();
     let tmp = Tmp::new("005");
     let storage = serve_storage(tmp.path("objects"));
     let server = serve_build_server(storage.url());
@@ -672,6 +680,7 @@ fn int_host_006_media_upload_through_md_server_into_md_storage_returns_the_same_
 #[test]
 #[ignore = "needs MD_PG_URL (PostgreSQL; build_server signs in through it): run with MD_PG_URL set and -- --include-ignored"]
 fn int_host_006b_media_through_build_server_with_a_running_md_storage() {
+    let _pg = pg_lock();
     let tmp = Tmp::new("006b");
     let storage = serve_storage(tmp.path("objects"));
     let server = serve_build_server(storage.url());
