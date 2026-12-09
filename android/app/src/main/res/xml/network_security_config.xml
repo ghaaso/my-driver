@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Release and every build without an override: HTTPS only, system trust anchors only. The debug build overrides this file
+     in src/debug/res/xml and allows cleartext for the emulator's address of the PC (10.0.2.2) alone. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
