@@ -25,8 +25,14 @@ use md_core::x_pay::{PayWriteError, build_post_transaction, driver_ref, plain_tr
 use md_core::x_records::{Actor, DeviceRole, flag_closed, flag_raised, shift_plan_published};
 use md_core::x_workflow::{Time, WorkflowBook, WorkflowConfig, build_errand_transition, build_template_from_parts};
 use md_ledger::book::BookError;
-use md_records::chain::sha256;
-use md_records::envelope::{AuthorId, KeyId, TimeFields};
+use md_core::x_consent::{TERMS_TEXT, TERMS_VERSION};
+use md_flags::x_owner_home::{DayCorrected, HoursApproved};
+use md_identity::x_record_kinds::{NewDeviceApproval, TermsAccepted};
+use md_records::chain::{GENESIS, sha256};
+
+use md_records::kind::RecordKind;
+use md_records::log::Correction;
+use md_records::envelope::{AuthorId, Envelope, KeyId, TimeFields};
 use md_records::ports::{Appended, Store, StoreError};
 use md_types::ids::{DeviceId, EventId, HouseholdId, RecordId, Seq};
 use md_types::time::{Minutes, Timestamp};
@@ -69,6 +75,11 @@ pub trait CycleDevice {
     fn append_record(&mut self, bytes: &[u8]) -> Result<(), CycleError>;
     /// Sends the own records the server does not have; returns how many it accepted.
     fn upload(&mut self) -> Result<usize, CycleError>;
+    /// md-x-int-own-home2: asks the server to open the find session `session` for the driver (FIND-001). A device that cannot refuses,
+    /// so a `find_open` write never looks done when it was not.
+    fn open_find(&mut self, _session: EventId) -> Result<(), CycleError> {
+        Err(CycleError::Device("this device cannot open a find session".to_owned()))
+    }
 }
 
 /// An in-memory log of one chain: what md-core's writers read the last record and the pay book from.
@@ -191,6 +202,9 @@ pub fn after_handle<D: CycleDevice, K: SecureKeyStore>(dev: &mut D, keys: &K, re
             // ---- md-x-int-own-household: begin ----
             "household_fact" => household_fact(&mut run, write, index)?,
             // ---- md-x-int-own-household: end ----
+
+            // md-x-int-own-home2: the home and day writes (cycle_home2 below)
+            "profile_accepted" | "device_approved" | "decision_declined" | "find_open" | "hours_approved" | "day_corrected" => home2_write(&mut run, write, kind, index)?,
             other => return Err(fail(index, other, "write_unsupported")),
         }
     }
@@ -352,3 +366,78 @@ fn household_fact<D: CycleDevice, K: SecureKeyStore>(run: &mut Run<'_, D, K>, wr
     run.apply_and_adopt(&bytes, index, kind)
 }
 // ---- md-x-int-own-household: end ----
+
+// ---- md-x-int-own-home2: the owner's decisions, find, hours approval and day correction ------------------------------------------
+
+/// Builds the owner's next record of kind `kind`, signed, appends it to the cycle's log and hands it to the device. The log is not
+/// asked to validate it (`apply`): a correction names a record of the driver that this log of the owner's own chain does not hold.
+fn seal_and_adopt<D: CycleDevice, K: SecureKeyStore, R: RecordKind>(run: &mut Run<'_, D, K>, kind: &R, user_auth: bool, index: usize, label: &str) -> Result<(), CycleError> {
+    let a = run.actor;
+    let raw = run.log.store();
+    let last = raw.last_seq(a.device).map_err(|e| fail(index, label, e))?;
+    let (seq, prev_hash, lamport) = match last {
+        None => (Seq::new(1), GENESIS, 1),
+        Some(last) => {
+            let id = RecordId::new(a.device, last);
+            let bytes = raw.get(id).map_err(|e| fail(index, label, e))?.ok_or_else(|| fail(index, label, "the last record is missing"))?;
+            let prev = Envelope::decode(&bytes).map_err(|e| fail(index, label, e))?;
+            (Seq::new(last.get() + 1), prev.hash().map_err(|e| fail(index, label, e))?, prev.lamport + 1)
+        }
+    };
+    let id = RecordId::new(a.device, seq);
+    let mut env = Envelope::new(id, lamport, prev_hash, a.household, a.author, a.key, a.rule_version, times_at(run.now_ms), None, None, kind).map_err(|e| fail(index, label, e))?;
+    env.signature = run.keys.sign(&env.signing_bytes().map_err(|e| fail(index, label, e))?, user_auth).map_err(|e| fail(index, label, e))?;
+    let bytes = env.encode().map_err(|e| fail(index, label, e))?;
+    run.log.store().append(id, &bytes).map_err(|e| fail(index, label, e))?;
+    run.adopt(&bytes)
+}
+
+fn record_id_of(value: &Value) -> Option<RecordId> {
+    Some(RecordId::new(DeviceId::from_u128(hex32(value, "device")?), Seq::new(value.get("seq")?.as_u64()?)))
+}
+
+fn home2_write<D: CycleDevice, K: SecureKeyStore>(run: &mut Run<'_, D, K>, write: &Value, kind: &str, index: usize) -> Result<(), CycleError> {
+    let at = Timestamp::from_unix_millis(i64_of(write, &["atMs"]).unwrap_or(run.now_ms));
+    let need = |key: &str| i64_of(write, &[key]).ok_or_else(|| fail(index, kind, format!("the write has no {key}")));
+    match kind {
+        "profile_accepted" => {
+            let terms = TermsAccepted { version: TERMS_VERSION, text_hash: sha256(TERMS_TEXT.as_bytes()), at };
+            seal_and_adopt(run, &terms, false, index, kind)
+        }
+        "device_approved" => {
+            let new_device = hex32(write, "newDevice").ok_or_else(|| fail(index, kind, "the write has no newDevice"))?;
+            seal_and_adopt(run, &NewDeviceApproval { new_device, old_device: None, at }, false, index, kind)
+        }
+        "decision_declined" => {
+            let request = write.get("request").and_then(record_id_of).ok_or_else(|| fail(index, kind, "the write has no request"))?;
+            let reason = write.get("reason").and_then(Value::as_str).unwrap_or_default();
+            let correction = Correction::new(request, reason).map_err(|e| fail(index, kind, e))?;
+            seal_and_adopt(run, &correction, false, index, kind)
+        }
+        "find_open" => {
+            let session = EventId::from_u128(hex32(write, "session").ok_or_else(|| fail(index, kind, "the write has no session"))?);
+            run.dev.open_find(session)
+        }
+        "hours_approved" => {
+            let revision = u32::try_from(need("revision")?).map_err(|e| fail(index, kind, e))?;
+            let minutes = u32::try_from(need("workedMinutes")?).map_err(|e| fail(index, kind, e))?;
+            let approved = HoursApproved::new(Timestamp::from_unix_millis(need("periodStartMs")?), Timestamp::from_unix_millis(need("periodEndMs")?), revision, minutes, at)
+                .map_err(|e| fail(index, kind, e))?;
+            seal_and_adopt(run, &approved, true, index, kind)
+        }
+        _ => {
+            let supersedes = write.get("supersedes").and_then(Value::as_array).map(|a| a.iter().filter_map(record_id_of).collect()).unwrap_or_default();
+            let reason = write.get("reason").and_then(Value::as_str).unwrap_or_default();
+            let corrected = DayCorrected::new(
+                Timestamp::from_unix_millis(need("dayMs")?),
+                Timestamp::from_unix_millis(need("startMs")?),
+                Timestamp::from_unix_millis(need("endMs")?),
+                supersedes,
+                reason,
+                at,
+            )
+            .map_err(|e| fail(index, kind, e))?;
+            seal_and_adopt(run, &corrected, false, index, kind)
+        }
+    }
+}

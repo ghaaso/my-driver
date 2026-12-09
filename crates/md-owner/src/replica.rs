@@ -30,6 +30,13 @@ use md_records::chain::{Hash, sha256};
 use md_records::envelope::{Envelope, EnvelopeError};
 use md_records::kind::RecordKind;
 use md_records::ports::{Appended, Store, StoreError};
+use md_flags::x_owner_home::{DEFAULT_FLAG_MARGIN_KMH, DayCorrected, DrivingEvent, HoursApproved, TripEvent, driving_observations, harsh_is_severe};
+use md_face::records::{Decision, FallbackOutcome};
+use md_face::x_record_kinds::FaceCheckResult;
+use md_identity::x_record_kinds::{NewDeviceApproval, TermsAccepted};
+use md_integrity::x_record_kinds::NewDeviceChain;
+use md_location::x_record_kinds::{EmergencyEvent, FindRecord, HarshDriving};
+use md_records::log::Correction;
 use md_types::ids::{DeviceId, EventId, HouseholdId, RecordId, Seq};
 use md_types::time::Timestamp;
 use serde_json::Value;
@@ -139,7 +146,248 @@ pub struct Replica {
     /// The household facts (places, cars, rules, delegates, ...) and breach records the owner wrote.
     pub hh: HouseholdPart,
     // ---- md-x-int-own-household: end ----
+
+    // md-x-int-own-home2: one field, its parts are in the marked block below.
+    pub home2: Home2,
 }
+
+// ---- md-x-int-own-home2's part (start) ------------------------------------------------------------------------------------
+/// The household's local midnight as Unix milliseconds for a date.
+pub fn midnight_ms(date: Date) -> Option<i64> {
+    zone().to_timestamp(date.at(0, 0, 0, 0)).ok().map(|t| t.as_millisecond())
+}
+
+/// What a decision of the owner is about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecisionKind {
+    /// The driver joined and accepted the terms: the owner accepts the profile (PROF-002).
+    Profile,
+    /// The driver's new phone started a new chain (INT-16): the owner approves it in person (PROF-010).
+    Phone,
+}
+
+impl DecisionKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Profile => "profile",
+            Self::Phone => "phone",
+        }
+    }
+}
+
+/// Where a decision stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecisionStatus {
+    Pending,
+    Accepted,
+    Declined,
+}
+
+/// One thing the driver's records ask the owner to decide.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DecisionEntry {
+    /// The page id: `dec-profile-<n>` or `dec-phone-<n>`, n counting from 1 in time order.
+    pub id: String,
+    pub kind: DecisionKind,
+    /// The driver's record that asks.
+    pub request: RecordId,
+    pub at: Timestamp,
+    /// The phone a `Phone` decision is about.
+    pub new_device: Option<DeviceId>,
+    pub status: DecisionStatus,
+}
+
+/// A duty punch the driver wrote (what a day correction supersedes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Punch {
+    pub id: RecordId,
+    pub start: bool,
+    pub at: Timestamp,
+}
+
+/// A driver emergency (WATCH-009): kind code 0 accident, 1 breakdown, 2 other, with the fix it carried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EmergencyNote {
+    pub kind: u8,
+    pub at_ms: i64,
+    pub lat_e7: i32,
+    pub lon_e7: i32,
+}
+
+/// A harsh driving event the driver's phone recorded (DRIVE-001).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HarshNote {
+    pub id: RecordId,
+    pub trip: EventId,
+    pub kind: u8,
+    pub at_ms: i64,
+    pub peak_milli_g: u32,
+}
+
+/// The newest position a driver record carried.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastFix {
+    pub lat_e7: i32,
+    pub lon_e7: i32,
+    pub accuracy_m: u32,
+    pub at_ms: i64,
+}
+
+/// A traffic notice for the owner (TRAF-003), written from the owner's side. No record kind carries it: the host puts the
+/// notices the server's outbox delivered here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrafficNotice {
+    pub id: String,
+    pub text_en: String,
+    pub text_ur: String,
+    pub urgent: bool,
+    pub at_ms: i64,
+    pub expires_ms: Option<i64>,
+}
+
+/// One position of a find session (FIND-001): the relay's, not a record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FindPoint {
+    pub lat_e7: i32,
+    pub lon_e7: i32,
+    pub accuracy_m: u32,
+}
+
+/// The find session the owner opened. The host sets it when it opens the session on the server and updates the fixes from the
+/// relay; the driver's `FindRecord` (read below) says it has ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FindState {
+    pub session: EventId,
+    pub started_ms: i64,
+    pub driver: Option<FindPoint>,
+    pub own: Option<FindPoint>,
+}
+
+/// Everything md-x-int-own-home2 reads from the records or is given by the host.
+#[derive(Clone, Debug, Default)]
+pub struct Home2 {
+    pub decisions: Vec<DecisionEntry>,
+    pub punches: Vec<Punch>,
+    pub day_corrections: Vec<DayCorrected>,
+    pub hours_approved: Vec<HoursApproved>,
+    pub emergencies: Vec<EmergencyNote>,
+    pub harsh: Vec<HarshNote>,
+    /// The driver's face-check results: time and state (`verified`, `verifiedByEmployer` or `flag`).
+    pub face_checks: Vec<(i64, &'static str)>,
+    pub last_fix: Option<LastFix>,
+    /// Find sessions the driver's phone closed (its `FindRecord` is in the log).
+    pub find_closed: BTreeSet<EventId>,
+    /// Set by the host, not read from records.
+    pub traffic: Vec<TrafficNotice>,
+    pub find: Option<FindState>,
+    owner_terms: Vec<Timestamp>,
+    approved_devices: BTreeSet<DeviceId>,
+    declined: BTreeSet<RecordId>,
+}
+
+impl Home2 {
+    /// Reads one record. Only the kinds this unit knows are looked at; the caller has checked the chain and the household.
+    fn fold(&mut self, env: &Envelope, from_owner: bool) -> Result<(), EnvelopeError> {
+        let (tag, version, wall) = (env.tag, env.schema_version, env.times.wall);
+        if from_owner {
+            if tag == TermsAccepted::TAG && version == TermsAccepted::SCHEMA_VERSION {
+                self.owner_terms.push(wall);
+            } else if tag == NewDeviceApproval::TAG && version == NewDeviceApproval::SCHEMA_VERSION {
+                self.approved_devices.insert(DeviceId::from_u128(env.payload_as::<NewDeviceApproval>()?.new_device));
+            } else if tag == Correction::TAG && version == Correction::SCHEMA_VERSION {
+                self.declined.insert(env.payload_as::<Correction>()?.superseded());
+            } else if tag == HoursApproved::TAG && version == HoursApproved::SCHEMA_VERSION {
+                self.hours_approved.push(env.payload_as::<HoursApproved>()?);
+            } else if tag == DayCorrected::TAG && version == DayCorrected::SCHEMA_VERSION {
+                self.day_corrections.push(env.payload_as::<DayCorrected>()?);
+            }
+            return Ok(());
+        }
+        if let Some(place) = env.place {
+            let fix = LastFix { lat_e7: place.position.lat().e7(), lon_e7: place.position.lon().e7(), accuracy_m: place.accuracy.get(), at_ms: wall.unix_millis() };
+            if self.last_fix.is_none_or(|f| f.at_ms <= fix.at_ms) {
+                self.last_fix = Some(fix);
+            }
+        }
+        if tag == DutyStarted::TAG && version == DutyStarted::SCHEMA_VERSION {
+            self.punches.push(Punch { id: env.id, start: true, at: env.payload_as::<DutyStarted>()?.record.at });
+        } else if tag == DutyEnded::TAG && version == DutyEnded::SCHEMA_VERSION {
+            self.punches.push(Punch { id: env.id, start: false, at: env.payload_as::<DutyEnded>()?.record.at });
+        } else if tag == TermsAccepted::TAG && version == TermsAccepted::SCHEMA_VERSION {
+            let n = self.decisions.iter().filter(|d| d.kind == DecisionKind::Profile).count() + 1;
+            self.decisions.push(DecisionEntry { id: format!("dec-profile-{n}"), kind: DecisionKind::Profile, request: env.id, at: wall, new_device: None, status: DecisionStatus::Pending });
+        } else if tag == NewDeviceChain::TAG && version == NewDeviceChain::SCHEMA_VERSION {
+            let chain = env.payload_as::<NewDeviceChain>()?;
+            let n = self.decisions.iter().filter(|d| d.kind == DecisionKind::Phone).count() + 1;
+            self.decisions.push(DecisionEntry {
+                id: format!("dec-phone-{n}"),
+                kind: DecisionKind::Phone,
+                request: env.id,
+                at: wall,
+                new_device: Some(DeviceId::from_u128(chain.new_device)),
+                status: DecisionStatus::Pending,
+            });
+        } else if tag == EmergencyEvent::TAG && version == EmergencyEvent::SCHEMA_VERSION {
+            let e = env.payload_as::<EmergencyEvent>()?;
+            self.emergencies.push(EmergencyNote { kind: e.kind, at_ms: wall.unix_millis(), lat_e7: e.fix.lat_e7, lon_e7: e.fix.lon_e7 });
+        } else if tag == HarshDriving::TAG && version == HarshDriving::SCHEMA_VERSION {
+            let h = env.payload_as::<HarshDriving>()?;
+            self.harsh.push(HarshNote { id: env.id, trip: h.trip, kind: h.kind, at_ms: wall.unix_millis(), peak_milli_g: h.peak_milli_g });
+        } else if tag == FaceCheckResult::TAG && version == FaceCheckResult::SCHEMA_VERSION {
+            let check = env.payload_as::<FaceCheckResult>()?.check;
+            let state = match (check.decision, check.fallback) {
+                (Decision::Pass, _) => "verified",
+                (Decision::Fail, FallbackOutcome::VerifiedByEmployer) => "verifiedByEmployer",
+                (Decision::Fail, FallbackOutcome::NotUsed) => "flag",
+            };
+            self.face_checks.push((check.at.unix_millis(), state));
+        } else if tag == FindRecord::TAG && version == FindRecord::SCHEMA_VERSION {
+            self.find_closed.insert(env.payload_as::<FindRecord>()?.session);
+        }
+        Ok(())
+    }
+
+    /// After every record was read: what the owner's records settled.
+    fn settle(&mut self) {
+        for d in &mut self.decisions {
+            let answered = match d.kind {
+                DecisionKind::Profile => self.owner_terms.iter().any(|t| *t >= d.at),
+                DecisionKind::Phone => d.new_device.is_some_and(|n| self.approved_devices.contains(&n)),
+            };
+            d.status = if answered {
+                DecisionStatus::Accepted
+            } else if self.declined.contains(&d.request) {
+                DecisionStatus::Declined
+            } else {
+                DecisionStatus::Pending
+            };
+        }
+    }
+
+    /// The driving flags (DRIVE-004) the driver's harsh events raise: one per severe event, citing it.
+    fn driving_observations(&self, level: IntegrityLevel) -> Vec<Observation> {
+        let events: Vec<TripEvent> = self
+            .harsh
+            .iter()
+            .map(|h| TripEvent { at: Timestamp::from_unix_millis(h.at_ms), event: DrivingEvent::Harsh { severe: harsh_is_severe(h.kind, h.peak_milli_g) }, trip_records: vec![h.id] })
+            .collect();
+        driving_observations(&events, DEFAULT_FLAG_MARGIN_KMH, level)
+    }
+
+    /// WF-04: a corrected day is the correction's one session in place of the day's sessions; a later correction of the same day
+    /// replaces an earlier one.
+    fn apply_corrections(&self, sessions: &mut Vec<Session>) {
+        let mut ordered: Vec<&DayCorrected> = self.day_corrections.iter().collect();
+        ordered.sort_by_key(|c| c.at());
+        for c in ordered {
+            let day = local_date(c.day_start().unix_millis());
+            sessions.retain(|s| local_date(s.start.unix_millis()) != day);
+            sessions.push(Session::new(c.start(), Some(c.end())));
+        }
+        sessions.sort_by_key(|s| s.start);
+    }
+}
+// ---- md-x-int-own-home2's part (end) --------------------------------------------------------------------------------------
 
 /// What a command may use besides the replica: the time and the record writes it asks the host to apply.
 #[derive(Clone, Debug, Default)]
@@ -334,6 +582,7 @@ impl Replica {
                 out.hh.fold(env).map_err(payload_err)?;
             // ---- md-x-int-own-household: end ----
             }
+            out.home2.fold(env, from_owner).map_err(payload_err)?; // md-x-int-own-home2
             seen.push(Seen { id: env.id, wall: env.times.wall.unix_millis(), place });
         }
         out.shift_plan_published = !plans.is_empty();
@@ -356,6 +605,9 @@ impl Replica {
             }
         }
 
+        out.home2.settle(); // md-x-int-own-home2
+        out.home2.apply_corrections(&mut out.sessions); // md-x-int-own-home2
+
         // The shift plans, one version per start date, oldest first.
         for (_, plan) in plans {
             out.rules.add(plan).map_err(|_| ReplicaError::Rules)?;
@@ -364,11 +616,12 @@ impl Replica {
         // The flag rule (it runs on the owner phone only): a mock fix at a duty start is a flag, and the duty-start record is
         // its evidence.
         let engine = FlagEngine::new(Host::Employer).map_err(ReplicaError::Flag)?;
-        let observations: Vec<Observation> = starts
+        let mut observations: Vec<Observation> = starts
             .iter()
             .filter(|(_, s)| s.record.fix.is_mock)
             .map(|(id, s)| Observation::new(FlagKind::MockLocation, s.record.at, driver_level, vec![*id]))
             .collect();
+        observations.extend(out.home2.driving_observations(driver_level)); // md-x-int-own-home2
         let found = engine.evaluate(&observations).map_err(ReplicaError::Flag)?;
 
         let mut entries: BTreeMap<EventId, FlagEntry> = BTreeMap::new();
