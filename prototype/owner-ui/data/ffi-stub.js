@@ -244,6 +244,32 @@
     return ['ledger', 'payrun', 'money', 'flag'];
   };
   CMD.send_statement = function (a) { W.statement = a.answer || 'confirmed'; return ['money']; };   // extra, driver's answer simulated at once
+  // md-x-int-own-money2: the stub commands of the money half (the real ones are md-owner commands/money.rs)
+  CMD.change_loan_plan = function (a) {                  // PAY-037: a new plan version with one instalment fewer or more
+    var l = find(W.loans, a.loanId) || W.loans[0]; if (!l) throw FfiError('NotFound', 'loan');
+    var count = l.plan.count + (a.direction === -1 ? -1 : 1);
+    if (count < 1 || count > 120 || count <= l.paidCount) throw FfiError('BadPlan', 'instalments');
+    l.plan = { version: l.plan.version + 1, instalment: Math.ceil(l.outstanding / Math.max(1, count - l.paidCount)), count: count };
+    l.history.push({ version: l.plan.version, reason: T('Changed by you', 'آپ نے بدلا') });
+    return ['loan', 'balances', 'money'];
+  };
+  CMD.propose_goal = function (a) {                      // RWD-03: a goal waits for the driver's acceptance
+    var target = Number(a.target); if (!(target > 0)) throw FfiError('BadTarget', 'target');
+    W.rewards = W.rewards || { budget: null, cap: null, locked: false, rules: [], goals: [], pending: [] };
+    W.rewards.goals.push({ id: nid('g'), title: a.metric === 'weeklyScore' ? T('Weekly score', 'ہفتہ وار سکور') : T('Clean on-time days', 'صاف بروقت دن'), target: target, progress: 0, state: 'proposed' });
+    return ['rewards', 'home'];
+  };
+  CMD.approve_reward = function (a) {                    // RWD-21: only the owner's approval writes the money
+    var r = W.rewards, p = r && find(r.pending, a.id); if (!p) throw FfiError('NotFound', 'reward');
+    r.pending = r.pending.filter(function (x) { return x.id !== a.id; });
+    if (W.payrunState) W.payrunState.lines.push({ label: T('Reward approved', 'انعام منظور'), amount: p.amount, source: 'reward ' + p.id });
+    return ['rewards', 'payrun', 'ledger', 'money', 'decision', 'home'];
+  };
+  CMD.send_thanks = function (a) {                       // video 26: an amount and a reason, paid from the reward budget
+    var amount = Number(a.amount); if (!(amount > 0) || !a.reason) throw FfiError('BadThanks', 'amount and reason');
+    if (W.payrunState) W.payrunState.lines.push({ label: T('Thank-you', 'شکریہ'), amount: amount, source: a.reason });
+    toast('Thank-you sent: Rs ' + amount, 'daily'); return ['rewards', 'payrun', 'ledger', 'money', 'home'];
+  };
   CMD.save_place = function (a) {
     var v = a.values || a, p = a.id ? find(W.places, a.id) : null;
     if (!p) { p = { id: nid('p'), fuelStation: false, radiusM: 100, kind: 'frequent', lat: 31.5, lng: 74.35 }; W.places.push(p); }

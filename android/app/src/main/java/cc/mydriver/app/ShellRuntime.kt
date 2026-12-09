@@ -62,7 +62,10 @@ class ShellRuntime(private val context: Context) {
     /** One sync round now, on the calling thread. Returns the K3 answer, or `{"ok":false,"error":"no_role"}` before a role exists. */
     fun syncNow(): String {
         val role = roles.chosen ?: return """{"ok":false,"error":"no_role"}"""
-        return core(role).sync()
+        val core = core(role)
+        val answer = core.sync()
+        cc.mydriver.app.acts.Notifier.afterSync(context, role, core, answer) // md-x-int-shell-acts: local notifications after each sync
+        return answer
     }
 
     /** Asks for a sync on the shell's own thread; calls that arrive while one runs fold into it. [done] gets the answer. */
