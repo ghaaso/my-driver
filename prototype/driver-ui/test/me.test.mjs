@@ -150,9 +150,12 @@ function boot(stateName, opts) {
       const fn = win.MD_STUB_CMDS[c.cmd];
       if (!fn) return { ok: false, error: 'unknown_command:' + c.cmd, effects: [] };
       try {
-        const eff = fn(c, W) || [];
-        const out = { ok: true, effects: eff.slice(), id: c._id || null };
-        if (c._queued) out.queued = true;
+        // the shell's handle(): an array or {effects, id}; queued while offline unless the command is local only
+        const r = fn(c, W);
+        const obj = r && !Array.isArray(r) ? r : null;
+        const out = { ok: true, effects: (Array.isArray(r) ? r : (obj && obj.effects) || []).slice() };
+        if (obj && obj.id != null) out.id = obj.id;
+        if (W.offline && c.cmd !== 'export') out.queued = true;
         return out;
       } catch (e) { return { ok: false, error: e.variant || e.message, effects: [] }; }
     }
@@ -592,6 +595,7 @@ check('dui_me_006', 'the stand-in registers its views and commands with a shape 
   eq(h({ cmd: 'export', format: 'pdf' }).ok, false, 'bad format');
   const e = h({ cmd: 'export', format: 'json', from: '2026-12-01', to: '2026-12-09' });
   eq([e.ok, e.id], [true, 'exports/my-records-2026-12-01-2026-12-09.json'], 'export returns the path as id');
+  eq(h({ cmd: 'export', format: 'json' }).queued, undefined, 'export is never queued');
   const l = h({ cmd: 'leave_request', days: ['2026-12-11', '2026-12-10'], kind: 'sick' });
   eq(l.ok, true, 'leave accepted');
   eq(h({ cmd: 'leave_request', days: ['2026-12-14'], kind: 'sick' }).ok, false, 'one open request at a time');

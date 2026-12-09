@@ -12,14 +12,13 @@
    - t = {en, ur}. Money = integer PKR. Dates = 'YYYY-MM-DD', times = 'YYYY-MM-DDTHH:MM:00+05:00'.
    - Any field may be null = "not known yet": the pages render it neutral (a dash), never 0.
    - Registration: MD_STUB_VIEWS[id] = function (W, params) -> view | null
-                   MD_STUB_CMDS[name] = function (command, W) -> [effect view ids]  (K-D2).
-     A command that fails throws an Error whose .variant names the cause. It may set
-     command._id (the id of what it made; for export it is the file path) and, when it
-     only saved the act on the phone because there is no network (W.offline), it sets
-     command._queued = true; the shell's handle() turns these into {ok, effects, id, queued}.
+                   MD_STUB_CMDS[name] = function (command, W) -> [effect view ids]  or  {effects:[...], id}  (K-D2).
+     A command that fails throws an Error whose .variant names the cause. A command that
+     makes something returns {effects, id}; the shell's handle() turns it into the envelope
+     {ok, effects, id} and adds queued:true itself while W.offline (export is never queued).
    - W is the shell's world. This file keeps its own state in W.me (made on first use, so a
-     new snapshot starts fresh) and reads W.stateName (or W.snapshot / W.state / W.name, a
-     string) and W.date only when they exist. Snapshots it tells apart:
+     new snapshot starts fresh) and reads W.name (or W.stateName / W.snapshot, a string), W.date,
+     W.offline and W.owner.{phone,whatsapp} only when they exist. Snapshots it tells apart:
        fresh, joining, waiting  the driver is still setting up: nothing known yet (neutral)
        ordinaryDay              a goal is offered, no rewards yet
        payday                   goal accepted and running, rewards in every state
@@ -55,7 +54,7 @@
    leave_request     {days:[date], kind:'casual'|'sick'}
    payout_set        {method:'bank'|'raast'|'wallet'|'cash', account}   (the page asks for the phone PIN first)
    consent_withdraw  {purpose:'location'|'photos'|'payRecords'}         (takes effect at the next duty end)
-   export            {format:'json'|'csv'|'summary', from, to}           (command._id = the file path; the page then
+   export            {format:'json'|'csv'|'summary', from, to}           (returns {effects, id: the file path}; the page then
                                                                           asks the shell for the act share_file)
    me_simulate       prototype-only {what:'leave', outcome:'approved'|'notApproved'}
                      | {what:'goal', to:'offered'|'accepted'|'reached'|'none'} | {what:'baseline', to:'provisional'|'set'}
@@ -85,7 +84,7 @@
   function nid(p) { counter += 1; return p + '-' + counter; }
 
   function worldName(W) {
-    var cands = [W && W.stateName, W && W.snapshot, W && W.state, W && W.name], i;
+    var cands = [W && W.name, W && W.stateName, W && W.snapshot], i;
     for (i = 0; i < cands.length; i++) if (typeof cands[i] === 'string' && cands[i]) return cands[i];
     return 'ordinaryDay';
   }
@@ -207,7 +206,10 @@
   }
   function me(W) {
     W = W || FALLBACK_WORLD;
-    if (!W.me) W.me = make(worldName(W), today(W));
+    if (!W.me) {
+      W.me = make(worldName(W), today(W));
+      if (W.owner && typeof W.owner === 'object') { W.me.owner = { hasPhone: !!W.owner.phone, hasWhatsapp: !!W.owner.whatsapp }; }
+    }
     return W.me;
   }
 
@@ -321,7 +323,6 @@
     } else if (c.answer === 'not_now') {
       g.state = 'snoozed';
     } else throw fail('BadAnswer', 'answer must be accept or not_now');
-    if (W && W.offline) c._queued = true;
     return ['me', 'goal', 'progress'];
   };
 
@@ -337,15 +338,13 @@
     });
     var req = { id: nid('lv'), days: c.days.slice().sort(), kind: c.kind, status: 'waiting', queued: !!(W && W.offline) };
     m.leave.unshift(req);
-    c._id = req.id;
-    if (W && W.offline) c._queued = true;
-    else schedule(function () {              // prototype: the owner answers a few seconds later
+    if (!(W && W.offline)) schedule(function () {              // prototype: the owner answers a few seconds later
       if (req.status !== 'waiting') return;
       req.status = 'approved';
       ui('toast', T('Leave approved', 'چھٹی منظور ہو گئی'));
       ui('rerender');
     }, 6000);
-    return ['leave', 'me'];
+    return { effects: ['leave', 'me'], id: req.id };
   };
 
   CMDS.payout_set = function (c, W) {
@@ -357,7 +356,6 @@
       if (account.length < 6) throw fail('BadAccount', 'account too short');
       m.payout = { method: c.method, masked: '••• ' + account.slice(-4) };
     }
-    if (W && W.offline) c._queued = true;
     return ['details'];
   };
 
@@ -366,7 +364,6 @@
     if (!k) throw fail('NotFound', 'consent');
     if (k.state === 'on') k.state = 'withdrawing';        // takes effect at the next duty end
     else if (k.state !== 'withdrawing') throw fail('NotGiven', 'consent is not on');
-    if (W && W.offline) c._queued = true;
     return ['details', 'me'];
   };
 
@@ -374,8 +371,7 @@
     var m = me(W), ext = { json: 'json', csv: 'csv', summary: 'txt' }[c.format];
     if (!ext) throw fail('BadFormat', String(c.format));
     var from = c.from || addDays(m.date, -13), to = c.to || m.date;
-    c._id = 'exports/my-records-' + from + '-' + to + '.' + ext;
-    return ['records'];
+    return { effects: ['records'], id: 'exports/my-records-' + from + '-' + to + '.' + ext };
   };
 
   CMDS.me_simulate = function (c, W) {       // prototype-only: moves what the owner or the clock would move
