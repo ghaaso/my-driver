@@ -8,14 +8,16 @@ use serde_json::{Value, json};
 pub mod views {
     pub mod day;
     pub mod home;
-    pub mod household; // md-x-int-own-household
+    // md-x-int-own-household
+    pub mod household;
     pub mod money;
 }
 
 pub mod commands {
     pub mod day;
     pub mod home;
-    pub mod household; // md-x-int-own-household
+    // md-x-int-own-household
+    pub mod household;
     pub mod money;
 }
 
