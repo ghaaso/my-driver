@@ -52,6 +52,7 @@ const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const UNKNOWN_VIEW: &str = r#"{"error":"unknown_view"}"#;
 const BAD_PARAMS: &str = r#"{"error":"bad_params"}"#;
 const FAULT_VIEW: &str = r#"{"error":"fault"}"#;
+const NOT_BUILT_VIEW: &str = r#"{"notBuilt":true}"#;
 const FAULT_COMMAND: &str = r#"{"ok":false,"error":"fault","effects":[]}"#;
 const FAULT_SYNC: &str = r#"{"ok":false,"error":"fault"}"#;
 
@@ -509,7 +510,23 @@ impl DriverApp {
             }
         };
         let replica = self.snapshot();
-        md_driver::query(view_id, &params, &replica).map_or_else(|| UNKNOWN_VIEW.to_owned(), |v| v.to_string())
+        md_driver::query(view_id, &params, &replica).map_or_else(|| if md_owner::VIEW_IDS.contains(&view_id) { NOT_BUILT_VIEW.to_owned() } else { UNKNOWN_VIEW.to_owned() }, |v| v.to_string())
+    }
+
+    /// `find_record`, `parked_fix` and `integrity_signal` (the shell's own records, not page commands): signed on the phone as the next
+    /// records of its chain and sent at once when the network is there (`queued` when it is not).
+    fn device_command(&self, name: &str, command: &Value) -> Value {
+        let mut device = lock(&self.device);
+        if device.household().is_none() {
+            return refused("auth_needed");
+        }
+        let trip = self.snapshot().duty.trip.as_ref().map_or(md_types::ids::EventId::from_u128(0), |t| md_driver::fold_duty::event_id_of(&t.id));
+        let keys = SecureKeyStoreBridge::new(self.keys.clone());
+        if let Err(e) = x_driver_cycle::device_record(&mut Link(&mut device), &keys, &|log, id| register_owner_key(&keys, log, id), name, command, trip, now_ms()) {
+            return cycle_failure(&e);
+        }
+        self.refresh(&device);
+        if device.upload().is_ok() { json!({ "ok": true, "effects": [] }) } else { json!({ "ok": true, "effects": [], "queued": true }) }
     }
 
     /// `join {code, invite?}`: enrols this phone with the typed 8-digit code (or the text of the owner's QR code); the server finds
@@ -551,6 +568,9 @@ impl DriverApp {
         let Some(name) = md_driver::command_name(&command) else { return refused("bad_command").to_string() };
         if name == "join" {
             return self.join_command(&command).to_string();
+        }
+        if x_driver_cycle::is_device_command(name) {
+            return self.device_command(name, &command).to_string();
         }
         let mut ctx = md_driver::CommandCtx { now_ms: now_ms(), writes: Vec::new() };
         let mut answer = md_driver::handle(name, &command, &self.snapshot(), &mut ctx).unwrap_or_else(md_driver::CmdResult::not_built);
@@ -602,7 +622,7 @@ impl DriverApp {
             Ok(replica) => self.publish(replica),
             Err(why) => return json!({ "ok": false, "error": "failed", "detail": cap(why) }),
         }
-        json!({ "ok": true, "uploaded": uploaded, "pulled": pulled, "notices": feeds.feeds.outbox.len() })
+        json!({ "ok": true, "uploaded": uploaded, "pulled": pulled, "notices": x_driver_cycle::sync_answer_notices(&feeds.feeds.outbox) })
     }
 }
 

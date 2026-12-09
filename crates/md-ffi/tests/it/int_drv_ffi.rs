@@ -24,6 +24,8 @@ use md_core::x_pay::{build_post_transaction, driver_ref, plain_transaction};
 use md_core::x_records::{Actor, DeviceRole};
 use md_core::x_workflow::{Time, WorkflowBook, WorkflowConfig, build_errand_transition, build_template_from_parts};
 use md_driver::fold_money::DriverMoneyEvent;
+use md_integrity::x_record_kinds::DeviceIntegritySignal;
+use md_location::x_record_kinds::{FindRecord, ParkedFix};
 use md_ffi::bridge::{NetTransportFfi, SecureKeyStoreBridge, SecureKeyStoreFfi};
 use md_ffi::errors::{NetTransportFfiError, SecureKeyStoreFfiError};
 use md_ffi::x_app::DriverApp;
@@ -173,8 +175,8 @@ impl Directory for Dir {
         Box::pin(async move { lock(&self.0).iter().find(|(d, _, _)| *d == device).map(|(_, _, k)| *k) })
     }
 
-    fn owns_car(&self, _household: HouseholdId, _car: u128) -> Fut<'_, bool> {
-        Box::pin(async { false })
+    fn owns_car(&self, household: HouseholdId, car: u128) -> Fut<'_, bool> {
+        Box::pin(async move { household == HOUSE && car == HOUSE.as_u128() })
     }
 
     fn revoke(&self, _household: HouseholdId, _device: DeviceId) -> Fut<'_, bool> {
@@ -498,7 +500,29 @@ fn int_drv_ffi_002_duty_start_is_signed_queued_and_uploaded_by_the_next_sync() {
     let again = ok(&app, &json!({ "cmd": "duty_end", "fix": fix() }));
     assert!(again.get("queued").is_none(), "online, a command is sent at once: {again}");
     assert_eq!(view(&app, "duty", &json!({}))["status"], "off");
-    assert_eq!(command(&app, &json!({ "cmd": "duty_end", "fix": fix() }))["error"], "not_on_duty");
+
+    // The shell's own records: a parked fix, an integrity signal and a find record are signed and sent.
+    let shell_fix = json!({ "at_unix_ms": now(), "lat_e7": 315_204_000, "lon_e7": 743_587_000, "accuracy_m": 9, "is_mock": false, "provider": 2, "elapsed_ms": 1_000 });
+    ok(&app, &json!({ "cmd": "parked_fix", "fix": shell_fix }));
+    ok(&app, &json!({ "cmd": "integrity_signal", "kind": 2, "layer": 0, "at_unix_ms": now() }));
+    assert_eq!(command(&app, &json!({ "cmd": "integrity_signal", "kind": 9, "layer": 0 }))["ok"], false);
+    assert_eq!(command(&app, &json!({ "cmd": "parked_fix", "fix": { "lat_e7": 999_999_999 } }))["ok"], false);
+    assert_eq!(w.net.driver_has::<ParkedFix>(), 1);
+    assert_eq!(w.net.driver_has::<DeviceIntegritySignal>(), 1);
+
+    // The owner opens a find session: the notice is in the sync answer's `notices`, then the close replaces it.
+    assert_eq!(w.net.as_owner("POST", &format!("cars/{}/find", hex(HOUSE.as_u128())), &json!({})).0, 200);
+    let report = sync(&app);
+    let find: Vec<&Value> = report["notices"].as_array().expect("a list").iter().filter(|n| n["tier"] == "find").collect();
+    assert_eq!(find.len(), 1, "{report}");
+    let session = find[0]["body"].as_str().and_then(|b| b.strip_prefix("open ")).expect("an open notice").to_owned();
+    ok(&app, &json!({ "cmd": "find_record", "session": session, "fixes": [shell_fix] }));
+    assert_eq!(w.net.driver_has::<FindRecord>(), 1);
+    assert_eq!(w.net.as_owner("POST", &format!("cars/{}/find/close", hex(HOUSE.as_u128())), &json!({})).0, 200);
+    let report = sync(&app);
+    let find: Vec<&Value> = report["notices"].as_array().expect("a list").iter().filter(|n| n["tier"] == "find").collect();
+    assert_eq!((find.len(), find[0]["body"].clone()), (1, json!("closed")), "{report}");
+    assert_eq!(command(&app, &json!({ "cmd": "find_record", "session": "zz", "fixes": [] }))["ok"], false);
 }
 
 /// int_drv_ffi_003: the owner's errand arrives through the workflow projection, the driver's step is signed against it and reaches

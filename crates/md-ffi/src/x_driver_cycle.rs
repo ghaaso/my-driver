@@ -29,7 +29,11 @@ use md_owner::cycle::{CycleDevice, CycleError, CycleReport, MemLog, RegisterKey}
 use md_records::envelope::{AuthorId, Envelope, KeyId, TimeFields};
 use md_records::kind::RecordKind;
 use md_records::ports::Store;
-use md_types::ids::HouseholdId;
+use md_integrity::x_record_kinds::DeviceIntegritySignal;
+use md_location::x_record_kinds::{FindRecord, FixData, ParkedFix};
+use md_records::envelope::Fix as Place;
+use md_types::geometry::{LatLon, Latitude, Longitude, Metres};
+use md_types::ids::{EventId, HouseholdId};
 use md_types::time::Timestamp;
 use serde_json::Value;
 
@@ -150,8 +154,9 @@ fn notices_of(answer: &Value) -> Result<Vec<Value>, ClientError> {
     Ok(list
         .iter()
         .map(|n| {
-            let body = n.get("body").and_then(Value::as_str).map_or_else(|| n.get("body").cloned().unwrap_or(Value::Null), |t| serde_json::from_str(t).unwrap_or_else(|_| Value::String(t.to_owned())));
-            serde_json::json!({ "id": n.get("seq").cloned().unwrap_or(Value::Null), "kind": n.get("tier").cloned().unwrap_or(Value::Null), "body": body })
+            let body = n.get("body").cloned().unwrap_or(Value::Null);
+            let tier = n.get("tier").cloned().unwrap_or(Value::Null);
+            serde_json::json!({ "id": n.get("seq").cloned().unwrap_or(Value::Null), "kind": tier, "tier": tier, "body": body })
         })
         .collect())
 }
@@ -161,14 +166,14 @@ fn notices_of(answer: &Value) -> Result<Vec<Value>, ClientError> {
 /// read succeeded; the answer is the number of driver-feed records that were new.
 pub fn read_feeds(get: &mut dyn FnMut(&str) -> Result<Value, ClientError>, household: HouseholdId, cache: &mut FeedCache) -> Result<usize, ClientError> {
     let base = format!("/v1/households/{:032x}", household.as_u128());
-    let pay_book = records_of(&get(&format!("{base}/pay-book"))?, "pay-book")?;
-    let workflow = records_of(&get(&format!("{base}/workflow"))?, "workflow")?;
-    let outbox = notices_of(&get(&format!("{base}/outbox"))?)?;
+    let pay_book = soft(get(&format!("{base}/pay-book")))?.map_or(Ok(Vec::new()), |a| records_of(&a, "pay-book"))?;
+    let workflow = soft(get(&format!("{base}/workflow")))?.map_or(Ok(Vec::new()), |a| records_of(&a, "workflow"))?;
+    let outbox = soft(get(&format!("{base}/outbox")))?.map_or(Ok(Vec::new()), |a| notices_of(&a))?;
     let mut cursor = cache.cursor.clone();
     let mut fresh: Vec<Vec<u8>> = Vec::new();
     for _ in 0..MAX_FEED_ROUNDS {
         let path = if cursor.is_empty() { format!("{base}/driver-feed") } else { format!("{base}/driver-feed?cursor={cursor}") };
-        let answer = get(&path)?;
+        let Some(answer) = soft(get(&path))? else { break };
         fresh.extend(records_of(&answer, "driver-feed")?);
         if fresh.len() > MAX_FEED_RECORDS {
             return Err(malformed("driver-feed"));
@@ -189,4 +194,96 @@ pub fn read_feeds(get: &mut dyn FnMut(&str) -> Result<Value, ClientError>, house
     cache.feeds = Feeds { pay_book, workflow, outbox, consent_flags: Vec::new(), export_driver: None, driver_feed };
     cache.cursor = cursor;
     Ok(count)
+}
+
+/// The notices a sync answer lists: every notice of the outbox, except that of the find tier only the latest is kept (the employer's
+/// find session is open or closed by the newest of them, so an old `open` must not outlive a later `closed`).
+pub fn sync_notices(outbox: &[Value]) -> Vec<Value> {
+    let is_find = |n: &Value| n.get("tier").and_then(Value::as_str) == Some("find");
+    let latest_find = outbox.iter().rposition(is_find);
+    outbox.iter().enumerate().filter(|(i, n)| !is_find(n) || Some(*i) == latest_find).map(|(_, n)| n.clone()).collect()
+}
+
+/// The commands the Android shell sends for records of the device itself (find session, parked fix, integrity signal); they are not
+/// commands of the driver pages, so md-driver does not know them.
+pub fn is_device_command(name: &str) -> bool {
+    matches!(name, "find_record" | "parked_fix" | "integrity_signal")
+}
+
+const MAX_FIND_FIXES: usize = 2_000;
+
+fn fix_data(v: &Value) -> Result<FixData, String> {
+    let int = |key: &str| v.get(key).and_then(Value::as_i64).ok_or_else(|| format!("the fix has no {key}"));
+    let lat_e7 = i32::try_from(int("lat_e7")?).map_err(|_| "latitude out of range".to_owned())?;
+    let lon_e7 = i32::try_from(int("lon_e7")?).map_err(|_| "longitude out of range".to_owned())?;
+    Latitude::from_e7(lat_e7).map_err(|e| e.to_string())?;
+    Longitude::from_e7(lon_e7).map_err(|e| e.to_string())?;
+    let accuracy_m = u32::try_from(int("accuracy_m")?).map_err(|_| "accuracy out of range".to_owned())?;
+    let provider = u8::try_from(int("provider").unwrap_or(3)).map_err(|_| "provider out of range".to_owned())?;
+    if provider > 3 {
+        return Err("an unknown provider".to_owned());
+    }
+    Ok(FixData { at: Timestamp::from_unix_millis(int("at_unix_ms")?), lat_e7, lon_e7, accuracy_m, is_mock: v.get("is_mock").and_then(Value::as_bool).unwrap_or(false), provider })
+}
+
+fn place_of(f: &FixData) -> Result<Place, String> {
+    let pos = LatLon::new(Latitude::from_e7(f.lat_e7).map_err(|e| e.to_string())?, Longitude::from_e7(f.lon_e7).map_err(|e| e.to_string())?);
+    Ok(Place { position: pos, accuracy: Metres::new(f.accuracy_m) })
+}
+
+/// Signs the record one device command stands for (`find_record {session, fixes}`, `parked_fix {fix}`, `integrity_signal {kind,
+/// layer, at_unix_ms}`) as the next record of the device's own chain. `trip` is the trip a parked fix belongs to (the replica's
+/// current one). Nothing is sent.
+pub fn device_record<D: CycleDevice, K: SecureKeyStore>(dev: &mut D, keys: &K, register: RegisterKey<'_>, name: &str, command: &Value, trip: EventId, now_ms: i64) -> Result<CycleReport, CycleError> {
+    let device = dev.device_id()?;
+    let household = dev.household()?;
+    let mut log = HouseholdStore::new(MemLog::default(), household);
+    for bytes in dev.own_records()? {
+        let env = Envelope::decode(&bytes).map_err(|e| CycleError::Log(e.to_string()))?;
+        log.store().append(env.id, &bytes).map_err(|e| CycleError::Log(e.to_string()))?;
+    }
+    register(&mut log, device)?;
+    let actor = Actor { role: DeviceRole::Driver, device, household, author: AuthorId(device.as_u128()), key: KeyId(1), rule_version: 1 };
+    let times = times_at(now_ms);
+    let why = |w: String| fail(0, name, w);
+    let bytes = match name {
+        "find_record" => {
+            let session = command.get("session").and_then(Value::as_str).and_then(|h| u128::from_str_radix(h, 16).ok()).ok_or_else(|| why("the command has no session".to_owned()))?;
+            let list = command.get("fixes").and_then(Value::as_array).filter(|l| l.len() <= MAX_FIND_FIXES).ok_or_else(|| why("the command has no usable fixes".to_owned()))?;
+            let fixes = list.iter().map(fix_data).collect::<Result<Vec<_>, _>>().map_err(why)?;
+            seal(&actor, &log, keys, times, &FindRecord { session: EventId::from_u128(session), fixes }).map_err(why)?
+        }
+        "parked_fix" => {
+            let fix = fix_data(command.get("fix").unwrap_or(&Value::Null)).map_err(why)?;
+            let place = place_of(&fix).map_err(why)?;
+            let (_, bytes) = build_fuel_record(&actor, &log, keys, times, Some(place), &ParkedFix { trip, fix, photo: None }).map_err(|e| why(e.to_string()))?;
+            log.apply(&bytes).map_err(|e| why(e.to_string()))?;
+            bytes
+        }
+        "integrity_signal" => {
+            let int = |key: &str| command.get(key).and_then(Value::as_i64).and_then(|n| u8::try_from(n).ok());
+            let (kind, layer) = int("kind").zip(int("layer")).filter(|(k, l)| *k <= 3 && *l <= 2).ok_or_else(|| why("the signal has no valid kind and layer".to_owned()))?;
+            let at = command.get("at_unix_ms").and_then(Value::as_i64).unwrap_or(now_ms);
+            seal(&actor, &log, keys, times, &DeviceIntegritySignal { at: Timestamp::from_unix_millis(at), kind, layer }).map_err(why)?
+        }
+        other => return Err(why(format!("{other} is not a device command"))),
+    };
+    dev.append_record(&bytes)?;
+    Ok(CycleReport { written: 1, uploaded: 0 })
+}
+
+/// A projection the server does not have (404: an older server) reads as empty, so a phone still syncs its own records; any other
+/// failure stays a failure.
+fn soft(answer: Result<Value, ClientError>) -> Result<Option<Value>, ClientError> {
+    match answer {
+        Ok(v) => Ok(Some(v)),
+        Err(ClientError::Status(404)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The `notices` of a sync answer: `0` when the outbox holds nothing (the answer says nothing about a find session), else the list of
+/// [`sync_notices`] (a list with no find entry means the employer's session is closed).
+pub fn sync_answer_notices(outbox: &[Value]) -> Value {
+    if outbox.is_empty() { Value::from(0) } else { Value::Array(sync_notices(outbox)) }
 }

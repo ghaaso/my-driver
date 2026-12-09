@@ -1653,6 +1653,7 @@ dependencies = [
  "md-driver",
  "md-fuel",
  "md-identity",
+ "md-integrity",
  "md-location",
  "md-owner",
  "md-records",

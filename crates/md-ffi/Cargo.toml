@@ -29,6 +29,7 @@ md-sensing.workspace = true
 md-client.workspace = true
 md-owner.workspace = true
 md-driver.workspace = true
+md-integrity.workspace = true
 p256.workspace = true
 serde_json.workspace = true
 base64.workspace = true
