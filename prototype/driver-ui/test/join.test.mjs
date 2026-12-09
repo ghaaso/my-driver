@@ -1011,5 +1011,40 @@ await checkAsync('dui_join_007', 'merged result: the shell row’s own MD.act (a
   eq(e2.toasts, ['Could not scan. Type the code instead.']);
 });
 
-console.log(failed ? failed + ' check(s) failed' : 'all checks passed (dui_join_001-007' + (skipped ? ', ' + skipped + ' skipped' : '') + ')');
+/* ================================================================== int_dui_dob_001-003 (md-x-int-dui-dob: birth date, PRV-025) */
+check('int_dui_dob_001-003', 'profile: asks a birth date and send_profile carries it (001); under 18 shows the reason and sends nothing (002); an adult date goes on to status as before (003)', () => {
+  const thisYear = new Date().getUTCFullYear();
+  const env = boot();
+  fillProfile(env);
+  // 001: the page asks the date of birth, tidied like the other dates
+  const dob = () => env.page().querySelector('#dj-f-dob');
+  ok(dob() !== null, 'a birth date box');
+  has(text(env.page()), 'Date of birth'); has(text(env.page()), 'Format: 14 Mar 1990');
+  dob().value = '14/03/1990'; dob().dispatch('change');
+  eq(dob().value, '14 Mar 1990', 'tidied');
+  // 002: under 18 is refused on the page with the reason, nothing is sent
+  const young = '14 Mar ' + (thisYear - 10);
+  dob().value = young; dob().dispatch('change');
+  buttonByText(env.page(), 'Send to owner').click();
+  eq(cmds(env), [], 'nothing sent under 18');
+  has(text(env.page()), 'A driver must be 18 or older, so this cannot be sent.');
+  ok(!env.goLog.some((g) => g[0] === 'status'), 'stays on the profile');
+  // the stand-in refuses the same way if the page ever sent it
+  const photos = {}; KINDS.forEach((k) => { photos[k] = 'taken'; });
+  const refused = env.win.MD_FFI.handle({ cmd: 'send_profile', photos, fields: { dob: young } });
+  eq([refused.ok, refused.error], [false, 'under_age'], 'the stand-in refuses with under_age');
+  eq(env.W.setup.profile, 'none', 'nothing kept');
+  env.calls.length = 0;   // the direct call above is not the page's
+  // typing a new date clears the reason
+  dob().value = '14 Mar 1990'; dob().dispatch('change');
+  eq(text(dob().parentNode.querySelector('.dj-err')), '', 'reason cleared');
+  // 003: an adult date sends and carries the birth date
+  buttonByText(env.page(), 'Send to owner').click();
+  eq(cmds(env), ['send_profile']);
+  eq(env.calls[0].fields.dob, '14 Mar 1990', 'send_profile carries the birth date');
+  eq(env.goLog[env.goLog.length - 1], ['status', {}], 'goes to status');
+  eq(env.W.setup.profile, 'sent');
+});
+
+console.log(failed ? failed + ' check(s) failed' : 'all checks passed (dui_join_001-007 + int_dui_dob_001-003' + (skipped ? ', ' + skipped + ' skipped' : '') + ')');
 process.exit(failed ? 1 : 0);
