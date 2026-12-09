@@ -70,11 +70,13 @@ pub enum FlagKind {
     // FACE-21 and FUEL-013.
     NoSelfie,
     FuelBundle,
+    // DRIVE-004: a speeding episode past the flag margin, or a severe harsh event.
+    Driving,
 }
 
 impl FlagKind {
     /// Every kind, so a test can walk the whole list.
-    pub const ALL: [FlagKind; 19] = [
+    pub const ALL: [FlagKind; 20] = [
         FlagKind::ChainBreak,
         FlagKind::ConsistencyProofFailed,
         FlagKind::AttestationFailure,
@@ -94,6 +96,7 @@ impl FlagKind {
         FlagKind::ShiftCapPassed,
         FlagKind::NoSelfie,
         FlagKind::FuelBundle,
+        FlagKind::Driving,
     ];
 
     fn english(self) -> &'static str {
@@ -117,6 +120,7 @@ impl FlagKind {
             FlagKind::ShiftCapPassed => "a duty that ran past the shift cap",
             FlagKind::NoSelfie => "a duty day without a required selfie",
             FlagKind::FuelBundle => "a bundle of fuel evidence",
+            FlagKind::Driving => "a driving episode over the flag margin",
         }
     }
 
@@ -141,6 +145,7 @@ impl FlagKind {
             FlagKind::ShiftCapPassed => "ڈیوٹی شفٹ کی حد سے آگے چلی گئی",
             FlagKind::NoSelfie => "مطلوبہ سیلفی کے بغیر ڈیوٹی کا دن",
             FlagKind::FuelBundle => "ایندھن کے شواہد کا مجموعہ",
+            FlagKind::Driving => "ڈرائیونگ کا واقعہ جو حد سے زیادہ ہے",
         }
     }
 }

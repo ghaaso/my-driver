@@ -13,6 +13,12 @@ md-flags.workspace = true
 md-ledger.workspace = true
 md-attendance.workspace = true
 md-workflow.workspace = true
+# md-x-int-own-home2
+md-face.workspace = true
+md-identity.workspace = true
+md-integrity.workspace = true
+md-location.workspace = true
+# end md-x-int-own-home2
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true

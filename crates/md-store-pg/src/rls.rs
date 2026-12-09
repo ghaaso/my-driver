@@ -222,6 +222,30 @@ CREATE FUNCTION md_purge_expired_tokens(p_now bigint, OUT access_deleted bigint,
 REVOKE ALL ON FUNCTION md_token_household(bytea, bigint), md_purge_expired_tokens(bigint) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION md_token_household(bytea, bigint), md_purge_expired_tokens(bigint) TO md_app;",
     },
+    // 1018 (md-x-int-srv-invite): typed-code pairing. A typed 8-digit code names no household, so the invite also stores a keyed
+    // hash of its bare code (`lookup_hash`, keyed by the server, never the code); `md_invite_household` finds the household of
+    // the live invite with that hash across households (the pattern of 1015 and 1017; it returns the household id and nothing
+    // else), and the partial unique index makes the hash unique among invites not yet used, so two live invites never share a code.
+    // `md_invite_code_taken` tells the household making an invite that another household already holds that hash.
+    Migration {
+        number: 1018,
+        sql: "
+ALTER TABLE md_invites ADD COLUMN lookup_hash bytea CHECK (lookup_hash IS NULL OR length(lookup_hash) = 32);
+CREATE UNIQUE INDEX md_invites_live_lookup ON md_invites (lookup_hash) WHERE NOT used AND lookup_hash IS NOT NULL;
+DO $$ BEGIN
+  EXECUTE format('CREATE POLICY owner_read ON md_invites FOR SELECT TO %I USING (true)', current_user);
+END $$;
+CREATE FUNCTION md_invite_household(p_lookup bytea, p_now bigint, p_ttl_ms bigint) RETURNS uuid
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ SELECT household_id FROM public.md_invites
+         WHERE lookup_hash = p_lookup AND NOT used AND created_ms + p_ttl_ms >= p_now LIMIT 1 $f$;
+CREATE FUNCTION md_invite_code_taken(p_lookup bytea, p_household uuid) RETURNS boolean
+  LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+  AS $f$ SELECT EXISTS (SELECT 1 FROM public.md_invites
+                        WHERE lookup_hash = p_lookup AND NOT used AND household_id <> p_household) $f$;
+REVOKE ALL ON FUNCTION md_invite_household(bytea, bigint, bigint), md_invite_code_taken(bytea, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION md_invite_household(bytea, bigint, bigint), md_invite_code_taken(bytea, uuid) TO md_app;",
+    },
 ];
 
 /// A transaction as the non-owner role with no household set: it sees no tenant row, and reaches across households only
