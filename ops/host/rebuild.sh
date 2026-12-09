@@ -71,6 +71,8 @@ MD_LISTEN_ADDR=
 #MD_MIN_APP_VERSION=
 #MD_DB_POOL=
 #MD_REVOCATION_URL=
+# md-x-int-w3-shell: folder of the offline map packs (md-mapbuild output), served at /v1/packs; unset means no packs
+#MD_PACK_DIR=
 #MD_ATTEST_ROOTS_FILE=
 #MD_ATTEST_PACKAGE=
 #MD_ATTEST_CERT_SHA256=
