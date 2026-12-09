@@ -757,7 +757,7 @@ impl From<WireError> for ApiError {
 impl From<LogError> for ApiError {
     fn from(e: LogError) -> Self {
         match e {
-            LogError::WrongHousehold => FORBIDDEN,
+            LogError::WrongHousehold => NOT_FOUND,
             LogError::Immutable | LogError::OutOfOrder { .. } | LogError::BrokenLink => {
                 ApiError(StatusCode::CONFLICT, "log-conflict", "Record does not continue the device chain")
             }
@@ -770,10 +770,11 @@ impl From<LogError> for ApiError {
     }
 }
 
-/// The household of the path, only if it is the caller's own.
+/// The household of the path, only if it is the caller's own. Another household answers 404 with the same body as a household
+/// that does not exist (ADR-007 D6), so a path never tells whether that household exists.
 fn own_household(caller: &Caller, hex: &str) -> ApiResult<HouseholdId> {
     let household = codec::household_id_from_hex(hex)?;
-    if household == caller.household { Ok(household) } else { Err(FORBIDDEN) }
+    if household == caller.household { Ok(household) } else { Err(NOT_FOUND) }
 }
 
 /// Like [`own_household`], and the caller must be the household owner.
@@ -791,7 +792,10 @@ pub fn waive(
     reason: &str,
     at: Timestamp,
 ) -> ApiResult<()> {
-    if caller.household != household || caller.role != Role::Owner {
+    if caller.household != household {
+        return Err(NOT_FOUND);
+    }
+    if caller.role != Role::Owner {
         return Err(FORBIDDEN);
     }
     waivers
@@ -1125,6 +1129,7 @@ pub fn router(api: Arc<Api>, sessions: Arc<Sessions>) -> Router {
         .merge(crate::x_consent::routes())
         .route("/v1/households/{household_id}/fuel-stations", get(crate::x_fuel::stations))
         .route("/v1/households/{household_id}/workflow", get(crate::x_workflow::workflow))
+        .route("/v1/households/{household_id}/driver-feed", get(crate::x_driver_feed::driver_feed)) // md-x-int-drv-feed
         .layer(from_fn_with_state(api.clone(), idem::replay))
         .layer(from_fn(require_idempotency_key))
         .layer(from_fn_with_state(api.clone(), resolve_caller))

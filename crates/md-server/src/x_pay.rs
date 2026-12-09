@@ -107,7 +107,10 @@ pub fn extend_evidence(out: &mut RecordEvidence, envs: &[Envelope], roles: &Hash
 /// nothing is returned. The driver reads this projection of the log (the pay book), not the rest of it.
 pub async fn pay_book(State(api): State<Arc<Api>>, Extension(caller): Extension<Caller>, Path(h): Path<String>) -> Result<Response, ApiError> {
     let Ok(household) = codec::household_id_from_hex(&h) else { return Ok(problem(StatusCode::BAD_REQUEST, "bad-request", "Malformed request")) };
-    if household != caller.household || !matches!(caller.role, Role::Owner | Role::Driver) {
+    if household != caller.household {
+        return Ok(problem(StatusCode::NOT_FOUND, "not-found", "No such resource"));
+    }
+    if !matches!(caller.role, Role::Owner | Role::Driver) {
         return Ok(problem(StatusCode::FORBIDDEN, "forbidden", "Not allowed for this caller"));
     }
     let envs = api.state.records(household).await?;

@@ -408,6 +408,6 @@ async fn server_signin_inv_006() {
     let driver = tokens(&body);
     let path = uri(&h, "invites");
     assert_eq!(call(&b.app, Method::POST, &path, Some(&driver.access_token), "{}").await.0, StatusCode::FORBIDDEN);
-    assert_eq!(call(&b.app, Method::POST, &path, Some(&other.tokens.access_token), "{}").await.0, StatusCode::FORBIDDEN);
+    assert_eq!(call(&b.app, Method::POST, &path, Some(&other.tokens.access_token), "{}").await.0, StatusCode::NOT_FOUND);
     assert_eq!(call(&b.app, Method::POST, &path, None, "{}").await.0, StatusCode::UNAUTHORIZED);
 }
