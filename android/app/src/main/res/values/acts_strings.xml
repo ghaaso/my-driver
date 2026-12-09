@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- md-x-int-shell-acts: texts of the device acts and the local notifications. -->
+<resources>
+    <string name="channel_driver">Your notices</string>
+    <string name="channel_owner_urgent">Urgent</string>
+    <string name="channel_owner_daily">Daily digest</string>
+    <string name="face_move_left">Turn your head to the left</string>
+    <string name="face_move_right">Turn your head to the right</string>
+    <string name="face_move_up">Lift your chin a little</string>
+    <string name="face_move_blink">Blink once</string>
+</resources>
