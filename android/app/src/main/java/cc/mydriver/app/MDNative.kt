@@ -9,6 +9,21 @@ interface AppCore {
     fun sync(): String
 }
 
+/** md-x-int-w3-shell: what the bridge reads of the stored map packs (the real one is `w3.UniffiPackReader` over md-ffi's MapPacks). */
+interface PackReader {
+    fun tile(key: String): ByteArray?
+    fun search(prefix: String, limit: Int): String
+    fun reverse(latE7: Int, lonE7: Int): String
+}
+
+/** The reader of the chosen role's packs, set by the shell at start; a bridge asks it on every call. */
+object PackReaders {
+    @Volatile
+    var source: () -> PackReader? = { null }
+
+    fun reader(): PackReader? = source()
+}
+
 /** What the bridge needs from the screen that hosts the page. */
 interface BridgeHost {
     /** Called after every `handle`, with the command and the core's answer (the app syncs after a successful write). */
@@ -35,7 +50,12 @@ interface BridgeHost {
  * `act` (K-D3) is the one asynchronous door, for what needs the user or the camera: it returns an id at once and the result comes
  * back through `window.MD_actDone(id, resultJson)`.
  */
-class MDNativeBridge(private val core: AppCore, private val host: BridgeHost) {
+class MDNativeBridge(
+    private val core: AppCore,
+    private val host: BridgeHost,
+    // md-x-int-w3-shell: the offline map packs the pages read (prototype/owner-ui/js/tiles.js); null reader = no packs, the pages keep their sketches.
+    private val packs: () -> PackReader? = { PackReaders.reader() },
+) {
     private var nextAct = 0L
 
     @JavascriptInterface
@@ -89,6 +109,32 @@ class MDNativeBridge(private val core: AppCore, private val host: BridgeHost) {
 
     @JavascriptInterface
     fun pendingInvite(): String = host.pendingInvite()
+
+    // ---- md-x-int-w3-shell: the offline map packs (md-ffi's MapPacks); an empty answer means "the phone holds nothing" ----------
+
+    /** The bytes of one road tile (`<level>_<row>_<col>`) as base64 text, or "". */
+    @JavascriptInterface
+    fun packTile(key: String): String = try {
+        packs()?.tile(key)?.let { java.util.Base64.getEncoder().encodeToString(it) } ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
+    /** Places and roads whose name starts with [prefix], at most [n], as JSON text (an array), or "". */
+    @JavascriptInterface
+    fun packSearch(prefix: String, n: Int): String = try {
+        packs()?.search(prefix, n) ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
+    /** The nearest road and place to a point (degrees times 10^7) as JSON text `{road, place}`, or "". */
+    @JavascriptInterface
+    fun packReverse(latE7: Int, lonE7: Int): String = try {
+        packs()?.reverse(latE7, lonE7) ?: ""
+    } catch (e: Exception) {
+        ""
+    }
 
     companion object {
         const val FAULT_VIEW = """{"error":"fault"}"""

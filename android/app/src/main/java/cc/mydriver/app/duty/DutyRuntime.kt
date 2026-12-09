@@ -117,8 +117,13 @@ class DutyRuntime private constructor(private val app: Context) {
 
     // ---- inside ---------------------------------------------------------------------------------------------------------------
 
+    /** md-x-int-w3-shell: sends each fix on duty to the driver core as `traffic_fix` (set by [DutyHooks.wrapDriver]). */
+    @Volatile
+    var traffic: cc.mydriver.app.w3.TrafficFixSender? = null
+
     private fun onFix(fix: GnssFix) {
         latest = fix
+        if (engine.onDuty) traffic?.offer(fix) { io.execute(it) }
         locationPort.fixes.offer(fix)
         apply(engine.onFix(fix))
     }

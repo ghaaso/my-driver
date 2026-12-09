@@ -57,6 +57,18 @@ class ShellRuntime(private val context: Context) {
         return if (role == Role.OWNER) ownerCore() else cc.mydriver.app.duty.DutyHooks.wrapDriver(context, driverCore())
     }
 
+    // md-x-int-w3-shell: the offline map packs of the chosen role (one MapPacks per role folder; the pages read it through the bridge).
+    private val packObjects = HashMap<Role, uniffi.md_ffi.MapPacks>()
+    private val packFetch = cc.mydriver.app.w3.PackFetchOnce()
+
+    @Synchronized
+    private fun packs(role: Role): uniffi.md_ffi.MapPacks =
+        packObjects.getOrPut(role) { uniffi.md_ffi.MapPacks(net, keys, dir(if (role == Role.OWNER) "owner" else "driver")) }
+
+    init {
+        PackReaders.source = { runCatching { roles.chosen?.let { cc.mydriver.app.w3.UniffiPackReader(packs(it)) } }.getOrNull() }
+    }
+
     fun isSignedUp(role: Role): Boolean = if (role == Role.OWNER) ownerCore().signedUp() else driverCore().enrolled()
 
     /** One sync round now, on the calling thread. Returns the K3 answer, or `{"ok":false,"error":"no_role"}` before a role exists. */
@@ -65,6 +77,8 @@ class ShellRuntime(private val context: Context) {
         val core = core(role)
         val answer = core.sync()
         cc.mydriver.app.acts.Notifier.afterSync(context, role, core, answer) // md-x-int-shell-acts: local notifications after each sync
+        // md-x-int-w3-shell: the map packs are fetched once after sign-in, on this (the sync) thread, after the sync so the two never share the device folder at once.
+        packFetch.afterSync(answer.contains("\"ok\":true"), { isSignedUp(role) }) { packs(role).fetch() }
         return answer
     }
 
