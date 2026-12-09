@@ -8,12 +8,14 @@ use serde_json::{Value, json};
 pub mod views {
     pub mod day;
     pub mod home;
+    pub mod household; // md-x-int-own-household
     pub mod money;
 }
 
 pub mod commands {
     pub mod day;
     pub mod home;
+    pub mod household; // md-x-int-own-household
     pub mod money;
 }
 
@@ -142,6 +144,7 @@ pub fn query(view: &str, params: &Value, replica: &Replica) -> Option<Value> {
     views::home::query(view, params, replica)
         .or_else(|| views::day::query(view, params, replica))
         .or_else(|| views::money::query(view, params, replica))
+        .or_else(|| views::household::query(view, params, replica)) // md-x-int-own-household
         .or_else(|| Some(json!({ "notBuilt": true })))
 }
 
@@ -154,6 +157,7 @@ pub fn handle(cmd: &str, args: &Value, replica: &Replica, ctx: &mut CommandCtx) 
     commands::home::handle(cmd, args, replica, ctx)
         .or_else(|| commands::day::handle(cmd, args, replica, ctx))
         .or_else(|| commands::money::handle(cmd, args, replica, ctx))
+        .or_else(|| commands::household::handle(cmd, args, replica, ctx)) // md-x-int-own-household
         .or_else(|| Some(CmdResult::not_built()))
 }
 

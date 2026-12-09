@@ -21,6 +21,7 @@ use md_attendance::x_record_kinds::{DutyEnded, ShiftPlanPublished};
 use md_core::store::HouseholdStore;
 use md_core::x_pay::{PayReplica, PayWriteError};
 use md_core::x_workflow::WorkflowBook;
+use crate::commands::household::HouseholdPart; // md-x-int-own-household
 use md_flags::engine::{FlagEngine, FlagError, FlagKind, Grade, Host, IntegrityLevel, Observation};
 use md_flags::x_record_kinds::{CitedMedia, FlagClosed, FlagRaised};
 use md_ledger::book::deduction_id;
@@ -133,6 +134,11 @@ pub struct Replica {
     /// A deduction amount the owner's rules propose for a kind of flag, in whole rupees. Empty by default: no document
     /// defines one, so a flag has no proposed amount (`amount: null`) and the owner types the figure in.
     pub proposals: BTreeMap<FlagKind, i64>,
+
+    // ---- md-x-int-own-household: begin ----
+    /// The household facts (places, cars, rules, delegates, ...) and breach records the owner wrote.
+    pub hh: HouseholdPart,
+    // ---- md-x-int-own-household: end ----
 }
 
 /// What a command may use besides the replica: the time and the record writes it asks the host to apply.
@@ -323,10 +329,15 @@ impl Replica {
                 let bytes = env.encode().map_err(|_| ReplicaError::Hash)?;
                 pay_store.append(env.id, &bytes).map_err(ReplicaError::Store)?;
                 any_pay = true;
+            // ---- md-x-int-own-household: begin ----
+            } else if from_owner {
+                out.hh.fold(env).map_err(payload_err)?;
+            // ---- md-x-int-own-household: end ----
             }
             seen.push(Seen { id: env.id, wall: env.times.wall.unix_millis(), place });
         }
         out.shift_plan_published = !plans.is_empty();
+        out.hh.records = envs.len(); // md-x-int-own-household
 
         // The chains: a record that directly follows another of its device holds the hash of that predecessor.
         for (device, mut list) in chains {
