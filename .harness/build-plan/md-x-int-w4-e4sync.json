@@ -1,0 +1,24 @@
+{
+  "unit": "md-x-int-w4-e4sync",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 1,
+  "limit_M": 4,
+  "skills": [],
+  "lane": "adapter",
+  "owns": [
+    "android/app/src/androidTest/java/cc/mydriver/app/E2eTest.kt: the test `e4a_driver_duty_and_checklist` only (lines ~127-153)",
+    "Problem found on the second two-emulator run (E1-E3 pass on the merged tip 6d591fd): `E4 FAIL duty_start: {\"effects\":[],\"error\":\"not_paired\",\"ok\":false}` on md-driver. Cause, read by the coordinator: every `am instrument` run is a fresh app process. crates/md-driver/src/commands/duty.rs:158-162 `duty_start` answers `not_paired` unless the driver replica's `profile_decision` is Accepted; that value comes from the owner's acceptance record in the K-D5 driver feed, and crates/md-ffi/src/x_app.rs:445-500 and :645-657 build the replica from `feeds` that exist only in memory, filled by `sync()` (x_driver_cycle::read_feeds); a new process has none until its first sync. `e3d_driver_sees_accepted` syncs in a loop (E2eTest.kt:116-123) and passes; `e4a_driver_duty_and_checklist` starts with `consent_decide`, `contract_sign` and `duty_start` and never syncs, so the replica has no acceptance",
+    "Fix (test only): at the start of e4a, before consent_decide, wait with `E2e.waitUntil(90_000) { core.sync(); core.query(\"status\", \"{}\").contains(\"accepted\", ignoreCase = true) }` exactly as e3d does, and report it with `E2e.report(\"E4\", accepted, \"driver app shows the paired state after a fresh start: $status\")`; if it is not accepted the test goes on (the next line then fails with the real answer). Also add a `core.sync()` after `contract_sign` and before `duty_start` is NOT needed; change nothing else. Check that no other test in E2eTest.kt that starts a fresh process on the driver or owner uses a replica value without a prior sync (e4b syncs in its loop; e3c syncs in its loop); say what you found in the HANDBACK. Do not change production code. If the real app has the same fault on a cold start (the driver shell calling duty_start before its first sync), say so in the HANDBACK with file:line of what the shell does at start (search android/app/src/main for `sync(`), without changing it",
+    "Check: compile the test APK: `android\\gradlew.bat --no-daemon assembleDebugAndroidTest` in your copy through PowerShell as the common brief and C:/my-driver-work/units/md-x-int-w4-signup/HANDBACK.md describe (the gitignored jniLibs and md_ffi.kt are missing in your copy: copy them from C:/my-driver-work/units/_landing/android/app/src/main/jniLibs and .../java/uniffi/md_ffi/md_ffi.kt, do not commit them). Exit code in the HANDBACK. The behaviour is verified by the coordinator on the emulators afterwards; you start no emulator. No Rust change, no Cargo, no kit-queue needed"
+  ],
+  "tests": {
+    "crate": "none",
+    "file": "android/app/src/androidTest/java/cc/mydriver/app/E2eTest.kt",
+    "ids": [],
+    "ids_source": "the Gradle compile of the androidTest APK; the behaviour is the coordinator's emulator run"
+  },
+  "basis": "r57-0173"
+}

@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-int-w4-profile",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 3,
+  "limit_M": 8,
+  "skills": [],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-owner/src/replica.rs (the owner's fold of the driver's records, `Home2::fold`, lines ~292-340 and the loop at ~546-575); crates/md-owner/tests/it/int_own_home2.rs (the test helper at ~218 and the profile-decision tests); one new test file or case in crates/md-owner/tests/it/ if int_own_home2.rs cannot hold it (append its `mod` line to main.rs only)",
+    "Problem found on the two-emulator run (E3c, the tester's E3 never ran because sign-up failed first): after the driver app runs `send_profile` and syncs, the owner app's `decision` view answers `Nothing waiting here` for 90 s. The sentence about the code, read by the coordinator: crates/md-driver/src/commands/duty.rs:111 and :480-486 write the driver's `send_profile` as a `DriverAction` record named `profile_sent` (fold_duty.rs:56, ACTION_PROFILE_SENT; tag in the Identity block, offset 90, per the comment at fold_duty.rs:60-62). crates/md-owner/src/replica.rs:318-320 creates the owner's `DecisionKind::Profile` entry (id `dec-profile-N`) only when it reads a `TermsAccepted` authored by the driver, and the driver writes that record at `contract_sign` (duty.rs:503-507 `build_terms`), which the driver app only reaches AFTER the owner accepted (join.js: profile page -> status -> owner accepts -> consent page -> contract_sign). So the owner can never see the profile decision before it has accepted. The existing tests hide it: int_own_home2.rs:218 puts a driver-authored TermsAccepted directly into the feed.",
+    "Fix (smallest): in `Home2::fold`, a non-owner (driver) `DriverAction` record whose `what` is `profile_sent` creates one pending `DecisionKind::Profile` decision, exactly as the driver `TermsAccepted` does today (same id scheme, `request: env.id`, `at: wall`, `new_device: None`, status Pending). Then the driver's later `TermsAccepted` (written at contract_sign) must NOT create a second Profile decision once a Profile decision already exists for that driver (otherwise the owner would be asked again after accepting; line ~356 resolves a decision only by an owner TermsAccepted at or after `d.at`); keep the old behaviour for a feed that holds a driver `TermsAccepted` and no `profile_sent` (create the decision when no Profile decision exists yet) so the existing tests and flows that rely on it stay valid. Decode the DriverAction with the type and decoder md-driver uses (fold_duty.rs, `DriverAction`, search `fn profile_of` and the tag constant); if md-owner cannot depend on md-driver's type without a Cargo.toml change, STOP and report BLOCKED with the exact dependency edge (no Cargo.toml change is allowed; the fallback then is reading only the tag and the `what` text from the payload bytes the way the existing owner fold reads other foreign kinds; say what you chose and why)",
+    "Check: (1) a new test shows the failing case once: an owner replica fed the driver's `profile_sent` action record (built through md-driver's own writer or the same envelope bytes the driver app writes) and no TermsAccepted answers `decision` with type `profile`, `resolved:false`, two acts; it fails against the unchanged code; (2) after the owner's `accept_profile` the decision is resolved and the driver's later TermsAccepted does not make a new pending one; (3) the whole md-owner `it` suite and md-driver `it` suite still pass; clippy -D warnings on md-owner and md-driver. Put the exact commands and exit codes in the HANDBACK",
+    "Do not edit md-driver, md-server, md-ffi, the Android app or ops files; if the fix needs a change there, STOP and report BLOCKED with file:line. No new external crate"
+  ],
+  "tests": {
+    "crate": "md-owner",
+    "file": "crates/md-owner/tests/it/int_own_home2.rs",
+    "ids": ["int_own_home2"],
+    "ids_source": "the md-owner home2 tests plus the new profile_sent case"
+  },
+  "basis": "r57-0173"
+}

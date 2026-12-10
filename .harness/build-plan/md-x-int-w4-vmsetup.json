@@ -1,0 +1,26 @@
+{
+  "unit": "md-x-int-w4-vmsetup",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 2,
+  "limit_M": 6,
+  "skills": [".claude/skills/rust-security-audit/SKILL.md sections 11-13 (scripts and build; never a literal secret in a file)"],
+  "lane": "adapter",
+  "owns": [
+    "ops/vm-test/lib.sh, ops/vm-test/e2e.sh, ops/vm-test/emu.ps1, ops/vm-test/README.md; docs/ops/WSL-ENV-RECORD.md and docs/ops/HOME-HOSTING.md (only the lines about MD_PG_URL and port 19000); no other file",
+    "Gap A (the MD_PG_URL form has no password): lib.sh:9 defaults MD_PG_URL to `postgres://postgres@127.0.0.1:$PG_PORT/postgres` and HOME-HOSTING.md:205 and e2e.sh C1 use it; the Rust client does not read the passfile (`Pool(Backend(Error { kind: Config, cause: Some(\"password missing\") }))`, 64 PostgreSQL tests failed). Make the vm-test scripts build the URL with the password read from `~/.pgpass` (the line for port $PG_PORT, user postgres) at run time when MD_PG_URL is not given; if there is no passfile line, keep the form without password and print one hint line. The password is never written into a file or into the printed plan or result lines (print the URL with `***`). The `--print-plan` text and the self-test (`sh ops/vm-test/e2e.sh --self-test`, int_vm_scripts_001-004) must still pass; x_ops_scripts' leak scanner scans every file under ops/ for literal secrets (`crates/md-server/tests/it/x_ops_scripts.rs` `leak`), so no literal credential or host shape. Document the form in HOME-HOSTING.md section 3 and WSL-ENV-RECORD.md",
+    "Gap B (nothing listens on port 19000, so V1 and V2 `--check pairing` fail, media POST answers 503): e2e.sh and emu.ps1 must make sure md-storage is running before V1 and before the emulator steps and leave it as they found it. Add `ensure_storage` to lib.sh: if `curl` to $STORAGE_URL/objects/<32 zero hex>/<64 zero hex> gets no answer, start `$REPO_DIR/target/debug/md-storage --dir <fresh dir under /tmp> --listen 127.0.0.1:19000` (look up the real flags in crates/md-storage/src/main.rs; the tester used `md-storage --dir /tmp/p54-store --listen 127.0.0.1:19000`) in the background, remember its pid and dir, and stop it and remove the dir at exit only when this script started it; if the binary is missing, FAIL with a line that says so. emu.ps1 (Windows side, calls the distro through `wsl -d mydriver-test -u root`) does the same through a small call, so the emulator run needs no hand step. Update the README and the sentence in WSL-ENV-RECORD.md line 21 (\"nothing listens there ... dead on purpose\") to say the scripts start it for a run",
+    "Gap C (md-server in the distro was stopped by an unknown `systemctl stop` at 02:09:47 during the tester's run): the cause is outside this repo (another session shares the distro). Do not try to fix it. Make e2e.sh and emu.ps1 check `systemctl is-active md-server` first and start it (as root) when it is inactive, saying so in one line, and leave the state as found (stop only what the script started). List the cause as open in the HANDBACK",
+    "Check: `sh ops/vm-test/e2e.sh --self-test` and `--print-plan` inside the distro (`wsl -d mydriver-test -u root -- sh /mnt/c/my-driver-work/units/<unit>/ops/vm-test/e2e.sh --self-test`); `sh -n` on each script; the PowerShell parse check of emu.ps1 (`[System.Management.Automation.Language.Parser]::ParseFile`); and, with the distro's md-server and PostgreSQL up, `sh ops/vm-test/e2e.sh --only V1` run once (it must now PASS without a hand-started storage and must stop the storage it started). The leak scanner of x_ops_scripts must still pass on your files: run `cargo test -p md-server --test it -- ops_scripts` in the distro only if the distro has the toolchain for it (see WSL-ENV-RECORD.md), else run the same scan by hand with grep for the patterns in `leak` and say so",
+    "Do not edit anything else; other units own the android folder and md-ffi tests (md-x-int-w4-signup) and the three md-server test files (md-x-int-w4-tests)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "ops/vm-test/e2e.sh",
+    "ids": ["int_vm_scripts_001", "int_vm_scripts_002", "int_vm_scripts_003", "int_vm_scripts_004"],
+    "ids_source": "ops/vm-test/e2e.sh --self-test; plus V1 run once"
+  },
+  "basis": "r57-0173"
+}

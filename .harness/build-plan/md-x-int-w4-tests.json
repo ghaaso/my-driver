@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-int-w4-tests",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 2,
+  "limit_M": 6,
+  "skills": [],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-server/tests/it/x_ops_scripts.rs, crates/md-server/tests/it/x_server_metrics.rs, crates/md-server/tests/it/x_load.rs (the three test files only; no production code)",
+    "Item 3: x_ops_scripts.rs:286-287 `ops_scripts_inv_003` asserts the leak scan walks exactly 12 files under ops/; the tree has 21 (ops/vm-test and ops/android were added). The count is only a guard that the walker found files. Change it to a guard that cannot go stale (for example `all.len() >= 12`, with the reason in the message), keep the scan of every file. Do not change the leak scanner. The test is cfg(unix): run it inside the WSL distro (see the common brief) and show it failing once (old assertion against the 21 files) and passing after",
+    "Item 4a: x_server_metrics.rs `server_metrics_inv_006` failed once inside a full run (`x_server_metrics.rs:334 assertion left == right`, the line that compares the number of `md_drill_%` databases after the weekly drill with the number before) and passes alone. Likely cause, to verify by reading the other tests of the file and of the md-server `it` binary: tests run in parallel against the one cluster (MD_PG_URL) and another test's drill creates or drops an `md_drill_*` database between the two counts. If the cause is in the test, make it count only what it can own (for example give this test's drill a name or a connection scope of its own, or compare only databases whose name belongs to this run), and show it still catches a drill that leaves its database behind. If the cause is not in the test, change nothing and list it in the HANDBACK with the evidence. Run in the distro with MD_PG_URL (see the common brief), the whole `x_server_metrics` file with default parallelism, twice",
+    "Item 4b: x_load.rs `load_inv_002` (`x_load.rs:318 goodput between 2x and 10x spans 252.0 to 389.0 per second`, needs lo >= 0.7 hi) failed twice alone and passed in a full run: a timing band measured on a shared 24-core machine. Fix a flaky test only where the cause is in the test: read the band and step code, say whether the cause is the measurement (then list it, change nothing) or a defect in the test (then fix it). Do not loosen 0.7 without a reason from the code, and never to make one run pass. It needs MD_SLOW=1 and MD_PG_URL and takes minutes: run it in the background in the distro, at most twice",
+    "Do not edit anything else; other units own the android folder, md-ffi tests (md-x-int-w4-signup) and ops/vm-test, docs/ops (md-x-int-w4-vmsetup)"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_ops_scripts.rs",
+    "ids": ["ops_scripts_inv_003", "server_metrics_inv_006"],
+    "ids_source": "the tester's record (P54 rows ops_scripts_inv_003, server_metrics_inv_006, load_inv_002)"
+  },
+  "basis": "r57-0173"
+}

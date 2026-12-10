@@ -1,0 +1,29 @@
+{
+  "unit": "md-face-svc",
+  "phase": "AI-1",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-ai-svc"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [],
+  "lane": "ai",
+  "owns": [
+    "cpp/md-ai/src/face/** and face tests",
+    "produces the held face routes /v1/face/enrol|verify of C-3"
+  ],
+  "tests": {
+    "crate": "cpp/md-ai",
+    "file": "cpp/md-ai/tests/face_svc_smoke.cpp",
+    "ids": [
+      "face_svc_inv_001",
+      "face_svc_inv_002"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "r57-0173",
+  "gated": true,
+  "gate": "face licence, D10"
+}

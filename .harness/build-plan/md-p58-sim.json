@@ -1,0 +1,27 @@
+{
+  "unit": "md-p58-sim",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 8,
+  "limit_M": 15,
+  "skills": [".claude/skills/rust-async-concurrency/SKILL.md"],
+  "lane": "adapter",
+  "owns": [
+    "crates/md-owner-host/src/modelsim.rs (+ submodules under crates/md-owner-host/src/modelsim/)",
+    "crates/md-owner-host/src/bin/md-modelsim.rs",
+    "crates/md-owner-host/src/bin/md-faultproxy.rs",
+    "crates/md-owner-host/tests/it/int_modelsim.rs (+ its one mod line in crates/md-owner-host/tests/it/main.rs)",
+    "crates/md-owner-host/seeds/regressions.txt",
+    "crates/md-owner-host/Cargo.toml only for [[bin]] entries or a workspace path dependency; crates/md-owner-host/src/lib.rs only for the one `pub mod modelsim;` line",
+    "Nothing else: a needed change elsewhere is listed with file:line in the HANDBACK, not made"
+  ],
+  "tests": {
+    "crate": "md-owner-host",
+    "file": "crates/md-owner-host/tests/it/int_modelsim.rs",
+    "ids": ["int_modelsim"],
+    "ids_source": "P58-run-2 brief: PLAN 4.1-4.4"
+  },
+  "basis": "t7-0602"
+}

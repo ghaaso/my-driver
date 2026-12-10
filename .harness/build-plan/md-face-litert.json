@@ -29,5 +29,6 @@
     "ids_source": "section 5 \"Invariant tests of units with no R1 ids\" of docs/architecture/MODULE-MAP.md (one test fn per id, named <area>_inv_<nnn>)"
   },
   "basis": "r57-0173",
-  "gated": true
+  "gated": true,
+  "retired": "UR-30 (2026-12-10): phones carry no models; not built"
 }

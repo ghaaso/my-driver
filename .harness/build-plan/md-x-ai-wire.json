@@ -1,0 +1,39 @@
+{
+  "unit": "md-x-ai-wire",
+  "phase": "AI-1",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-ai-jobs",
+    "md-docread",
+    "md-readers-rules"
+  ],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "top",
+  "owns": [
+    "crates/md-server/src/x_ai.rs (new)",
+    "own blocks in crates/md-server/src/routes.rs (media upload: enqueue, wait up to 3 s, C-5), main.rs (C-6, worker start), metrics.rs (queue depth, time in queue, per-kind latency, fallback rate, accepted/edited/rejected)",
+    "produces C-5; consumes C-1, C-2, C-6, C-7"
+  ],
+  "tests": {
+    "crate": "md-server",
+    "file": "crates/md-server/tests/it/x_ai.rs",
+    "ids": [
+      "x_ai_inv_001",
+      "x_ai_inv_002",
+      "x_ai_inv_003",
+      "x_ai_inv_004",
+      "x_ai_inv_005"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "r57-0173",
+  "gated": true,
+  "gate": "via md-docread (D9)"
+}

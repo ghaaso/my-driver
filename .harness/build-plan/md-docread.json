@@ -1,0 +1,33 @@
+{
+  "unit": "md-docread",
+  "phase": "AI-1",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-ai-contract"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "M",
+    "S"
+  ],
+  "lane": "ai",
+  "owns": [
+    "crates/md-docread/** (PdfText via lopdf, QR via rxing)",
+    "consumes C-1 (kind doc.payout_pdf)"
+  ],
+  "tests": {
+    "crate": "md-docread",
+    "file": "crates/md-docread/tests/it/docread.rs",
+    "ids": [
+      "docread_inv_001",
+      "docread_inv_002",
+      "docread_inv_003"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "r57-0173",
+  "gated": true,
+  "gate": "D9"
+}

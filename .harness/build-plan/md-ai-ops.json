@@ -1,0 +1,30 @@
+{
+  "unit": "md-ai-ops",
+  "phase": "AI-1",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-ai-svc"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [],
+  "lane": "ai",
+  "owns": [
+    "ops/ai/** (models.lock: file, URL, SHA-256, licence; fetch script refusing a hash mismatch; systemd md-ai.service with Restart=on-failure, backoff, start-limit cap)",
+    "docs/ops/LOCAL-AI.md",
+    "consumes C-6"
+  ],
+  "tests": {
+    "crate": "ops/ai",
+    "file": "ops/ai/tests/ai_ops_check.sh",
+    "ids": [
+      "ai_ops_inv_001",
+      "ai_ops_inv_002"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "r57-0173",
+  "gated": true,
+  "gate": "D7, D8"
+}

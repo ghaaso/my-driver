@@ -43,6 +43,7 @@ Unit names start `md-` (builds.json prefix). Needs are code needs only (ORCHESTR
 | 5 | `md-ffi`; `md-server-api` | `md-ffi`: all three core units; `md-server-api`: `md-core-employer`, `md-store-pg`, `md-server-edge`, `md-relay`, `md-push`, `md-archive` |
 | end | `md-suite` (kind run, phase A, Sonnet judged): the full suite | everything above |
 | held | `md-x-android-lib`, `md-face-litert`, `md-x-size`, `md-x-load` | Hold until the user's install OK (D3, D4) |
+| AI-1 | `md-ai-contract`, then `md-ai-svc`, `md-ai-jobs`, `md-docread`, `md-readers-rules` (parallel), then `md-x-ai-wire`, `md-ai-ops`, `md-ai-bench`; held: `md-face-svc`, `md-x-face-wire`, `md-face-burst` | the user's go on wave AI-1 (UR-30); D7-D10 per row |
 
 ### Contract units (serial, then two parallel)
 
@@ -59,7 +60,7 @@ Unit names start `md-` (builds.json prefix). Needs are code needs only (ORCHESTR
 
 `md-store-sqlite`, `md-store-pg`, `md-wire-codec` (hand conversions; needs `md-c-records` only), `md-relay`, `md-push`, `md-archive`, `md-mapbuild` (OSM PBF to road pack and place index; the Planetiler basemap is an operations row), `md-server-edge` (axum edge stack, auth, RLS tenant setting, jobs table).
 
-**Totals:** 4 contract + 33 wave-3 + 3 wave-4 + 2 wave-5 + 1 suite = 43 host units; 4 gated rows; 47 rows in all.
+**Totals:** 4 contract + 33 wave-3 + 3 wave-4 + 2 wave-5 + 1 suite = 43 host units; 4 gated rows; 47 rows in all. Wave AI-1 adds 11 rows (8 host, 3 held for the face licence).
 
 ### Row fields (merge note §6, "Row format")
 
@@ -68,7 +69,31 @@ Unit names start `md-` (builds.json prefix). Needs are code needs only (ORCHESTR
 - Kind `build-invariant`: `md-skeleton`, `md-c-records`, `md-c-ports`, `md-records-log`, `md-identity-enrol`, `md-integrity`, `md-ledger-pay`. Kind `build`: all other builders. Kind `run`: `md-suite`.
 - Skills (ORCHESTRATION §13; letters R ownership, M error-handling, P async, C type-design, S security-audit, W unsafe-ffi): contract units `C,M`; domain units `C,M`; units taking untrusted input (`md-identity-enrol`, `md-integrity`, `md-records-log`, `md-wire-codec`, `md-server-edge`, `md-server-api`, `md-sync`) add `S`; async adapters (`md-store-pg`, `md-relay`, `md-push`, `md-archive`, `md-server-edge`, `md-server-api`) `P,M`; `md-store-sqlite` `M,W`; `md-ffi` `M,W,S`; `md-face-litert` `W,M`; `R` is never in a row (a builder reads it only on a borrow error); `md-suite` none.
 - Rows with no R1 id (12 units: `md-c-ports`, `md-c-wire`, `md-core-session`, `md-face-litert`, `md-ffi`, `md-mapbuild`, `md-push`, `md-store-sqlite`, `md-wire-codec`, `md-x-android-lib`, `md-x-load`, `md-x-size`) each name their own invariant tests in `tests.ids` (`<area>_inv_<nnn>`) and their test file in `tests.file`; the list, with what each checks and its source, is MODULE-MAP.md section 5 ("Invariant tests of units with no R1 ids"). `md-x-size` keeps its file in `xtask` (no crate of that name exists) and `md-x-load` in `md-server`; their `tests.crate` says so. Gated ones (`MD_ANDROID=1`, `MD_SLOW=1`, `MD_PG_URL`) are `#[ignore]` with a reason and counted.
-- Lanes: `contract` (4), `domain` (25), `adapter` (8), `core` (3), `top` (2), `suite` (1), `android` (4).
+- Lanes: `contract` (4), `domain` (25), `adapter` (8), `core` (3), `top` (2), `suite` (1), `android` (4), `ai` (8 rows, 1 held; the three held face rows sit in `ai`, `top` and `android`).
+
+### Wave AI-1, local AI on the user's PC (UR-30; P59)
+
+Sonnet builders; E and limit from section 6 (builder 4/10 M, contract and core 6/12 M, build-invariant like `md-x-server-pg` 7/15 M, all `r57-0173`; run (judged) 1.4 M from `hc1-0110` with the run fence 2.6 M). Contracts C-1..C-7: .harness/units/P59-local-ai.md T2. Row files: `.harness/build-plan/<unit>.json`.
+
+| # | Unit | Kind, lane | Needs | Owns | One check | E / limit M | Gate |
+|---|---|---|---|---|---|---|---|
+| 1 | `md-ai-contract` | build, ai | landed `build` tip | `crates/md-wire/src/ai.rs` (+1 `pub mod ai;` line in md-wire lib.rs); one `md-ai` 6000-6999 block in `pg_migrations.rs`; the `proposal` field in md-wire's media upload response type (own block); `contracts/ai/**` | `crates/md-wire/tests/it/ai_contract.rs`: ai_contract_inv_001-004 (every fixture parses with deny_unknown_fields; kind strings round-trip; ranges disjoint; response without `proposal` still parses) | 6 / 12 | none |
+| 2 | `md-ai-svc` | build, ai | 1 | `cpp/md-ai/**` (CMake, C++17, ORT C++ CUDA EP, PP-OCRv5 server det+rec, C-3 routes) | in the test WSL distro: `cmake --build` + `ctest`: fixed image gives a response matching the C-4 fixture shape; `/live` with no GPU; `/ready` 503 until loaded; 504 past deadline | 6 / 12 | D7, D8 |
+| 3 | `md-ai-jobs` | build-invariant, ai | 1 | `crates/md-ai-jobs/**` (migrations 6000-6001, queue, workers, breaker, stop switch, readiness poll, HTTP client on `reqwest`, fake md-ai replaying C-4) | `crates/md-ai-jobs/tests/it/ai_jobs.rs`: ai_jobs_inv_001-008 (idempotent enqueue; two workers never take one job; deadline drop; priority and shedding; one retry then `dead`; breaker; stop switch; not-ready gives `no_proposal`); PostgreSQL tests `#[ignore]` on `MD_PG_URL`, run quoted | 7 / 15 | none |
+| 4 | `md-docread` | build, ai | 1 | `crates/md-docread/**` (`PdfText` via `lopdf`, QR via `rxing`) | docread_inv_001-003 (text layer read; QR decoded; malformed PDF refused without panic) | 4 / 10 | D9 |
+| 5 | `md-readers-rules` | build, ai | 1 | `crates/md-readers/**` (pure functions: P1 pump/odometer parse and checks, P2 payout parsers and rules, P3 NIC/licence rules, shadow record type) | readers_inv_001-008 (litres x price near amount; odometer >= last; litres <= tank; receipt = pump amount; payout amount/date/reference/duplicate; NIC 5-7-1 and card = licence; expiry in future; shadow record holds no raw text) | 4 / 10 | none |
+| 6 | `md-x-ai-wire` | build, top | 3, 4, 5 | `crates/md-server/src/x_ai.rs` (new); own blocks in `routes.rs` (media upload: enqueue, up to 3 s wait, C-5), `main.rs` (C-6, worker start), `metrics.rs` (queue depth, time in queue, per-kind latency, fallback rate, accepted/edited/rejected) | `crates/md-server/tests/it/x_ai.rs`: x_ai_inv_001-005 with the fake (proposal within 3 s; slow gives none, then via sync; md-ai down leaves server unaffected; owner-verify mismatch gives one flag; stop switch) | 6 / 12 | via 4 (D9) |
+| 7 | `md-ai-ops` | build, ai | 2 | `ops/ai/**` (`models.lock`: file, URL, SHA-256, licence; fetch script refusing a hash mismatch; systemd `md-ai.service` with `Restart=on-failure`, backoff, start-limit cap), `docs/ops/LOCAL-AI.md` | in the test distro: `systemd-analyze verify md-ai.service`; fetch script dry run refuses a wrong hash | 4 / 10 | D7, D8 |
+| 8 | `md-ai-bench` | run (judged), ai | 2, 6, 7 | `ops/ai/bench/**`; result `.harness/units/md-ai-bench.md` | on the 5070: per-kind latency p50/p95, total GPU memory peak (nvidia-smi totals; per-process not available in WSL), host RAM; the quality bar later from shadow labels | 1.4 / 2.6 | D7, D8 |
+| 9 | `md-face-svc` | build, ai | 2 | `cpp/md-ai/src/face/**`, face tests | ctest: enrol gives a template; verify same person passes, different fails on fixtures | 4 / 10 | face licence, D10 |
+| 10 | `md-x-face-wire` | build, top | 3, 9 | `crates/md-server/src/x_face.rs`, migration 6002 (templates), UR-4 deletion kept | x_face_inv_001-003 | 4 / 10 | face licence |
+| 11 | `md-face-burst` | build, android | 1, 10 | phone capture and signed upload of bursts (OA-12) | Android unit test | 4 / 10 | face licence, D3 |
+
+- Order: 1, then {2, 3, 4, 5} in parallel, then 6, then 7, then 8. Face rows 9-11 held. Width: within WIDTHS (at most 8 builders; md-server units 2).
+- Repair reserve: 2 units x 4 / 10 M.
+- Sums: rows 1-8 E 38.4 M (limits 83.6 M); face rows 12 M (30 M); repairs 8 M (20 M). Wave AI-1 without face E 46.4 M; with face 58.4 M. No measured Sonnet C++ builder record exists; rows 2 and 9 use the Rust builder basis.
+- Existing rows: `md-face-litert` is retired (UR-30: phones carry no models; not built); `md-x-size` is re-pointed to "no ML runtime in the APK"; D4 (LiteRT) is not fetched.
+- The C++ row's check is cmake/ctest run by its builder through kit-queue and quoted in its hand-back; `tools/landing-check.mjs` runs cargo only and is unchanged.
 
 ## 3. Shared-file rules (P9-7; ORCHESTRATION §9)
 
@@ -107,8 +132,12 @@ Two writers never edit one file at once; parallel writers each get their own cop
 | Suite runs (after wave 2, after wave 4, end) | 3 | 4.2 M | 7.8 M |
 | Fetch and setup runs (Haiku run) | 2 | 0.8 M | 2.0 M |
 | Repair units for failed landings (HE: 22 of 108 checked landings failed; assume 20 %) | 9 | 36 M | 90 M |
+| Wave AI-1 units (P59) | 8 + 3 held | 38.4 M (face 12 M) | 83.6 M (face 30 M) |
+| AI-1 repairs | 2 | 8 M | 20 M |
 | Coordinator (Sonnet session; build root about 0.24 M a call, r57-0173; about 8 calls per unit) | 1 | 85 M | none |
 | Total | | about 311 M (the rows sum to 312.0 M; P9-13 states about 311 M) | |
+
+The 350 M cap proposal below predates wave AI-1; the AI-1 rows above are not in the total.
 
 **Proposed cap: 350 M tokens** (expected plus about 13 %), with a checkpoint after the contract units (waves 0-2). HE's note that coordination cost is about as much as the building (merge note §8) puts the risk above this; the cap stops the job and asks the user (ORCHESTRATION §5). The cap is the user's to agree before the first wave; until then it is a proposal.
 
@@ -129,9 +158,13 @@ Nothing below is downloaded without the user's word (ORCHESTRATION §12; binding
 | D1 | One `cargo generate-lockfile` and `cargo fetch` of the P9-9 crates and their dependencies (crates.io, a few hundred crates, tens of MB) | every unit (`--offline --locked` from then on) | before `md-skeleton` lands |
 | D2 | Docker Desktop started by the user, plus one pull of the `postgres:17` image (or a native PostgreSQL 17 install) | `md-store-pg` integration tests and the full suite's PostgreSQL part; nothing else waits | before `md-store-pg` lands (its tests are gated by `MD_PG_URL` until then) |
 | D3 | `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`; Android NDK r28 or later with SDK command-line tools and platform-tools/adb; `cargo install cargo-ndk` | the four gated Android and operations rows; no host unit | after the host build |
-| D4 | LiteRT C API prebuilt for Android, with its model | `md-face-litert`, `md-x-size` | with D3 |
+| D4 | LiteRT C API prebuilt for Android, with its model | `md-face-litert`, `md-x-size` | not fetched (UR-30) |
 | D5 | Java 17 and Gradle; Planetiler and the `pmtiles` CLI | the Android shell (UI work, parked) and the basemap build job | later |
 | D6 | Optional: cargo-nextest, cargo-deny with its advisory database, cargo-mutants | nothing required; each would add a check | the user's choice |
+| D7 | C++ toolchain in the WSL distro: CMake, C++17 compiler, CUDA toolkit for WSL-Ubuntu 12.8+ or 13.x with no Linux driver, cuDNN 9, ONNX Runtime Linux GPU C++ release | `md-ai-svc`, `md-ai-ops`, `md-ai-bench` | before `md-ai-svc` |
+| D8 | PP-OCRv5 server det + rec ONNX, Apache-2.0, pinned by SHA-256 | `md-ai-svc`, `md-ai-bench` | with D7 |
+| D9 | Rust crates `lopdf` and `rxing` plus one lockfile update | `md-docread`, `md-x-ai-wire` | before `md-docread` |
+| D10 | Face weights, after the licence is confirmed | `md-face-svc` | held |
 | none | iOS (`aarch64-apple-ios`, XCFramework) | needs a Mac (ADR-001 A1:134); out of scope on a Windows machine | not planned |
 
 **Fetch list (D1).** Declared in the root `[workspace.dependencies]` as `"<major.minor>"` requirements; `Cargo.lock` pins exact versions once. Versions were read from the crates.io sparse index on 2026-12-05 at 20:37 PST (newest non-yanked stable). `default-features = false` everywhere unless a feature list is given; the skeleton sets features and proves the lock holds no `aws-lc-sys` or `openssl-sys` (xtask test). All MSRVs are at most 1.89, below the 1.100.0 toolchain. `rand_core` is not declared directly.

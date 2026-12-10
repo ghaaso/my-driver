@@ -1,0 +1,33 @@
+{
+  "unit": "md-ai-contract",
+  "phase": "AI-1",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 6,
+  "limit_M": 12,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "ai",
+  "owns": [
+    "crates/md-wire/src/ai.rs (+1 `pub mod ai;` line in md-wire lib.rs)",
+    "one `md-ai` 6000-6999 block in crates/md-wire/src/pg_migrations.rs",
+    "the `proposal` field in md-wire's media upload response type (own block)",
+    "contracts/ai/** (schemas and fixtures)",
+    "produces contracts C-1, C-2, C-3, C-4, C-5"
+  ],
+  "tests": {
+    "crate": "md-wire",
+    "file": "crates/md-wire/tests/it/ai_contract.rs",
+    "ids": [
+      "ai_contract_inv_001",
+      "ai_contract_inv_002",
+      "ai_contract_inv_003",
+      "ai_contract_inv_004"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "r57-0173"
+}

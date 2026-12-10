@@ -1,0 +1,37 @@
+{
+  "unit": "md-ai-jobs",
+  "phase": "AI-1",
+  "kind": "build-invariant",
+  "model": "sonnet",
+  "needs": [
+    "md-ai-contract"
+  ],
+  "expected_M": 7,
+  "limit_M": 15,
+  "skills": [
+    "P",
+    "M",
+    "S"
+  ],
+  "lane": "ai",
+  "owns": [
+    "crates/md-ai-jobs/** (migrations 6000-6001, queue, workers, breaker, stop switch, readiness poll, HTTP client on reqwest, fake md-ai replaying the C-4 fixtures)",
+    "produces C-2, C-7; consumes C-1, C-3, C-4, C-6"
+  ],
+  "tests": {
+    "crate": "md-ai-jobs",
+    "file": "crates/md-ai-jobs/tests/it/ai_jobs.rs",
+    "ids": [
+      "ai_jobs_inv_001",
+      "ai_jobs_inv_002",
+      "ai_jobs_inv_003",
+      "ai_jobs_inv_004",
+      "ai_jobs_inv_005",
+      "ai_jobs_inv_006",
+      "ai_jobs_inv_007",
+      "ai_jobs_inv_008"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "r57-0173"
+}

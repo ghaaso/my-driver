@@ -1,0 +1,36 @@
+{
+  "unit": "md-readers-rules",
+  "phase": "AI-1",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [
+    "md-ai-contract"
+  ],
+  "expected_M": 4,
+  "limit_M": 10,
+  "skills": [
+    "C",
+    "M"
+  ],
+  "lane": "ai",
+  "owns": [
+    "crates/md-readers/** (pure functions: P1 pump/odometer parse and checks, P2 payout parsers and rules, P3 NIC/licence rules, shadow record type)",
+    "consumes C-1, C-2 (ai_proposals outcome values)"
+  ],
+  "tests": {
+    "crate": "md-readers",
+    "file": "crates/md-readers/tests/it/readers.rs",
+    "ids": [
+      "readers_inv_001",
+      "readers_inv_002",
+      "readers_inv_003",
+      "readers_inv_004",
+      "readers_inv_005",
+      "readers_inv_006",
+      "readers_inv_007",
+      "readers_inv_008"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "r57-0173"
+}

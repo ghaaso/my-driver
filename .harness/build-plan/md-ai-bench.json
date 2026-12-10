@@ -1,0 +1,31 @@
+{
+  "unit": "md-ai-bench",
+  "phase": "AI-1",
+  "kind": "run",
+  "model": "sonnet",
+  "needs": [
+    "md-ai-svc",
+    "md-x-ai-wire",
+    "md-ai-ops"
+  ],
+  "expected_M": 1.4,
+  "limit_M": 2.6,
+  "skills": [],
+  "lane": "ai",
+  "owns": [
+    "ops/ai/bench/**",
+    "result .harness/units/md-ai-bench.md (per-kind latency p50/p95, total GPU memory peak, host RAM)",
+    "consumes C-3, C-6"
+  ],
+  "tests": {
+    "crate": "ops/ai/bench",
+    "file": ".harness/units/md-ai-bench.md",
+    "ids": [
+      "ai_bench_001"
+    ],
+    "ids_source": "P59 wave AI-1 table T3 (.harness/units/P59-local-ai.md); invariant tests, one fn per id"
+  },
+  "basis": "hc1-0110",
+  "gated": true,
+  "gate": "D7, D8"
+}

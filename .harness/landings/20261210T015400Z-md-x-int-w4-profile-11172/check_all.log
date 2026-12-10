@@ -1,0 +1,4 @@
+# landing check: crates touched by the merge: md-owner
+# clippy: cargo clippy -p md-owner --all-targets --offline --locked -- -D warnings -> 0
+# test: cargo test -p md-owner --offline --locked -> 0
+# landing check: pass

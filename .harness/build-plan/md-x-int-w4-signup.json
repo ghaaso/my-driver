@@ -1,0 +1,25 @@
+{
+  "unit": "md-x-int-w4-signup",
+  "phase": "B",
+  "kind": "build",
+  "model": "sonnet",
+  "needs": [],
+  "expected_M": 3,
+  "limit_M": 8,
+  "skills": [".claude/skills/rust-security-audit/SKILL.md sections 3, 4, 6 (untrusted input to authentication); .claude/skills/rust-error-handling/SKILL.md only if an error type or `?` flow changes"],
+  "lane": "adapter",
+  "owns": [
+    "android/app/src/main/java/cc/mydriver/app/duty/Attestation.kt (class ServerNonce) and android/app/src/test/java/cc/mydriver/app/duty/DutyTest.kt (one new test); crates/md-ffi/tests/it/int_ffi_app.rs (test int_ffi_app_001 only, lines ~435-447); crates/md-ffi/src/x_app.rs only if the int_ffi_app_001 cause is there",
+    "Item 1 (owner sign-up on the phone returns 400 at the first request). Cause found by the coordinator, from code: android Attestation.kt line 123, `ServerNonce.fetch` builds the K8 envelope with `\"headers\" to emptyMap()`, so POST /v1/auth/nonce goes out without an Idempotency-Key. md-server routes.rs:1079-1090 `require_idempotency_key` answers 400 `idempotency-key` for every non-GET without that header (ADR-004 D9; the header name is md_wire::routes::IDEMPOTENCY_KEY_HEADER = \"Idempotency-Key\", 1..=128 printable ASCII; the Rust client sends `<device hex>-<counter>`, device.rs:236-241). AttestedKeys.publicKey (Attestation.kt:74-80) turns the failed fetch into SecureKeyStoreFfiException.Unavailable, the core answers `offline`, and sign-up never reaches md-ffi's own nonce request. Fix: ServerNonce sends a fresh unique Idempotency-Key header (random UUID string is enough: the nonce route stores no key; or 32 random hex from SecureRandom) with every request it builds; keep App-Version as HttpNetTransport adds it. Grep android/app/src/main for any other hand-built envelope (`\"method\" to`) or direct `transport.send` of a non-GET without that header and fix the same way, listing each in the HANDBACK. Add one JUnit test in DutyTest.kt: a recording NetTransportFfi fake shows the nonce request carries a valid Idempotency-Key header and the nonce is parsed (show it failing against the old code once). Run `android\\gradlew.bat --no-daemon testDebugUnitTest` in your copy as the shell unit did (see C:/my-driver-work/units/md-x-int-w3-shell/HANDBACK.md for the exact invocation that worked: Start-Process/PowerShell, not cmd from Git Bash) and put the exit code in the HANDBACK",
+    "Item 2 (int_ffi_app_001 fails at 3454d6d: `int_ffi_app.rs:447 no enrolment was sent; left: [] right: [\"Post /v1/auth/nonce\"]`). Coordinator's hypothesis from code, which you verify before changing anything: line 445 `owner_app(&other_server, &Tmp::new(\"001b\"), ...)` makes a temporary `Tmp`; its Drop (lines 69-73) removes the folder at the end of the statement, so `other.sign_up(DerPasskey)` fails in md-client Device::next_idempotency_key -> commit -> FolderState::save (device.rs:236-242) before any request is sent. If true, the fault is in the test: bind the Tmp to a named variable that lives to the end of the test. If it is something else (find it with the failing run: `cargo test -p md-ffi --test it -- int_ffi_app_001`), fix it where it lives and say where; if the cause is in production code outside your files, stop and report BLOCKED with file:line. Run clippy -D warnings and the md-ffi `it` tests for int_ffi_app once at the end",
+    "Do not edit the server, md-client, other Kotlin files unrelated to the nonce request, the ops folder, or any file another unit of this wave owns (md-x-int-w4-tests owns md-server tests; md-x-int-w4-vmsetup owns ops/vm-test and docs/ops)",
+    "no new external crate"
+  ],
+  "tests": {
+    "crate": "md-ffi",
+    "file": "crates/md-ffi/tests/it/int_ffi_app.rs",
+    "ids": ["int_ffi_app_001_owner_signs_up_and_invites"],
+    "ids_source": "the failing test of the tester's record (P54 row int_ffi_app_001); plus the new Kotlin test in DutyTest.kt run by gradle testDebugUnitTest"
+  },
+  "basis": "r57-0173"
+}
