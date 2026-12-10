@@ -3,7 +3,10 @@
 #   --print-plan   list the steps and their commands; starts nothing, touches no tool
 #   --no-build     use the debug APK and the test APK as they are (skip Gradle)
 #   --keep         leave the two emulators running at the end (default: stop both and the adb server)
-# Needs: the server up (e2e.sh V1 passes; WSL forwards 127.0.0.1:18080 and the emulator reaches it at 10.0.2.2:18080),
+#   The PRE step brings md-server and md-storage up in the distro through `e2e.sh --ensure-up` when they are down
+#   (as root), and the end stops only what that call started (`--ensure-down`; with --keep they are left running).
+# Needs: the distro mydriver-test with PostgreSQL up (WSL forwards 127.0.0.1:18080; the emulator reaches it through its
+# host alias on port 18080),
 # the SDK of docs/ops/ANDROID-ENV-RECORD.md, and ops\android\build-lib.ps1 run once in this copy (the three libmd_ffi.so).
 # The instrumented tests are android\app\src\androidTest\java\cc\mydriver\app\E2eTest.kt; each is its own `am instrument` run.
 
@@ -18,6 +21,10 @@ $AndroidHome = Get-Setting 'ANDROID_HOME' 'C:\Android\sdk'
 $AvdHome = Get-Setting 'ANDROID_AVD_HOME' 'C:\Android\avd'
 $ServerUrl = Get-Setting 'SERVER_URL' 'http://127.0.0.1:18080'
 $LogDir = Get-Setting 'MD_EMU_LOGS' 'C:\my-driver-work\logs'
+$Distro = Get-Setting 'MD_DISTRO' 'mydriver-test'
+# e2e.sh as the distro sees it: C:\a\b -> /mnt/c/a/b
+$E2eWin = Join-Path $Here 'e2e.sh'
+$E2eInDistro = '/mnt/' + $E2eWin.Substring(0, 1).ToLower() + $E2eWin.Substring(2).Replace('\', '/')
 $Adb = Join-Path $AndroidHome 'platform-tools\adb.exe'
 $Emulator = Join-Path $AndroidHome 'emulator\emulator.exe'
 $AvdManager = Join-Path $AndroidHome 'cmdline-tools\latest\bin\avdmanager.bat'
@@ -33,7 +40,7 @@ $Phones = @($Owner, $Driver)
 
 # the plan: one entry per step, in run order (single source for --print-plan)
 $Plan = @(
-    @('PRE', "Invoke-WebRequest $ServerUrl/v1/min-version (JSON with min_app_version): the server the emulators reach at http://10.0.2.2:18080"),
+    @('PRE', "wsl -d $Distro -u root -- sh <repo>/ops/vm-test/e2e.sh --ensure-up (starts md-server and md-storage in the distro when down; stopped at the end only if started here); Invoke-WebRequest $ServerUrl/v1/min-version (JSON with min_app_version): the server the emulators reach through the emulator's host alias on port 18080"),
     @('BUILD', "ops\android\build-lib.ps1 when android\app\src\main\jniLibs\x86_64\libmd_ffi.so is missing; then android\gradlew.bat assembleDebug assembleDebugAndroidTest (JAVA_HOME=$JavaHome, ANDROID_HOME=$AndroidHome); skipped with --no-build"),
     @('AVD', "avdmanager create avd -n md-owner and -n md-driver -k $Image -d pixel_6 (ANDROID_AVD_HOME=$AvdHome), only the ones missing"),
     @('BOOT', "emulator -avd md-owner -port 5554 and -avd md-driver -port 5556 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect; wait for sys.boot_completed=1; adb install -r -t app-debug.apk and app-debug-androidTest.apk on both; pm clear $Pkg; logcat -c"),
@@ -42,7 +49,7 @@ $Plan = @(
     @('E3', "e3a_owner_makes_code on md-owner (the invite text mdinv1.<household>.<8 digits> comes back as status md_invite); e3b_driver_joins_and_sends_profile on md-driver with -e invite <that text> (join, send_profile with a picture); e3c_owner_accepts on md-owner; e3d_driver_sees_accepted on md-driver (status accepted): no address typed anywhere"),
     @('E4', "e4a_driver_duty_and_checklist on md-driver (duty_start, checklist answered and finished, sync); e4b_owner_sees_day on md-owner (sync until Day shows 'Duty started' and 'Checklist', up to 90 s)"),
     @('LOGCAT', "adb logcat -d on both phones: no FATAL EXCEPTION and no ANR in $Pkg (logs kept in $LogDir)"),
-    @('STOP', "adb -s <serial> emu kill on both, adb kill-server (skipped with --keep)")
+    @('STOP', "adb -s <serial> emu kill on both, adb kill-server; then e2e.sh --ensure-down in the distro, which stops only the md-server and md-storage that PRE started (all skipped with --keep)")
 )
 
 if ($args -contains '--print-plan') {
@@ -54,6 +61,7 @@ $NoBuild = $args -contains '--no-build'
 $Keep = $args -contains '--keep'
 $script:Current = 'PRE'
 $script:Procs = @{}
+$script:Ensured = $false
 
 function Out-Result([string]$Id, [string]$State, [string]$Evidence) {
     $e = ($Evidence -replace '\s+', ' ').Trim()
@@ -77,8 +85,19 @@ function Tail-Of([string]$Text, [int]$Lines = 3) {
     return ($l[($l.Count - $Lines)..($l.Count - 1)] -join ' | ')
 }
 
+# e2e.sh in the distro as root; the exit code is in $script:Rc
+function Invoke-Distro([string[]]$Rest) {
+    $out = & wsl.exe -d $Distro -u root -- sh $E2eInDistro @Rest 2>&1 | ForEach-Object { "$_" }
+    $script:Rc = $LASTEXITCODE
+    return ($out -join "`n")
+}
+
 function Step-Pre {
     $script:Current = 'PRE'
+    $script:Ensured = $true
+    $o = Invoke-Distro @('--ensure-up')
+    foreach ($l in ($o -split "`r?`n" | Where-Object { $_.Trim() })) { Write-Host $l }
+    if ($script:Rc -ne 0) { Fail 'PRE' "e2e.sh --ensure-up in $Distro exit $script:Rc: $(Tail-Of $o)" }
     try {
         $r = Invoke-WebRequest -UseBasicParsing -Uri "$ServerUrl/v1/min-version" -TimeoutSec 15
     } catch {
@@ -260,6 +279,13 @@ try {
     if (-not $Keep) {
         Stop-Phones
         Pass 'STOP' 'both emulators stopped, adb server killed'
+        if ($script:Ensured) {
+            $o = Invoke-Distro @('--ensure-down')
+            if ($script:Rc -ne 0) { Out-Result 'STOP' 'FAIL' "e2e.sh --ensure-down exit $script:Rc: $(Tail-Of $o)"; $exitCode = 1 }
+            else { Pass 'STOP' "md-server and md-storage started by PRE (if any) stopped; left as found" }
+        }
+    } elseif ($script:Ensured) {
+        Write-Host "note: --keep: md-server and md-storage left as PRE found or started them; stop what PRE started with: wsl -d $Distro -u root -- sh $E2eInDistro --ensure-down"
     }
 }
 exit $exitCode

@@ -127,6 +127,14 @@ class E2eTest {
     @Test
     fun e4a_driver_duty_and_checklist() {
         val core = runtime.driverCore()
+        // A fresh process has no replica until its first sync: wait for the owner's acceptance as e3d does.
+        var status = ""
+        val accepted = E2e.waitUntil(90_000) {
+            core.sync()
+            status = core.query("status", "{}")
+            status.contains("accepted", ignoreCase = true)
+        }
+        E2e.report("E4", accepted, "driver app shows the paired state after a fresh start: $status")
         // The consent and the contract come before duty (the page's own order); a refusal here shows in the next answer.
         core.handle(Json.write(mapOf("cmd" to "consent_decide", "purposes" to listOf("location", "photos", "pay"))))
         core.handle(Json.write(mapOf("cmd" to "contract_sign")))
