@@ -9,6 +9,7 @@ pub mod cli;
 pub mod driver_sim;
 pub mod file_key_store;
 pub mod loadsim;
+pub mod modelsim;
 pub mod net_reqwest;
 pub mod owner_sim;
 pub mod sim;

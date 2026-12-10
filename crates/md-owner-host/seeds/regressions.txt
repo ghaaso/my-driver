@@ -1,0 +1,5 @@
+# Seeds that failed once, shrunk by md-modelsim and replayed before any new seed (PLAN 4.1). One per line:
+# seed=<n> households=<h> ops=<n> [keep=<i,j,...>] [# the property and why]
+# An empty file is a run with nothing known to fail. Lines are added by MD_SIM_RECORD=1 on the int_modelsim run.
+seed=1 households=3 ops=100 keep=16,24 # SP7: h1 duty_start: h1-driver2 started duty before the owner accepted its profile (PROF-002): the driver's check pa
+seed=5 households=3 ops=100 keep=83 # SP4: h2-owner POST /v1/households/619da568dd6f674dbbb7e0ee319e4d41/invites key 0d184b8d774abf9f30e6aecb58817e5a-30:
