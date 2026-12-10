@@ -251,7 +251,7 @@ pub const ID_MAP: &[(&str, &[&str], &[&str])] = &[
 /// property that asserts them are OBSERVED; nothing run is NOT-RUN.
 pub fn id_status(book: &PropBook, ops: &BTreeMap<&'static str, OpStat>, props: &[&str], names: &[&str]) -> (&'static str, String) {
     let ran = |n: &&str| ops.get(*n).is_some_and(|s| s.run + s.refused_as_expected > 0);
-    let ni = |n: &&str| ops.get(*n).is_some_and(|s| s.not_implemented > 0) || (not_implemented_reason(n).is_some() && !ran(n));
+    let ni = |n: &&str| (ops.get(*n).is_some_and(|s| s.not_implemented > 0) || not_implemented_reason(n).is_some()) && !ran(n);
     let broke: Vec<&str> = names.iter().filter(|n| ops.get(**n).is_some_and(|s| s.broke_rule > 0)).copied().collect();
     if !broke.is_empty() {
         return ("FAIL", format!("operation {} did what the rules forbid", broke.join(", ")));
@@ -308,5 +308,10 @@ mod tests {
         ops.insert("join_used", OpStat { broke_rule: 1, ..OpStat::default() });
         assert_eq!(id_status(&b, &ops, &["SP7"], &["join_used"]).0, "FAIL");
         assert_eq!(id_status(&b, &ops, &[], &["set_floor"]).0, "NOT-IMPLEMENTED");
+        // An operation that ran, and also reported NOT-IMPLEMENTED for one variant (a second owner device), is not NOT-IMPLEMENTED.
+        ops.insert("owner_sync", OpStat { run: 3, not_implemented: 2, ..OpStat::default() });
+        assert_eq!(id_status(&b, &ops, &[], &["owner_sync"]).0, "OBSERVED");
+        ops.insert("confirm_deduction", OpStat { not_implemented: 2, skipped: 5, ..OpStat::default() });
+        assert_eq!(id_status(&b, &ops, &[], &["confirm_deduction"]).0, "NOT-IMPLEMENTED");
     }
 }
