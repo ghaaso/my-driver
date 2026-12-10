@@ -485,3 +485,64 @@ fn int_own_home2_005_driving_flag_emergency_and_traffic_on_home() {
     assert_eq!(traffic.len(), 1, "the expired notice is gone");
     assert_eq!(traffic[0]["title"]["en"], "closure near School: the 14:00 pickup may be late");
 }
+
+// ---- the driver's `profile_sent` action (md-x-int-w4-profile) -------------------------------------------------------------------
+
+/// The driver app's `DriverAction` (md-driver `fold_duty.rs`: Identity block, offset 90, version 1, CBOR array of the name, the time in
+/// milliseconds and the JSON text of the fields). md-owner has no md-driver dependency, so the test writes the same bytes itself.
+struct DriverActionBytes {
+    what: &'static str,
+    at: Timestamp,
+}
+
+md_records::record_kind!(DriverActionBytes, owner: md_records::tags::TagOwner::Identity, offset: 90, version: 1, requires_place: false,
+    encode: |c: &DriverActionBytes, w: &mut md_records::cbor::Writer| {
+        w.array(3)?.text(c.what)?.i64(c.at.unix_millis())?.text("{}").map(drop)
+    },
+    decode: |r: &mut md_records::cbor::Reader<'_>| {
+        r.array(3)?;
+        let what = r.text()?;
+        let at = Timestamp::from_unix_millis(r.i64()?);
+        r.text()?;
+        Ok(DriverActionBytes { what: if what == "profile_sent" { "profile_sent" } else { "other" }, at })
+    });
+
+fn driver_action(driver: &Device, wall: i64, what: &'static str) -> Vec<u8> {
+    driver.put(wall, None, &DriverActionBytes { what, at: Timestamp::from_unix_millis(wall) })
+}
+
+/// int_own_home2_006: the driver's `profile_sent` action (written before the owner has accepted) opens the profile decision; the owner's
+/// accept resolves it, and the driver's later TermsAccepted (written at contract signing) does not open a second one.
+#[test]
+fn int_own_home2_006_profile_sent_opens_the_profile_decision() {
+    let driver = Device::new(DeviceRole::Driver, DRIVER);
+    let now = at(9, 0);
+
+    // Another action of the driver does not open it.
+    let r = replica(&[driver_action(&driver, at(8, 0), "odometer")], now);
+    assert_eq!(q(&r, "decision", json!({ "id": "dec-profile-1" }))["resolved"], true, "an odometer action is no profile");
+
+    // profile_sent alone: the decision is waiting, type profile, two acts.
+    let theirs = vec![driver_action(&driver, at(8, 0), "profile_sent")];
+    let r = replica(&theirs, now);
+    let decision = q(&r, "decision", json!({ "id": "dec-profile-1" }));
+    assert_eq!((decision["type"].as_str(), decision["resolved"].as_bool()), (Some("profile"), Some(false)));
+    assert_eq!(decision["acts"].as_array().expect("acts").len(), 2);
+    assert_eq!(q(&r, "home", json!({}))["needs"]["daily"], 1);
+
+    // The owner accepts: resolved.
+    let mut owner = FakeOwner::default();
+    let answer = run(&mut owner, &r, now, json!({ "cmd": "accept_profile" }));
+    assert_eq!((answer["ok"].as_bool(), answer["id"].as_str()), (Some(true), Some("dec-profile-1")));
+    let mut all = theirs.clone();
+    all.extend(owner.records.clone());
+    let r = replica(&all, now + 1000);
+    assert_eq!(q(&r, "decision", json!({ "id": "dec-profile-1" }))["resolved"], true);
+
+    // The driver signs the contract afterwards: its TermsAccepted makes no new waiting decision.
+    all.push(terms_by_driver(&driver, now + 2000));
+    let r = replica(&all, now + 3000);
+    assert_eq!(q(&r, "decision", json!({ "id": "dec-profile-1" }))["resolved"], true);
+    assert_eq!(q(&r, "decision", json!({ "id": "dec-profile-2" }))["resolved"], true, "no second profile decision exists");
+    assert_eq!(q(&r, "home", json!({}))["needs"]["daily"], 0);
+}

@@ -26,7 +26,9 @@ use md_flags::engine::{FlagEngine, FlagError, FlagKind, Grade, Host, IntegrityLe
 use md_flags::x_record_kinds::{CitedMedia, FlagClosed, FlagRaised};
 use md_ledger::book::deduction_id;
 use md_ledger::x_record_kinds_2::PayBookTransaction;
+use md_records::cbor::Reader;
 use md_records::chain::{Hash, sha256};
+use md_records::tags::{Tag, TagOwner};
 use md_records::envelope::{Envelope, EnvelopeError};
 use md_records::kind::RecordKind;
 use md_records::ports::{Appended, Store, StoreError};
@@ -287,6 +289,22 @@ pub struct Home2 {
     declined: BTreeSet<RecordId>,
 }
 
+/// Tag and schema version of md-driver's `DriverAction` (Identity block, offset 90, version 1; `fold_duty.rs` there). md-owner does not
+/// depend on md-driver, so the owner reads only the first field, the action's name, from the payload bytes.
+const DRIVER_ACTION_TAG: Tag = Tag::new(TagOwner::Identity, 90);
+const DRIVER_ACTION_VERSION: u16 = 1;
+/// The name md-driver gives the profile the driver app sent (`ACTION_PROFILE_SENT`).
+const ACTION_PROFILE_SENT: &str = "profile_sent";
+
+/// Whether `env` is the driver's `profile_sent` action. A payload that does not read that way is not one.
+fn is_profile_sent(env: &Envelope) -> bool {
+    if env.tag != DRIVER_ACTION_TAG || env.schema_version != DRIVER_ACTION_VERSION {
+        return false;
+    }
+    let mut r = Reader::new(&env.payload);
+    r.array(3).is_ok() && r.text().is_ok_and(|what| what == ACTION_PROFILE_SENT)
+}
+
 impl Home2 {
     /// Reads one record. Only the kinds this unit knows are looked at; the caller has checked the chain and the household.
     fn fold(&mut self, env: &Envelope, from_owner: bool) -> Result<(), EnvelopeError> {
@@ -315,9 +333,13 @@ impl Home2 {
             self.punches.push(Punch { id: env.id, start: true, at: env.payload_as::<DutyStarted>()?.record.at });
         } else if tag == DutyEnded::TAG && version == DutyEnded::SCHEMA_VERSION {
             self.punches.push(Punch { id: env.id, start: false, at: env.payload_as::<DutyEnded>()?.record.at });
-        } else if tag == TermsAccepted::TAG && version == TermsAccepted::SCHEMA_VERSION {
-            let n = self.decisions.iter().filter(|d| d.kind == DecisionKind::Profile).count() + 1;
-            self.decisions.push(DecisionEntry { id: format!("dec-profile-{n}"), kind: DecisionKind::Profile, request: env.id, at: wall, new_device: None, status: DecisionStatus::Pending });
+        } else if (tag == TermsAccepted::TAG && version == TermsAccepted::SCHEMA_VERSION) || is_profile_sent(env) {
+            // The driver's profile asks for the owner's answer once: `profile_sent` (the driver app writes it when it sends the profile,
+            // before the owner has accepted) and the driver's later `TermsAccepted` (written at contract signing) share one decision.
+            // A feed with only a `TermsAccepted` still gets its decision from it.
+            if !self.decisions.iter().any(|d| d.kind == DecisionKind::Profile) {
+                self.decisions.push(DecisionEntry { id: "dec-profile-1".to_owned(), kind: DecisionKind::Profile, request: env.id, at: wall, new_device: None, status: DecisionStatus::Pending });
+            }
         } else if tag == NewDeviceChain::TAG && version == NewDeviceChain::SCHEMA_VERSION {
             let chain = env.payload_as::<NewDeviceChain>()?;
             let n = self.decisions.iter().filter(|d| d.kind == DecisionKind::Phone).count() + 1;
